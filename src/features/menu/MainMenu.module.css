@@ -1,0 +1,58 @@
+.layout { display: flex; gap: var(--space-6); align-items: center; justify-content: center; flex-wrap: wrap; width: 100%; }
+.panel {
+  width: min(440px, 100%);
+  padding: var(--space-8) 30px 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+.title { margin: 0; line-height: 0; }
+.title img { width: 100%; max-width: 360px; height: auto; filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.3)); }
+.tagline { margin: 0 0 var(--space-2); font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; opacity: 0.85; }
+.actions, .tabs { display: grid; gap: var(--space-3); width: 100%; }
+.tabs { grid-template-columns: 1fr 1fr; }
+.tabs [aria-expanded='true'] { --bg: var(--felt-navy-deep); }
+.lastVoyage { margin: 0; font-size: var(--step--1); opacity: 0.9; text-align: center; }
+.pending {
+  display: flex; gap: var(--space-2); align-items: center; justify-content: center; flex-wrap: wrap;
+  font-size: var(--step--1); padding: 6px 12px; border-radius: var(--radius-sm);
+  background: rgb(226 168 60 / 0.18); outline: 1.5px dashed var(--felt-brass); outline-offset: -4px;
+}
+.linkButton, .labButton {
+  border: 0; background: none; color: var(--felt-brass); font-weight: 700; cursor: pointer;
+  text-decoration: underline dashed; text-underline-offset: 4px; min-height: 44px; padding: 0 var(--space-2);
+}
+.labButton { font-size: var(--step--1); color: var(--felt-cream); opacity: 0.85; }
+.controlsTitle { margin: 0 0 var(--space-2); font-size: var(--step--1); letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.8; }
+
+.controls { width: 100%; margin-top: var(--space-1); font-size: var(--step--1); }
+.controls dl { margin: 0; display: grid; gap: 6px; }
+.controlRow { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: var(--space-3); }
+.controlRow dt { display: flex; gap: var(--space-1); }
+.controlRow dd { margin: 0; }
+.controls kbd {
+  display: inline-block; min-width: 26px; padding: 4px 8px; text-align: center;
+  font: 700 12px var(--font); color: var(--ink); background: var(--felt-cream);
+  border-radius: var(--radius-sm); box-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+  outline: 1.5px dashed rgb(26 20 16 / 0.35); outline-offset: -4px;
+}
+.touchHint { margin: var(--space-2) 0 0; opacity: 0.8; }
+
+/* Phones in landscape: title + actions on the left, controls on the right. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .panel { width: min(760px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-6); padding: var(--space-6); }
+  .title, .tagline, .actions, .tabs, .lastVoyage, .pending { grid-column: 1; }
+  .controls { grid-column: 2; grid-row: 1 / span 4; align-self: center; margin: 0; }
+  .labButton { grid-column: 2; }
+  .panel { row-gap: var(--space-2); }
+  .title img { max-width: 260px; }
+}
+
+.touchOnly { display: none !important; }
+.controlRow dt img { background: var(--felt-brass); border-radius: 50%; padding: 3px; }
+@media (pointer: coarse) {
+  .keyboardOnly { display: none !important; }
+  .touchOnly { display: grid !important; }
+  .controlRow { grid-template-columns: 6rem 1fr; }
+}

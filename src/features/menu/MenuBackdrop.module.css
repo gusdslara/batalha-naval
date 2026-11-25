@@ -1,0 +1,10 @@
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: var(--felt-ocean);
+  background-image: var(--felt-tex);
+  background-blend-mode: soft-light;
+}
+.scene { position: absolute; inset: 0; animation: appear 0.4s steps(4) both; }
+.scene canvas { display: block; width: 100%; height: 100%; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }

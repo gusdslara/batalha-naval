@@ -1,0 +1,42 @@
+.controls { display: none; }
+
+@media (pointer: coarse), (hover: none) {
+  .controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    padding: 0 max(var(--space-3), env(safe-area-inset-left)) 0 max(var(--space-3), env(safe-area-inset-right));
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+.cluster { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
+.cluster:first-child .button[data-control='forward'],
+.cluster:last-child .button[data-control='fireFront'] { margin-bottom: 26px; }
+.button {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--felt-brass);
+  background-image: var(--felt-tex);
+  background-blend-mode: soft-light;
+  box-shadow: 0 5px 0 rgb(0 0 0 / 0.35);
+  outline: 2px dashed rgb(70 40 10 / 0.55);
+  outline-offset: -6px;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.button:active { translate: 0 3px; box-shadow: 0 2px 0 rgb(0 0 0 / 0.35); }
+.button[data-ready='false'] { filter: saturate(0.3) brightness(0.75); }
+.button:disabled { opacity: 0.5; }
+@media (max-height: 380px) {
+  .button { width: 52px; height: 52px; }
+}

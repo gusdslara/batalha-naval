@@ -1,0 +1,88 @@
+import type { GameSession } from '../GameSession';
+import { elapsedMs, remainingMs } from '../simulation/world';
+
+/**
+ * Opt-in E2E instrumentation (`?testMode=1`). It can observe the match and control the clock, but
+ * never moves ships, applies damage or spawns enemies: tests must drive the real controls.
+ */
+export const params = new URLSearchParams(globalThis.location?.search ?? '');
+export const TEST_MODE = params.has('testMode');
+export const FIXED_SEED = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
+/** Start matches with a frozen clock (tick 0 is deterministic; tests advance time explicitly). */
+export const START_MANUAL = TEST_MODE && params.has('manualClock');
+
+export interface TestApi {
+  ready: boolean;
+  getState: () => ReturnType<typeof snapshot> | null;
+  setManualClock: (manual: boolean) => void;
+  advance: (ms: number) => number;
+  /** Advances and returns the new state in one call (fewer round trips for long scripted plays). */
+  advanceAndGet: (ms: number) => ReturnType<typeof snapshot> | null;
+  events: () => unknown[];
+}
+
+declare global {
+  interface Window {
+    __PIRATE_BATTLE_TEST__?: TestApi;
+  }
+}
+
+function snapshot(session: GameSession) {
+  const w = session.world;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const ship = (s: typeof w.player) => ({
+    id: s.id,
+    kind: s.kind,
+    x: round(s.x),
+    y: round(s.y),
+    heading: round(s.heading),
+    speed: round(s.speed),
+    hp: s.hp,
+    maxHp: s.maxHp,
+    radius: s.radius,
+    alive: s.alive,
+    cooldowns: { ...s.cooldowns },
+  });
+  return {
+    phase: session.store.getSnapshot().phase,
+    pauseReason: session.store.getSnapshot().pauseReason,
+    seed: w.seed,
+    tick: w.tick,
+    elapsedMs: round(elapsedMs(w)),
+    remainingMs: round(remainingMs(w)),
+    score: w.score,
+    kills: { ...w.kills },
+    endReason: w.endReason,
+    player: ship(w.player),
+    enemies: w.enemies.map(ship),
+    projectiles: w.projectiles.map((p) => ({ id: p.id, owner: p.owner, weapon: p.weapon, x: round(p.x), y: round(p.y), vx: round(p.vx), vy: round(p.vy) })),
+    spawnCount: w.spawnCount,
+    spawnedByKind: { ...w.spawnedByKind },
+    config: {
+      sessionTimeSec: w.config.sessionTimeSec,
+      spawnIntervalSec: w.config.spawn.intervalSec,
+      arena: w.config.arena,
+      player: { maxSpeed: w.config.player.maxSpeed, front: w.config.player.front, broadside: w.config.player.broadside },
+      chaser: { collisionDamage: w.config.chaser.collisionDamage, maxHp: w.config.chaser.maxHp },
+      shooter: { attackRange: w.config.shooter.attackRange, maxHp: w.config.shooter.maxHp, damage: w.config.shooter.weapon.damage },
+      minSpawnDistance: w.config.spawn.minDistanceFromPlayer,
+    },
+    stats: session.stats(),
+  };
+}
+
+export function bindTestApi(session: GameSession | null) {
+  if (!TEST_MODE) return;
+  window.__PIRATE_BATTLE_TEST__ = {
+    ready: session !== null,
+    getState: () => (session ? snapshot(session) : null),
+    setManualClock: (manual) => session?.setManualClock(manual),
+    advance: (ms) => session?.advance(ms) ?? 0,
+    advanceAndGet: (ms) => {
+      if (!session) return null;
+      session.advance(ms);
+      return snapshot(session);
+    },
+    events: () => [...(session?.recentEvents() ?? [])],
+  };
+}

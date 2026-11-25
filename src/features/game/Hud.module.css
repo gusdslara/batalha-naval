@@ -1,0 +1,95 @@
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) var(--space-3) max(var(--space-3), env(safe-area-inset-left));
+}
+.health, .counter, .pause { pointer-events: auto; }
+.health {
+  --radius: 18px;
+  --stitch-inset: 5px;
+  position: absolute;
+  top: inherit;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 14px 6px 8px;
+}
+.healthBar {
+  position: relative;
+  width: clamp(90px, 18vw, 180px);
+  height: 14px;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+.healthBar span {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  background: var(--felt-green);
+  transition: transform 120ms steps(2);
+}
+.health[data-tone='warn'] .healthBar span { background: var(--felt-brass); }
+.health[data-tone='bad'] .healthBar span { background: var(--felt-red); }
+.value { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; }
+.right { position: absolute; top: inherit; right: max(var(--space-3), env(safe-area-inset-right)); display: flex; gap: var(--space-2); align-items: center; }
+.health { left: max(var(--space-3), env(safe-area-inset-left)); }
+.health, .right { top: max(var(--space-3), env(safe-area-inset-top)); }
+.counter { --radius: 16px; --stitch-inset: 5px; display: flex; align-items: center; gap: var(--space-2); padding: 6px 14px 6px 8px; font-size: var(--step-1); }
+.counter[data-warning] { --bg: var(--felt-red); }
+.pause {
+  --radius: 50%;
+  --stitch-inset: 4px;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  --bg: var(--felt-brass);
+}
+.pause:disabled { opacity: 0.6; cursor: default; }
+
+.weapons {
+  position: absolute;
+  left: 50%;
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.weapon {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgb(24 34 58 / 0.85);
+  outline: 2px dashed rgb(243 228 196 / 0.6);
+  outline-offset: -5px;
+}
+.weapon[data-ready='false'] img { opacity: 0.45; }
+.reload {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgb(243 228 196 / 0.55) var(--p, 0turn), transparent 0);
+  animation: reload var(--reload, 1s) linear forwards;
+}
+.weapon[data-paused] .reload { animation-play-state: paused; }
+@property --p { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
+@keyframes reload { from { --p: 0turn; } to { --p: 1turn; } }
+
+@media (pointer: coarse) {
+  .weapons { display: none; } /* readiness shows on the touch buttons instead */
+}
+@media (max-height: 460px) {
+  .counter { font-size: var(--step-0); padding: 4px 10px 4px 6px; }
+  .health { padding: 4px 10px 4px 6px; }
+}

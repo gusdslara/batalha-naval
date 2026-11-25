@@ -1,0 +1,12 @@
+.dialog {
+  --radius: var(--radius-lg);
+  border: 0;
+  padding: var(--space-8) 30px 30px;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  color: var(--felt-cream);
+  background: none;
+}
+.dialog::backdrop { background: rgb(20 14 10 / 0.55); }
+.title { margin: 0 0 var(--space-4); text-align: center; font-size: var(--step-2); letter-spacing: 0.08em; text-transform: uppercase; }

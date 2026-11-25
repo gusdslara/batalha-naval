@@ -1,210 +1,171 @@
-# Desafio React & Pixi JS — Pirate Battle
+# Pirate Battle — felt stop-motion naval shooter
 
-Desenvolva um **shooter naval 2D com visão superior** usando React, TypeScript e PixiJS. O jogador deve navegar entre ilhas, enfrentar navios inimigos e acumular pontos até o fim da partida.
+A top-down naval shooter built with **React 19, TypeScript (strict), PixiJS 8, TanStack Query 5, Axios, MSW and Playwright**.
+The provided pirate assets are staged like props on a felt table: matte wool shading, running-stitch seams, 12 fps "boil" and hand-placed jitter — while the simulation itself runs at a fixed 60 Hz.
 
-O desafio avalia gameplay, domínio de PixiJS, arquitetura, integração de dados, experiência de uso e qualidade da entrega. Informe sua estimativa de prazo antes de iniciar.
+> **Live demo:** _URL added after deployment_ · **Challenge brief:** [docs/CHALLENGE.md](docs/CHALLENGE.md) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Performance:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
-## 1. Stack obrigatória
+| Menu | Battle | Result |
+| --- | --- | --- |
+| ![Main menu](docs/screenshots/menu.png) | ![Battle](docs/screenshots/arena.png) | ![Result](docs/screenshots/result.png) |
 
-| Responsabilidade | Tecnologia |
+## Highlights
+
+- **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step) — identical results on 60/120/144 Hz screens and in tests.
+- **Imperative PixiJS renderer** owned outside React; React re-renders only when a displayed value changes (never per frame). Strict Mode safe, no leaks across matches ([profiled](docs/PERFORMANCE.md)).
+- **Felt stop-motion art direction**: one cheap full-screen shader (texture-driven fibres + boil), cut-felt relief on props, stitched shallows, thread trails behind cannonballs, felt pom-pom smoke.
+- **Resilient records**: idempotent submissions (`Idempotency-Key = matchId`), persistent outbox with backoff, manual retry, recovery after refresh, abort-signal driven queries.
+- **MSW is the backend everywhere** (dev, Playwright, the published build) with 12 reproducible network scenarios selectable from an in-game **Network Lab**.
+- **12 Playwright flows + 3 visual baselines**, desktop and mobile Chromium, real keyboard and multi-touch input, HTML report and traces.
+
+## Quick start
+
+Requirements: [Bun](https://bun.sh) ≥ 1.2 (Node.js ≥ 20 works too, see below).
+
+```bash
+bun install
+```
+
+```bash
+bun run dev
+```
+
+Open http://localhost:5173. No environment variables or external services are needed: the ranking/history API is mocked by MSW in the browser.
+
+Using npm instead: `npm install` then the same script names with `npm run …` (Bun is only the package manager/runner; the app is plain Vite).
+
+### Scripts
+
+| Command | What it does |
 | --- | --- |
-| Interface e menus | React |
-| Linguagem | TypeScript em modo estrito |
-| Renderização do jogo | PixiJS |
-| Estado remoto do ranking e do histórico | TanStack Query |
-| Cliente HTTP do ranking e do histórico | Axios |
-| Mocking das APIs de ranking e histórico | MSW |
-| Testes E2E e regressão visual | Playwright |
+| `bun run dev` | Vite dev server with MSW |
+| `bun run build` | Type-check + production build into `dist/` (MSW worker included) |
+| `bun run preview` | Serve the production build on http://localhost:4173 |
+| `bun run lint` | ESLint (TypeScript, React Hooks, TanStack Query rules) |
+| `bun run typecheck` | `tsc --noEmit` in strict mode |
+| `bun run test:unit` | Simulation unit tests (`bun test`) |
+| `bun run test:e2e` | Playwright, desktop + mobile Chromium, against a fresh production build |
+| `bun run test:e2e:report` | Open the last HTML report (traces are attached to failures) |
+| `bun run profile` | 3-minute match + 5 memory cycles on the GPU; regenerates `docs/PERFORMANCE.md` |
 
-Todas as tecnologias devem participar efetivamente da solução. A ferramenta de build, a estilização e as bibliotecas complementares ficam a critério do candidato.
+First Playwright run: `bunx playwright install chromium`.
 
-O jogo é single-player e deve funcionar integralmente no navegador. Gameplay e configurações são locais. Ranking e histórico de partidas usam APIs REST simuladas com MSW, consumidas por Axios e TanStack Query.
+### Environment variables
 
-## 2. Gameplay
+None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, adds one retry, 2 workers).
 
-### Jogador
+## How to play
 
-- Movimentação para a frente e rotação para os dois lados.
-- Disparo frontal com um projétil.
-- Disparo lateral com três projéteis paralelos, com comandos para o lado esquerdo e o direito do navio.
-- Vida limitada, reduzida por projéteis inimigos e pelo impacto de um Chaser.
-- Movimentação restrita à arena visível, sem atravessar ilhas.
+| Action | Keyboard | Touch (landscape) |
+| --- | --- | --- |
+| Sail forward | `W` / `↑` | ⬆ (left cluster) |
+| Turn to port / starboard | `A` / `D` (`←` / `→`) | ↶ / ↷ (left cluster) |
+| Bow cannon (1 shot) | `Space` / `J` | centre button (right cluster) |
+| Port broadside (3 parallel shots) | `Q` / `U` | left button (right cluster) |
+| Starboard broadside (3 parallel shots) | `E` / `O` | right button (right cluster) |
+| Pause / resume | `P` / `Esc` | ⏸ in the HUD |
 
-Defina controles de teclado e controles de toque para movimento, rotação e ataques. Permita movimentar e disparar simultaneamente. Apresente os comandos na interface.
+- Steering and firing work at the same time (keys and multi-touch). Game keys are only captured while a match is running; menus, dialogs and form fields keep normal keyboard behaviour.
+- Each enemy sunk by your cannons scores **1 point**. A **Chaser** that rams you explodes and damages you but **never scores**. **Shooters** close in and fire when you are within range (a red thread telegraphs the next shot).
+- The match ends when the timer reaches zero or your hull does. Leaving or refreshing during combat abandons the match: it is **not** recorded.
+- The game pauses automatically when the window loses focus, the tab is hidden, or a phone is turned to portrait. Resuming always needs a click/tap (or `P`/`Esc`), and nothing that happened while paused is simulated.
+- Mobile is **landscape only**; in portrait the match pauses and asks you to rotate. Menus work in both orientations.
 
-### Inimigos
+## Gameplay configuration
 
-| Tipo | Comportamento |
+All gameplay numbers live in one typed object: [`src/game/config/gameplay.ts`](src/game/config/gameplay.ts). Systems read it; balancing never touches logic. Each match freezes a snapshot (`createMatchConfig`) when it starts, so option changes only apply to the next match.
+
+| Area | Values (default) |
 | --- | --- |
-| **Chaser** | Persegue o jogador, causa dano ao colidir com seu navio e explode no impacto |
-| **Shooter** | Aproxima-se do jogador e dispara quando estiver dentro do alcance de ataque |
+| Options (player) | Session time **60–180 s** (step 10, default 120) · Enemy spawn time **1–10 s** (step 0.5, default 3) |
+| Player | 100 HP · 150 u/s · turn 2.4 rad/s (45 % at rest) · radius 22 |
+| Bow cannon | 20 dmg · 560 u/s · 0.85 s life · 0.45 s cooldown |
+| Broadsides | 3 × 15 dmg, 16 u apart · 480 u/s · 0.65 s life · 1.4 s cooldown per side |
+| Chaser | 40 HP · 118 u/s · ram damage 20 (no score) |
+| Shooter | 60 HP · 92 u/s · 8 dmg · 360 u/s · cooldown 2.1 s · fires within 360 u, keeps ~250 u |
+| Spawning | first after 1.5 s, then every *spawn time* · opening order Chaser → Shooter, then 55 % / 45 % · ≥ 380 u from the player, clear of islands and ships · max 8 alive |
 
-Ambos devem avançar, rotacionar, receber dano e respeitar as colisões com ilhas. Os dois tipos precisam aparecer durante uma partida padrão.
+Options are validated on save (accessible inline errors), persisted in `localStorage`, and restored after refresh. See [ARCHITECTURE.md § Balancing](ARCHITECTURE.md#balancing-decisions) for how the numbers were tuned.
 
-Inimigos surgem a cada intervalo configurado até o encerramento da partida. Os pontos de spawn devem estar livres de obstáculos e suficientemente afastados do jogador para evitar dano imediato inevitável.
+## Network Lab: simulating failures
 
-### Arena, colisões e combate
+Ranking and Match History talk to `/api/*` through Axios + TanStack Query. MSW answers those calls in **every** environment, including the deployed site, so failures are reproducible anywhere.
 
-- A arena deve conter água e pelo menos uma ilha que bloqueie navios e projéteis.
-- Projéteis devem respeitar direção, velocidade, dano e alcance ou tempo de vida.
-- Disparos do jogador atingem inimigos; disparos inimigos atingem o jogador.
-- Cada projétil deve aplicar dano uma única vez e ser removido ao atingir um alvo ou obstáculo, expirar ou sair da arena.
-- Cada arma deve respeitar seu intervalo entre disparos.
-- Inimigos destruídos deixam de causar dano, disparar e participar das colisões.
+Select a scenario in **Main menu → Network Lab** (persisted across refreshes), or link straight to one with `?scenario=<id>`:
 
-### Regras da partida
-
-- Duração configurável entre **60 e 180 segundos** de jogo ativo.
-- Cada inimigo destruído pelos ataques do jogador vale **1 ponto**. A autodestruição de um Chaser contra o jogador não pontua.
-- A partida termina quando o tempo acaba ou a vida do jogador chega a zero.
-- O encerramento interrompe movimento, ataques, dano, spawns e contagem de pontos.
-- Reiniciar deve criar uma nova partida, com vida, pontuação, cronômetro e entidades restaurados.
-
-Exiba vida acima do navio do jogador e de cada inimigo. O HUD deve apresentar também pontuação e tempo restante.
-
-Implemente pausa manual e automática ao perder o foco ou ocultar a aba. Durante a pausa, cronômetro, cooldowns e simulação ficam suspensos. A retomada exige uma ação do jogador e não pode acumular movimento ou disparos do período pausado.
-
-### Animações e feedback
-
-Implemente efeitos de disparo, explosão de destruição e deterioração visual dos navios conforme a vida restante. Ataques, impactos e dano devem ter feedback perceptível, mantendo a leitura da arena.
-
-## 3. Telas e configurações
-
-| Tela | Requisitos |
+| Scenario id | Behaviour |
 | --- | --- |
-| Menu principal | Ações **Play** e **Options**, instruções de controle e abas **Ranking** e **Match History** |
-| Options | **Game session time** e **Enemy spawn time**, com validação, salvamento e persistência após refresh |
-| Partida | Arena PixiJS, HUD, controles e pausa |
-| Resultado | Pontuação total, tempo jogado, motivo do encerramento, situação do registro da partida e ações **Play Again** e **Main Menu** |
-| Ranking | Classificação, identificação dos jogadores, pontuação e paginação |
-| Match History | Histórico do jogador, com data, pontuação, duração, motivo do encerramento e paginação |
+| `success` | Seeded fixtures (12 rival captains, 3 setups), multiple pages |
+| `empty` | Empty lists |
+| `slow` | Every response after 1.5 s |
+| `out-of-order` | Seeded random latency 0.1–2 s (responses race) |
+| `timeout` | Every request outlives the 6 s client timeout |
+| `network-error` | Connection failure |
+| `server-error` / `bad-request` | HTTP 500 / 400 |
+| `ranking-fail` / `history-fail` | Only one of the two queries fails |
+| `timeout-after-save` | The match **is stored**, but the response times out |
+| `offline-on-submit` | Submitting fails; queries work |
 
-Centralize os parâmetros de gameplay em uma configuração tipada e ajustável: duração, intervalo e distribuição dos spawns, vida, velocidades de movimento e rotação, dano, alcance, velocidade e duração dos projéteis, cooldowns e alcance do Shooter. Mudanças de balanceamento não devem exigir alterações na lógica dos sistemas.
+**Reset mock server** restores the fixtures and the `success` scenario. **Clear pending records** empties the local outbox. The latency seed makes `out-of-order` runs repeatable.
 
-A tela Options deve expor os dois parâmetros indicados. O intervalo de spawn deve ser positivo e ter limites documentados. Cada partida utiliza um snapshot da configuração vigente ao iniciar; alterações posteriores valem para novas partidas.
+### Reproducing each failure
 
-Recarregar a página ou sair da tela de combate encerra a partida em andamento. Persista localmente as opções do jogador e o resultado da última partida concluída. Uma partida abandonada não é registrada no ranking nem no histórico.
+1. **Loading, empty and error states** — choose `slow`, `empty` or `server-error`, open *Ranking* / *Match History*. Errors are announced (`role="alert"`) with *Try again*.
+2. **Late responses never win** — choose `out-of-order`, open *Ranking* and click *Next* / *Previous* quickly: the table always settles on the last page you asked for (requests are aborted via `AbortSignal`, and pagination uses the requested page).
+3. **Timeout after save, no duplicate** — choose `timeout-after-save`, play a short match (Options: 60 s / 1 s, let the enemies sink you). The result screen shows *Saving to the captain’s log…* then *Not saved yet — will retry automatically · The request timed out.* Switch back to `success`: the outbox resends the same `matchId` and the server returns the stored record (`200`, `duplicate: true`). *Match History* shows it **once**.
+4. **Unavailable at match end, recovered later** — choose `offline-on-submit`, finish a match, refresh the page: the menu shows *1 match waiting to sync*. You can keep playing. Switch to `success` (or click *Retry now*) and the record appears in both tabs.
+5. **Game unaffected** — with `network-error` the game, options and combat work normally; only the two tabs show errors.
 
-Interface, identificadores de código e documentação da solução devem estar em inglês. A identidade visual dos menus fica a seu critério e deve ser coerente com os assets do jogo.
+## Tests
 
-## 4. PixiJS e arquitetura
+```bash
+bun run test:unit
+```
 
-Use PixiJS para arena, navios, projéteis, efeitos e indicadores sobre os navios. Use React nos menus, formulários, painéis e diálogos.
+```bash
+bun run test:e2e
+```
 
-A solução deve demonstrar:
+- **Unit** (`src/**/__tests__`, 19 tests): determinism, movement, island sliding, arena bounds, weapon cooldowns, parallel broadsides, single-hit damage, scoring rules, Chaser/Shooter behaviour, spawn interval/distance, frame-rate independence, ranking tie-breaks, same-setup filtering, idempotent submissions and outbox transitions.
+- **E2E** (`e2e/`): the 12 flows required by the brief, one file per flow (`01-options` … `12-resilience`), plus `visual.spec.ts` with versioned baselines (menu, arena, result) in `e2e/visual.spec.ts-snapshots/`. Every flow runs on **desktop-chromium** and **mobile-chromium** (Pixel 7 landscape, real multi-touch through CDP). Three device-specific checks run on one project only (keyboard-only navigation and the 60 s scripted keyboard match on desktop; multi-touch on mobile).
+- Each test gets a fresh browser context (isolated storage and service worker). Gameplay tests open `/?testMode=1&manualClock=1&seed=N`: the seed fixes spawns and the clock only advances when the test asks, through `window.__PIRATE_BATTLE_TEST__` ([src/game/bridge/testApi.ts](src/game/bridge/testApi.ts)). That API can read state and advance time; it can never move ships, damage or spawn — tests press the real controls.
+- Reports: `playwright-report/index.html` (HTML) and `test-results/**/trace.zip` for failures. Update baselines with `bunx playwright test visual --update-snapshots`.
 
-- separação entre regras do jogo, renderização, input e estado da interface;
-- simulação baseada em tempo, com movimento, dano e spawns independentes da taxa de quadros;
-- sincronização da interface com o jogo sem renderizações React a cada frame;
-- carregamento e reutilização de texturas, com tratamento de falhas antes de iniciar o combate;
-- ajuste do canvas à tela e à densidade de pixels, preservando proporções, coordenadas de input e limites da arena;
-- liberação de listeners, ticker, timers, entidades e recursos ao sair ou reiniciar;
-- inicialização e desmontagem corretas também com React Strict Mode.
+## Performance
 
-O estado contínuo do combate deve permanecer na simulação. A estratégia de gerenciamento de estado e de sincronização com a interface fica a critério do candidato.
+Measured on the production build with an integrated GPU (Intel Core i5-1335U, Intel Graphics RPL-U), 1600 × 900: **60 FPS average and p95 frame time 16.7 ms** over a full 3-minute match, the same under a stress burst with 8 enemies and 140 particles, and **zero frames over 20 ms**. Five start → play → leave cycles keep DOM nodes, listeners and canvases flat and retain ~17 KB of objects in total. Full report, environment and limitations: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-As regras de movimentação, combate, colisões e comportamento dos inimigos devem ser implementadas pelo candidato. A organização interna é livre; descreva as principais decisões em `ARCHITECTURE.md`.
+## Deploy
 
-## 5. Ranking e histórico de partidas
+The output is a static site (`dist/`) including `mockServiceWorker.js`, so the mocks work on any static host after a hard refresh or a direct visit.
 
-Implemente as abas **Ranking** e **Match History** no menu principal, com contratos tipados para os seguintes recursos:
+- **Vercel** (recommended): import the repository; [`vercel.json`](vercel.json) sets Bun install/build, `dist/` output, `no-cache` for the service worker and immutable caching for hashed assets.
+- **Netlify / Cloudflare Pages**: build command `bun run build`, output `dist`; [`public/_headers`](public/_headers) carries the same caching rules.
 
-| Recurso | Operações mínimas |
-| --- | --- |
-| Ranking | Consultar classificação paginada, ordenada por pontuação |
-| Histórico | Registrar uma partida concluída e consultar o histórico paginado do jogador |
+## Project layout
 
-Cada registro deve conter identificação da partida e do jogador, data, pontuação, duração efetiva, motivo do encerramento e configuração usada. Compare no ranking partidas com a mesma configuração e adote um critério determinístico de desempate. Outros jogadores são representados por fixtures.
+```text
+src/
+  api/            Contracts, Axios instance, endpoints, TanStack Query hooks and client
+  app/            App shell, screen state, player profile
+  assets/         Typed manifest of textures and sounds (Vite-fingerprinted URLs)
+  game/
+    config/       GameplayConfig (single source of numbers) and player options
+    simulation/   Pure TS: world step, collisions, AI, spawner, PRNG, fixed-step loop (+ tests)
+    renderer/     PixiJS: BattleRenderer, felt filters, particles, stitch helpers, usePixiApp
+    input/        Keyboard + touch → InputState, key bindings
+    audio/        Web Audio engine (27 WAVs, buses, loops)
+    bridge/       External store for React and the E2E test API
+    GameSession.ts  One match: wires simulation, input, renderer, audio and HUD store
+  features/       menu, options, game (HUD, pause, touch), result, leaderboard, records (outbox), network-lab
+  mocks/          MSW handlers, persistent mock DB + fixtures, scenarios
+  ui/             Theme tokens, felt texture, Button, Modal, icons, formatters
+e2e/              Playwright flows, support helpers (bot, touch), visual baselines
+scripts/          profile.ts (performance + memory evidence)
+docs/             CHALLENGE.md, PERFORMANCE.md (+ raw JSON), screenshots
+design/           felt-prototype: the standalone art-direction study that defined the look (not part of the build)
+```
 
-Use **Axios** nas chamadas HTTP e **TanStack Query** nas consultas e no registro de partidas. Gerencie carregamento, vazio, erro, atualização em segundo plano, cache, invalidação e retries. Atualize as duas abas após registrar uma partida e ao voltar a exibi-las. Respostas atrasadas não devem sobrescrever dados mais recentes.
+## Credits
 
-Uma partida concluída deve gerar um único registro no histórico e uma única entrada no ranking. Reenvios e cliques repetidos devem recuperar o registro existente, sem duplicação. Preserve registros pendentes após falhas ou refresh e permita tentar novamente. O jogador deve conseguir iniciar outra partida enquanto houver um registro pendente.
-
-Falhas nessas APIs não devem bloquear o acesso ao jogo, às configurações ou interromper o combate. Essas integrações se limitam ao ranking e ao histórico de partidas.
-
-## 6. Mocking com MSW
-
-Implemente os mocks das APIs de ranking e histórico na camada de rede, compartilhando contratos, fixtures e handlers entre desenvolvimento, testes e demonstração. Registros confirmados devem aparecer nas consultas seguintes, com estado consistente entre as duas abas.
-
-### Simulating Network Conditions and Failures
-
-Disponibilize cenários configuráveis e reproduzíveis para:
-
-- sucesso, listas vazias e múltiplas páginas;
-- lentidão, latência variável e respostas fora de ordem;
-- timeout, falhas de conexão e respostas HTTP 4xx/5xx;
-- falha ao consultar ranking ou histórico;
-- timeout depois de registrar uma partida, com recuperação sem duplicação;
-- indisponibilidade no encerramento da partida e registro após recuperação.
-
-Inclua uma forma de selecionar os cenários e restaurar o estado inicial. Controle aleatoriedade e latência nos testes. Os mocks devem funcionar no build publicado. Use persistência local para manter os registros confirmados e os envios pendentes após refresh.
-
-## 7. Interface, assets e acessibilidade
-
-Os arquivos estão disponíveis em [assets/](assets/): navios, partes de navios, projéteis, efeitos, tiles, sprites de HUD e menus, spritesheets e imagens de referência. Os atlas de interface estão em [ui_sheet.json](assets/spritesheet/ui_sheet.json) e [ui_sheet_retina.json](assets/spritesheet/ui_sheet_retina.json), com recortes, alinhamento e caminhos dos PNGs individuais. Os campos `ui` contêm metadados complementares; suas medidas e as bordas usam unidades lógicas (1×), relativas ao canto superior esquerdo do sprite. Os efeitos sonoros e loops de ambiente estão em [assets/sounds/](assets/sounds/), no formato WAV.
-
-Utilize os assets fornecidos como base visual. Conversão de atlas, otimização de imagens e recursos complementares são permitidos; inclua as fontes e licenças correspondentes na entrega.
-
-A interface e o jogo devem funcionar em desktop e mobile, com controles de toque utilizáveis e sem cortes na arena ou no HUD. Defina a orientação suportada no mobile e adapte o layout à mudança de tamanho sem alterar as regras da partida.
-
-O carregamento dos assets da partida deve ter progresso ou estado de carregamento visível.
-
-Garanta navegação por teclado nos menus, foco visível, controle de foco em diálogos, labels, contraste adequado e mensagens de erro acessíveis. Disponibilize pontuação, tempo e estado da partida também em uma interface semântica; evite anúncios a cada frame. As teclas do jogo só devem ser capturadas enquanto o contexto de gameplay estiver ativo.
-
-## 8. Testes com Playwright
-
-Entregue testes E2E cobrindo:
-
-1. Navegação, validação e persistência das opções.
-2. Carregamento dos assets, falhas e nova tentativa.
-3. Início de partida, movimento, rotação, limites da arena e colisão com ilhas.
-4. Disparos frontal e lateral, dano, cooldown e pontuação sem duplicação.
-5. Comportamentos de Chaser e Shooter e intervalo de spawn.
-6. Encerramento por tempo e por morte, interrupção da simulação e reinício limpo.
-7. Pausa, perda de foco e retomada sem avanço indevido do cronômetro.
-8. Exibição do resultado e sua persistência após refresh.
-9. Abandono da partida, navegação repetida entre telas e controles de toque.
-10. Consulta e paginação das abas Ranking e Match History, incluindo carregamento, vazio e erro.
-11. Registro da partida, atualização das duas abas e recuperação de envio pendente após refresh.
-12. Reenvio após timeout sem duplicação e respostas atrasadas sem sobrescrever dados recentes.
-
-Execute os fluxos principais em Chromium, em desktop e mobile. Inclua regressão visual do menu, da arena em um estado estável e da tela de resultado, com baselines versionadas.
-
-Use cenários com seed e controle do tempo da simulação para tornar os testes reproduzíveis. A instrumentação de teste pode observar o estado e controlar o relógio, preservando a execução real das regras, inputs, colisões e renderização. Os testes de combate devem acionar controles do jogo e verificar seus efeitos.
-
-Cada teste deve partir de um estado isolado. Entregue relatório HTML e traces das falhas.
-
-## 9. Performance do jogo
-
-Avalie a performance do combate em build otimizado, com **60 FPS como alvo** no ambiente de referência documentado. Registre taxa de quadros, percentil 95 do tempo entre frames e quantidade de entidades em uma partida de três minutos.
-
-Verifique o uso de memória após cinco ciclos de iniciar, jogar e sair, investigando crescimento contínuo de recursos. Entregue evidências de profiling com hardware, navegador, resolução, configuração da partida e limitações observadas.
-
-## 10. Critérios de avaliação
-
-| Critério | Pontos |
-| --- | ---: |
-| Gameplay, regras, colisões e comportamento dos inimigos | 35 |
-| PixiJS, arquitetura e ciclo de vida dos recursos | 20 |
-| Interface, feedback, responsividade e acessibilidade | 15 |
-| TanStack Query, Axios e consistência do ranking e histórico | 10 |
-| MSW e cenários de falha | 5 |
-| Testes com Playwright | 10 |
-| Performance e documentação | 5 |
-| **Total** | **100** |
-
-Serão considerados o funcionamento completo da partida, a clareza das responsabilidades, a qualidade do código e a execução reproduzível. O console deve permanecer sem erros não tratados durante os fluxos previstos.
-
-## 11. Entrega
-
-Entregue o repositório com código-fonte, lockfile, assets, mocks, fixtures e testes.
-
-O **deploy é obrigatório**. Envie uma URL pública e funcional do jogo. Recomenda-se [Vercel](https://vercel.com/); [Netlify](https://www.netlify.com/) e [Cloudflare Pages](https://pages.cloudflare.com/) também são aceitos.
-
-A versão publicada deve corresponder ao código entregue, permanecer funcional e acessível durante a avaliação e executar os mocks de ranking e histórico. O jogo deve funcionar ao abrir ou recarregar a URL publicada.
-
-O `README.md` da solução deve incluir setup, variáveis de ambiente, controles, configuração de gameplay, seleção e reset dos cenários de rede, comandos e instruções para reproduzir falhas. Disponibilize comandos para desenvolvimento, build, preview, lint, verificação de tipos e Playwright.
-
-Documente em `ARCHITECTURE.md` a integração React/PixiJS, o ciclo da simulação, colisões, gerenciamento de recursos, persistência local e integração do ranking e histórico, incluindo contratos, cache e recuperação de registros pendentes. Registre limitações e decisões de balanceamento.
-
-Inclua os relatórios de testes e profiling. A solução deve executar a partir de um checkout limpo, sem depender de serviços privados.
+Asset sources and licences are listed in [CREDITS.md](CREDITS.md).

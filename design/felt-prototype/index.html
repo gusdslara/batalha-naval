@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Felt Stop-motion Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    /* Felt palette — every colour is a "fabric swatch" */
+    --felt-navy: #22304f;
+    --felt-navy-deep: #18223a;
+    --felt-wood: #8a5a34;
+    --felt-brass: #e2a83c;
+    --felt-brass-deep: #b97f22;
+    --felt-cream: #f3e4c4;
+    --felt-ocean: #3c9fbd;
+    --felt-red: #c8463c;
+    --felt-green: #6aa84f;
+    --thread: #f3e4c4;
+    --ink: #1a1410;
+    --table: #3a2a1e;
+    --font: "Fredoka", system-ui, sans-serif;
+    --stitch: 2px dashed var(--thread);
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--table); color: var(--felt-cream); font-family: var(--font); overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  canvas { display: block; }
+
+  /* ---------- felt surface helpers ---------- */
+  .felt {
+    position: relative; isolation: isolate; background: none;
+    border-radius: var(--radius);
+    box-shadow: 0 10px 0 -2px rgba(0,0,0,.28), 0 18px 30px rgba(0,0,0,.35);
+  }
+  /* Fabric lives on its own layer: only the cut silhouette boils, text stays crisp */
+  .felt::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background-color: var(--bg, var(--felt-navy));
+    background-image: var(--felt-tex); background-size: 256px 256px;
+    background-blend-mode: soft-light;
+    box-shadow: inset 0 2px 1px rgba(255,255,255,.14), inset 0 -5px 10px rgba(0,0,0,.28), inset 0 0 0 1px rgba(0,0,0,.18);
+    filter: url(#boil);
+  }
+  .felt::after { /* running stitch, inset like hand sewing */
+    content: ""; position: absolute; inset: 9px; border: var(--stitch);
+    border-radius: calc(var(--radius) - 8px); pointer-events: none; opacity: .85;
+  }
+
+  /* ---------- menu study ---------- */
+  #menu {
+    position: fixed; left: 50%; top: 50%; translate: -50% -50%;
+    width: min(440px, calc(100vw - 32px)); padding: 28px 30px 30px;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+  }
+  #menu[hidden] { display: none; }
+  #menu img.title { width: 100%; max-width: 360px; filter: drop-shadow(0 6px 0 rgba(0,0,0,.3)); }
+  .tag { letter-spacing: .3em; font-size: 12px; text-transform: uppercase; opacity: .8; margin: -4px 0 6px; }
+  .btn {
+    --bg: var(--felt-brass);
+    font: 700 20px/1 var(--font); letter-spacing: .06em; text-transform: uppercase;
+    color: var(--ink); border: 0; cursor: pointer; width: 100%; min-height: 56px;
+    --radius: 18px; transition: none;
+  }
+  .btn::after { inset: 6px; border-color: rgba(70,40,10,.55); border-radius: 13px; }
+  .btn:hover { animation: wiggle .34s steps(2) infinite; }       /* on-twos wiggle */
+  .btn:active { translate: 0 6px; box-shadow: 0 4px 0 -2px rgba(0,0,0,.28); }
+  .btn:focus-visible { outline: 3px solid var(--felt-cream); outline-offset: 5px; }
+  .row { display: flex; gap: 12px; width: 100%; }
+  .btn.secondary { --bg: var(--felt-wood); color: var(--felt-cream); font-size: 14px; min-height: 48px; }
+  .btn.secondary::after { border-color: rgba(243,228,196,.6); }
+  .controls { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; width: 100%; margin-top: 6px; }
+  kbd {
+    --bg: var(--felt-cream); --radius: 8px; color: var(--ink); font: 700 12px var(--font);
+    padding: 4px 8px; display: inline-block; min-width: 26px; text-align: center;
+    background: var(--felt-cream); border-radius: 8px; box-shadow: 0 3px 0 rgba(0,0,0,.35);
+    outline: 1.5px dashed rgba(26,20,16,.35); outline-offset: -4px;
+  }
+  @keyframes wiggle { 0%{rotate:-.25deg} 50%{rotate:.25deg} }
+
+  /* ---------- study toolbar ---------- */
+  #toolbar {
+    position: fixed; left: 16px; bottom: 16px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 32px);
+  }
+  #toolbar button {
+    font: 600 13px var(--font); color: var(--felt-cream); background: rgba(24,34,58,.85);
+    border: 1.5px dashed var(--felt-cream); border-radius: 12px; padding: 8px 12px; min-height: 40px; cursor: pointer;
+  }
+  #toolbar button[aria-pressed="true"] { background: var(--felt-brass); color: var(--ink); border-color: var(--ink); }
+  #toolbar button:focus-visible { outline: 3px solid var(--felt-brass); outline-offset: 2px; }
+  #hint { position: fixed; right: 16px; top: 16px; font-size: 12px; opacity: .75; text-align: right; }
+
+  .no-boil .felt::before { filter: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .btn:hover { animation: none; }
+    .felt::before { filter: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="boil" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence id="boilNoise" type="fractalNoise" baseFrequency="0.02" numOctaves="1" seed="1" />
+    <feDisplacementMap in="SourceGraphic" scale="1.6" />
+  </filter>
+</svg>
+
+<div id="stage"></div>
+
+<section id="menu" class="felt" aria-label="Main menu study">
+  <img class="title" src="../../assets/png/default/ui/menu/title_pirate_battle.png" alt="Pirate Battle" />
+  <p class="tag">Stitched at sea</p>
+  <button class="btn felt" id="play">Play</button>
+  <button class="btn felt">Options</button>
+  <div class="row">
+    <button class="btn felt secondary">Ranking</button>
+    <button class="btn felt secondary">Match History</button>
+  </div>
+  <div class="controls" aria-label="Controls">
+    <span><kbd>W</kbd></span><span>Sail forward</span>
+    <span><kbd>A</kbd> <kbd>D</kbd></span><span>Turn port / starboard</span>
+    <span><kbd>Space</kbd></span><span>Bow cannon</span>
+    <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Port / starboard broadside</span>
+  </div>
+</section>
+
+<div id="toolbar" role="toolbar" aria-label="Study toggles">
+  <button data-t="stop" aria-pressed="true">Stop-motion (12 fps)</button>
+  <button data-t="felt" aria-pressed="true">Felt shader</button>
+  <button data-t="boil" aria-pressed="true">Boil</button>
+  <button data-t="shadow" aria-pressed="true">Table shadows</button>
+  <button data-t="menu" aria-pressed="true">Menu</button>
+</div>
+<p id="hint">W/A/D sail · Space / Q / E fire<br/>Felt Stop-motion visual study — not the game build</p>
+
+<script type="module">
+import * as PIXI from "https://cdn.jsdelivr.net/npm/pixi.js@8.6.6/dist/pixi.min.mjs";
+
+const A = "../../assets/";
+const W = 1280, H = 720;
+const opts = { stop: true, felt: true, boil: true, shadow: true, menu: true };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (reduced) opts.boil = false;
+
+/* ---------- felt texture: neutral-grey, tileable, used with soft-light so it keeps each swatch's hue ---------- */
+function makeFeltCanvas(size = 256) {
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d");
+  const wrap = fn => { for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) fn(ox, oy); };
+  g.fillStyle = "#808080"; g.fillRect(0, 0, size, size);
+  // 1. mottling: felt is pressed wool, so density (and tone) varies in soft clouds
+  for (let i = 0; i < 70; i++) {
+    const x = Math.random() * size, y = Math.random() * size, r = 18 + Math.random() * 46, light = Math.random() < .5;
+    wrap((ox, oy) => { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      gr.addColorStop(0, light ? "rgba(255,255,255,.09)" : "rgba(0,0,0,.09)"); gr.addColorStop(1, "rgba(128,128,128,0)");
+      g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); });
+  }
+  // 2. dense matted fibres: thin, curly, every direction, mostly darker (shadowed) with a few lit ones
+  const fibre = (n, lenMin, lenMax, alphaMin, alphaMax, lightRatio, width) => {
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * size, y = Math.random() * size, a = Math.random() * Math.PI * 2, l = lenMin + Math.random() * (lenMax - lenMin);
+      const bend = (Math.random() - .5) * 1.6, al = alphaMin + Math.random() * (alphaMax - alphaMin);
+      g.strokeStyle = Math.random() < lightRatio ? `rgba(255,255,255,${al})` : `rgba(0,0,0,${al})`; g.lineWidth = width;
+      wrap((ox, oy) => { g.beginPath(); g.moveTo(x + ox, y + oy);
+        g.quadraticCurveTo(x + ox + Math.cos(a + bend) * l * .5, y + oy + Math.sin(a + bend) * l * .5, x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke(); });
+    }
+  };
+  fibre(9000, 3, 9, .05, .14, .42, .55);
+  fibre(500, 8, 16, .10, .22, .8, .7);     // stray light hairs catching the light
+  // 3. fine fuzz grain
+  const img = g.getImageData(0, 0, size, size), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (Math.random() - .5) * 22; d[i] += v; d[i + 1] += v; d[i + 2] += v; }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+const feltCanvas = makeFeltCanvas(256);
+document.documentElement.style.setProperty("--felt-tex", `url(${feltCanvas.toDataURL()})`);
+
+/* ---------- app ---------- */
+const app = new PIXI.Application();
+await app.init({ width: W, height: H, background: 0x3a2a1e, antialias: true, resolution: Math.min(devicePixelRatio, 2), autoDensity: true });
+document.getElementById("stage").appendChild(app.canvas);
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  app.canvas.style.width = W * s + "px"; app.canvas.style.height = H * s + "px";
+}
+addEventListener("resize", fit); fit();
+
+/* ---------- assets ---------- */
+const [tilesTex, shipsTex] = await Promise.all([
+  PIXI.Assets.load(A + "tilesheet/tiles_sheet.png"),
+  PIXI.Assets.load(A + "spritesheet/ships_miscellaneous_sheet.png"),
+]);
+const xml = new DOMParser().parseFromString(await (await fetch(A + "spritesheet/ships_miscellaneous_sheet.xml")).text(), "text/xml");
+const F = {};
+for (const n of xml.querySelectorAll("SubTexture")) {
+  F[n.getAttribute("name").replace(".png", "")] = new PIXI.Texture({ source: shipsTex.source,
+    frame: new PIXI.Rectangle(+n.getAttribute("x"), +n.getAttribute("y"), +n.getAttribute("width"), +n.getAttribute("height")) });
+}
+const tile = (x, y, w = 64, h = 64) => new PIXI.Texture({ source: tilesTex.source, frame: new PIXI.Rectangle(x, y, w, h) });
+
+/* ---------- felt shader: fibres + matte + boil ---------- */
+const vertex = `in vec2 aPosition; out vec2 vTextureCoord;
+uniform vec4 uInputSize; uniform vec4 uOutputFrame; uniform vec4 uOutputTexture;
+void main(){ vec2 p = aPosition * uOutputFrame.zw + uOutputFrame.xy;
+  p.x = p.x * (2.0 / uOutputTexture.x) - 1.0; p.y = p.y * (2.0*uOutputTexture.z / uOutputTexture.y) - uOutputTexture.z;
+  gl_Position = vec4(p, 0.0, 1.0); vTextureCoord = aPosition * (uOutputFrame.zw * uInputSize.zw); }`;
+const fragment = `in vec2 vTextureCoord; out vec4 finalColor;
+uniform sampler2D uTexture; uniform highp vec4 uInputSize;
+uniform float uSeed; uniform float uBoil; uniform float uFelt;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float n(vec2 p);
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * n(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+void main(){
+  vec2 px = vTextureCoord * uInputSize.xy;
+  // boil: low-freq wobble that changes only when the seed steps (12 fps)
+  vec2 off = vec2(n(px*0.045 + uSeed*17.0), n(px*0.045 + uSeed*31.0 + 9.0)) - 0.5;
+  vec2 uv = vTextureCoord + off * uBoil * 0.8 * uInputSize.zw;
+  // fuzzy edge: jitter sampling per-pixel so silhouettes look like cut fabric
+  vec2 fuzz = (vec2(h(px), h(px+3.1)) - 0.5) * 1.0 * uFelt * uInputSize.zw;
+  vec4 c = texture(uTexture, uv + fuzz);
+  if (c.a < 0.001) { finalColor = c; return; }
+  vec3 col = c.rgb / c.a;
+  // matte felt: soften saturation & specular, lift blacks, posterize gently
+  float l = dot(col, vec3(.299,.587,.114));
+  vec3 felt = mix(vec3(l), col, 0.86);
+  felt = floor(felt * 10.0 + 0.5) / 10.0 * 0.35 + felt * 0.65;
+  felt = felt * 0.92 + 0.05;
+  // fibres: directional micro-noise
+  // felt = matted wool: soft density clouds + fine fuzz + fibres crossing in every direction
+  float mott = fbm(px * 0.011);
+  float fuzz2 = fbm(px * 0.6 + 40.0);
+  mat2 r1 = mat2(0.8, -0.6, 0.6, 0.8), r2 = mat2(0.2, 0.98, -0.98, 0.2);
+  float fib = (n((r1 * px) * vec2(1.4, 0.2)) + n((r2 * px) * vec2(1.4, 0.2) + 5.0) + n(px * vec2(0.2, 1.4) + 11.0)) / 3.0;
+  float hair = smoothstep(0.80, 0.95, n((r1 * px) * vec2(2.2, 0.1) + 3.0));
+  float k = 1.0 + (mott - 0.5) * 0.18 + (fuzz2 - 0.5) * 0.16 + (fib - 0.5) * 0.26;
+  felt = felt * mix(1.0, k, uFelt) + hair * 0.045 * uFelt;
+  finalColor = vec4(mix(col, felt, uFelt) * c.a, c.a);
+}`;
+const feltUniforms = new PIXI.UniformGroup({ uSeed: { value: 1, type: "f32" }, uBoil: { value: 1, type: "f32" }, uFelt: { value: 1, type: "f32" } });
+const feltFilter = new PIXI.Filter({ glProgram: PIXI.GlProgram.from({ vertex, fragment }), resources: { feltUniforms } });
+
+/* ---------- scene graph: table → water → shadows → props ---------- */
+const world = new PIXI.Container();
+world.filters = [feltFilter];
+world.filterArea = new PIXI.Rectangle(0, 0, W, H);
+app.stage.addChild(world);
+
+// water: teal felt with fibres + stitched wave marks
+const waterCanvas = document.createElement("canvas"); waterCanvas.width = waterCanvas.height = 256;
+{ const g = waterCanvas.getContext("2d"); g.fillStyle = "#3aa3c2"; g.fillRect(0,0,256,256); g.globalCompositeOperation = "soft-light"; g.drawImage(feltCanvas,0,0); g.drawImage(feltCanvas,0,0); }
+const water = new PIXI.TilingSprite({ texture: PIXI.Texture.from(waterCanvas), width: W, height: H });
+world.addChild(water);
+
+const waveLayer = new PIXI.Graphics(); world.addChild(waveLayer);
+const waves = Array.from({ length: 34 }, () => ({ x: Math.random() * W, y: Math.random() * H, w: 26 + Math.random() * 40 }));
+function drawWaves(pose) {
+  waveLayer.clear();
+  for (const v of waves) {
+    const dx = Math.sin(pose * 2.1 + v.y) * 6;
+    // running stitch: short dashes along a gentle arc
+    for (let i = 0; i < 4; i++) {
+      const t0 = i / 4, t1 = t0 + .14;
+      const p = t => [v.x + dx + v.w * t, v.y + Math.sin(t * Math.PI) * -6];
+      const [a, b] = [p(t0), p(t1)];
+      waveLayer.moveTo(a[0], a[1]).lineTo(b[0], b[1]);
+    }
+  }
+  waveLayer.stroke({ width: 3, color: 0xe9f6f6, alpha: .55, cap: "round" });
+}
+
+const shadowLayer = new PIXI.Container(); world.addChild(shadowLayer);
+const shadowBlur = new PIXI.BlurFilter({ strength: 5 }); shadowLayer.filters = [shadowBlur]; shadowLayer.alpha = .38;
+const propLayer = new PIXI.Container(); world.addChild(propLayer);
+/* puffy cut-felt edges: alpha gradient → light from top-left, plus a soft seam darkening at the rim */
+const puffFragment = `in vec2 vTextureCoord; out vec4 finalColor;
+uniform sampler2D uTexture; uniform highp vec4 uInputSize;
+void main(){
+  vec4 c = texture(uTexture, vTextureCoord);
+  if (c.a < 0.001) { finalColor = c; return; }
+  vec2 s = uInputSize.zw * 3.0;
+  float aL = texture(uTexture, vTextureCoord - vec2(s.x, 0.0)).a, aR = texture(uTexture, vTextureCoord + vec2(s.x, 0.0)).a;
+  float aU = texture(uTexture, vTextureCoord - vec2(0.0, s.y)).a, aD = texture(uTexture, vTextureCoord + vec2(0.0, s.y)).a;
+  vec2 grad = vec2(aR - aL, aD - aU);
+  float light = dot(grad, vec2(0.7071)) * 0.22;
+  float rim = 1.0 - (aL + aR + aU + aD) * 0.25;
+  vec3 col = c.rgb / c.a;
+  col = col * (1.0 - rim * 0.35) + light;
+  finalColor = vec4(clamp(col, 0.0, 1.0) * c.a, c.a);
+}`;
+const puffFilter = new PIXI.Filter({ glProgram: PIXI.GlProgram.from({ vertex, fragment: puffFragment }) });
+propLayer.filters = [puffFilter];
+const fxLayer = new PIXI.Container(); world.addChild(fxLayer);
+
+function prop(tex, x, y, { rot = 0, scale = 1, lift = 8, parent = propLayer } = {}) {
+  const s = new PIXI.Sprite(tex); s.anchor.set(.5); s.position.set(x, y); s.rotation = rot; s.scale.set(scale);
+  const sh = new PIXI.Sprite(tex); sh.anchor.set(.5); sh.tint = 0x0b1620; sh.scale.set(scale);
+  s._shadow = sh; s._lift = lift; shadowLayer.addChild(sh); parent.addChild(s); syncShadow(s); return s;
+}
+function syncShadow(s) { s._shadow.position.set(s.x + s._lift * .7, s.y + s._lift); s._shadow.rotation = s.rotation; s._shadow.visible = s.visible; }
+
+// islands: shallow felt ring (lighter swatch, stitched edge) + sand/grass patches
+function shallow(x, y, w, h) {
+  const g = new PIXI.Graphics().roundRect(x - 26, y - 26, w + 52, h + 52, 60).fill({ color: 0x7cc8d6, alpha: .8 });
+  const st = new PIXI.Graphics(); dashedRoundRect(st, x - 18, y - 18, w + 36, h + 36, 52); st.stroke({ width: 2.5, color: 0xf3e4c4, alpha: .8 });
+  world.addChildAt(g, 2); world.addChildAt(st, 3);
+}
+function dashedRoundRect(g, x, y, w, h, r) {
+  const pts = []; const seg = 40;
+  const arc = (cx, cy, a0) => { for (let i = 0; i <= seg / 4; i++) { const a = a0 + (i / (seg / 4)) * Math.PI / 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+  arc(x + w - r, y + r, -Math.PI / 2); arc(x + w - r, y + h - r, 0); arc(x + r, y + h - r, Math.PI / 2); arc(x + r, y + r, Math.PI);
+  pts.push(pts[0]);
+  let carry = 0, on = true; const dash = 9, gap = 7;
+  for (let i = 0; i < pts.length - 1; i++) {
+    let [ax, ay] = pts[i]; const [bx, by] = pts[i + 1]; let len = Math.hypot(bx - ax, by - ay);
+    const ux = (bx - ax) / len, uy = (by - ay) / len;
+    while (len > 0) { const step = Math.min(len, (on ? dash : gap) - carry);
+      if (on) g.moveTo(ax, ay).lineTo(ax + ux * step, ay + uy * step);
+      ax += ux * step; ay += uy * step; len -= step; carry += step;
+      if (carry >= (on ? dash : gap)) { carry = 0; on = !on; } }
+  }
+}
+const islands = [
+  { x: 150, y: 110, tex: tile(320, 0, 256, 256), w: 256, h: 256 },
+  { x: 840, y: 420, tex: tile(0, 0, 192, 192), w: 192, h: 192, scale: 1.3 },
+];
+for (const is of islands) {
+  const sc = is.scale ?? 1; shallow(is.x, is.y, is.w * sc, is.h * sc);
+  prop(is.tex, is.x + is.w * sc / 2, is.y + is.h * sc / 2, { scale: sc, lift: 6 });
+}
+prop(tile(384, 256), 240, 330, { lift: 14 });                 // palm
+prop(tile(448, 256), 340, 160, { lift: 14 });
+prop(tile(64, 192), 1010, 600, { lift: 10 });                // rock
+prop(tile(320, 256), 900, 470, { lift: 14 });
+
+/* ---------- ships ---------- */
+const shipFrame = (color, dmg) => F["ship_" + (color + dmg * 6)];   // Kenney layout: N, N+6, N+12, N+18
+const ships = [];
+function ship(color, x, y, rot, ai) {
+  const s = prop(shipFrame(color, 0), x, y, { rot, lift: 12 });
+  const bar = new PIXI.Container(); fxLayer.addChild(bar);
+  const back = new PIXI.Graphics().roundRect(-30, -6, 60, 12, 6).fill(0x2a1c14);
+  const fill = new PIXI.Graphics(); const stitch = new PIXI.Graphics();
+  dashedRoundRect(stitch, -27, -3.5, 54, 7, 3.5); stitch.stroke({ width: 1.2, color: 0xf3e4c4, alpha: .85 });
+  bar.addChild(back, fill, stitch);
+  const o = { s, bar, fill, color, hp: 100, x, y, rot, v: 0, ai, cd: [0, 0, 0], phase: Math.random() * 6 };
+  ships.push(o); return o;
+}
+const player = ship(4, 560, 360, -Math.PI / 2, false);
+ship(2, 1050, 200, Math.PI, true);
+ship(3, 300, 560, 0, true);
+
+/* ---------- projectiles & fx (sim at 60 Hz, drawn on the stop-motion beat) ---------- */
+const balls = [], puffs = [];
+function fire(o, angle, offset) {
+  const a = o.rot + angle, nx = Math.cos(o.rot + Math.PI / 2), ny = Math.sin(o.rot + Math.PI / 2);
+  const sx = o.x + Math.cos(a) * 30 + nx * offset, sy = o.y + Math.sin(a) * 30 + ny * offset;
+  const b = prop(F.cannon_ball, sx, sy, { lift: 10, parent: fxLayer });
+  const trail = new PIXI.Graphics(); fxLayer.addChildAt(trail, 0);
+  balls.push({ b, trail, x: sx, y: sy, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: .9, owner: o, path: [[sx, sy]] });
+  for (let i = 0; i < 3; i++) puff(sx, sy, 0xf3e4c4, 7 + Math.random() * 5);
+}
+function puff(x, y, color, r) {
+  const g = new PIXI.Graphics().circle(0, 0, r).fill(color); g.position.set(x + (Math.random() - .5) * 12, y + (Math.random() - .5) * 12);
+  fxLayer.addChild(g); puffs.push({ g, life: .7, r });
+}
+function boom(x, y) {
+  const e = prop(F.explosion_1, x, y, { lift: 16, parent: fxLayer }); e.frames = [F.explosion_1, F.explosion_2, F.explosion_3]; e.t = 0;
+  puffs.push({ g: e, life: .5, r: 1, boom: true });
+  for (let i = 0; i < 6; i++) puff(x, y, i % 2 ? 0x55504a : 0xf3e4c4, 8 + Math.random() * 8);
+}
+
+const keys = new Set();
+addEventListener("keydown", e => { if (["KeyW","KeyA","KeyD","KeyQ","KeyE","Space","ArrowUp","ArrowLeft","ArrowRight"].includes(e.code) && document.activeElement === document.body) { keys.add(e.code); e.preventDefault(); } });
+addEventListener("keyup", e => keys.delete(e.code));
+
+const STEP = 1 / 60; let acc = 0, beatAcc = 0, seed = 1, wavePose = 0;
+function simulate(dt) {
+  for (const o of ships) {
+    if (o.hp <= 0) continue;
+    let fwd, turn;
+    if (o.ai) { o.phase += dt; fwd = .6; turn = Math.sin(o.phase * .7) * .9;
+      if ((o.cd[1] -= dt) < 0) { o.cd[1] = 2.2 + Math.random(); [-1, 0, 1].forEach(k => fire(o, Math.PI / 2, k * 14)); } }
+    else { fwd = keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0;
+      turn = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+      o.cd = o.cd.map(c => c - dt);
+      if (keys.has("Space") && o.cd[0] < 0) { o.cd[0] = .45; fire(o, 0, 0); }
+      if (keys.has("KeyQ") && o.cd[1] < 0) { o.cd[1] = 1.2; [-1, 0, 1].forEach(k => fire(o, -Math.PI / 2, k * 14)); }
+      if (keys.has("KeyE") && o.cd[2] < 0) { o.cd[2] = 1.2; [-1, 0, 1].forEach(k => fire(o, Math.PI / 2, k * 14)); } }
+    o.v += (fwd * 150 - o.v) * Math.min(1, dt * 1.8);
+    o.rot += turn * 1.9 * dt * (0.35 + o.v / 150);
+    o.x = Math.max(40, Math.min(W - 40, o.x + Math.cos(o.rot) * o.v * dt));
+    o.y = Math.max(40, Math.min(H - 40, o.y + Math.sin(o.rot) * o.v * dt));
+  }
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const p = balls[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    let hit = null;
+    for (const o of ships) if (o !== p.owner && o.hp > 0 && Math.hypot(o.x - p.x, o.y - p.y) < 30) hit = o;
+    if (hit || p.life <= 0) {
+      if (hit) { hit.hp -= 12; if (hit.hp <= 0) { boom(hit.x, hit.y); setTimeout(() => { hit.hp = 100; }, 2500); } else puff(p.x, p.y, 0xc8463c, 9); }
+      else for (let k = 0; k < 3; k++) puff(p.x, p.y, 0xe9f6f6, 5 + Math.random() * 4);  // splash
+      p.b._shadow.destroy(); p.b.destroy(); p.trail.destroy(); balls.splice(i, 1);
+    }
+  }
+  for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.life -= dt; if (p.life <= 0) { if (p.g._shadow) p.g._shadow.destroy(); p.g.destroy(); puffs.splice(i, 1); } }
+}
+
+/* Render on the beat: positions are sampled only every 1/12 s and nudged a hair, like a hand-placed puppet */
+const jitter = () => opts.stop && !reduced ? (Math.random() - .5) : 0;
+function present() {
+  seed = (seed % 7) + 1; feltUniforms.uniforms.uSeed = opts.boil ? seed : 0;
+  wavePose += 1; drawWaves(opts.stop ? wavePose % 3 : wavePose * .05);
+  water.tilePosition.set((wavePose % 3) * 2, 0);
+  for (const o of ships) {
+    const dmg = o.hp > 75 ? 0 : o.hp > 50 ? 1 : o.hp > 25 ? 2 : 3;
+    o.s.texture = shipFrame(o.color, o.hp <= 0 ? 3 : dmg);
+    o.s.position.set(o.x + jitter() * .5, o.y + jitter() * .5); o.s.rotation = o.rot + Math.PI / 2 + jitter() * .012;
+    o.s.alpha = o.hp <= 0 ? .55 : 1; syncShadow(o.s);
+    o.bar.position.set(o.x, o.y - 62); o.bar.visible = o.hp > 0;
+    const w = 54 * Math.max(0, o.hp) / 100, c = o === player ? (o.hp > 50 ? 0x6aa84f : o.hp > 25 ? 0xe2a83c : 0xc8463c) : 0xc8463c;
+    o.fill.clear().roundRect(-27, -3.5, Math.max(4, w), 7, 3.5).fill(c);
+  }
+  for (const p of balls) {
+    p.path.push([p.x, p.y]); p.b.position.set(p.x, p.y); syncShadow(p.b);
+    p.trail.clear();                                            // trail as a running stitch of thread
+    for (let k = 1; k < p.path.length; k += 2) p.trail.moveTo(...p.path[k - 1]).lineTo(...p.path[k]);
+    p.trail.stroke({ width: 2.5, color: 0xf3e4c4, alpha: .8, cap: "round" });
+  }
+  for (const p of puffs) {
+    if (p.boom) { p.g.t++; p.g.texture = p.g.frames[Math.min(2, p.g.t)]; syncShadow(p.g); continue; }
+    const k = 1 + (0.7 - p.life) * 1.6; p.g.scale.set(k); p.g.alpha = Math.min(1, p.life * 2);
+  }
+}
+
+app.ticker.add(t => {
+  const dt = Math.min(t.deltaMS / 1000, .1);
+  acc += dt; while (acc >= STEP) { simulate(STEP); acc -= STEP; }
+  beatAcc += dt;
+  const beat = opts.stop ? 1 / 12 : 0;
+  if (beatAcc >= beat) { beatAcc = 0; present(); }
+});
+
+window.__study = { ships, balls, puffs, keys };
+/* ---------- toggles ---------- */
+const boilNoise = document.getElementById("boilNoise");
+setInterval(() => opts.boil && boilNoise.setAttribute("seed", String((Math.random() * 5) | 0)), 166);  // DOM edges boil at 6 fps
+document.querySelectorAll("#toolbar button").forEach(b => b.addEventListener("click", () => {
+  const k = b.dataset.t; opts[k] = !opts[k]; b.setAttribute("aria-pressed", String(opts[k])); b.blur();
+  feltUniforms.uniforms.uFelt = opts.felt ? 1 : 0; feltUniforms.uniforms.uBoil = opts.boil ? 1 : 0;
+  shadowLayer.visible = opts.shadow; document.getElementById("menu").hidden = !opts.menu;
+  document.documentElement.classList.toggle("no-boil", !opts.boil);
+}));
+document.getElementById("play").addEventListener("click", () => { opts.menu = false; document.getElementById("menu").hidden = true;
+  document.querySelector('[data-t="menu"]').setAttribute("aria-pressed", "false"); document.activeElement.blur(); });
+</script>
+</body>
+</html>
