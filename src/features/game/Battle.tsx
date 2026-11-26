@@ -35,7 +35,6 @@ export function Battle({ assets }: { assets: GameAssets }) {
   usePixiApp(
     hostRef,
     (app) => {
-      let endTimer = 0;
       const created = new GameSession({
         app,
         assets,
@@ -44,7 +43,7 @@ export function Battle({ assets }: { assets: GameAssets }) {
         reducedMotion,
         onEnded: (summary: MatchSummary) => {
           recordRef.current(summary);
-          endTimer = window.setTimeout(() => navigateRef.current('result'), END_BANNER_MS);
+          created.after(END_BANNER_MS, () => navigateRef.current('result'));
         },
       });
       if (START_MANUAL) created.setManualClock(true);
@@ -54,7 +53,6 @@ export function Battle({ assets }: { assets: GameAssets }) {
       return {
         resize: (w, h) => created.resize(w, h),
         destroy: () => {
-          window.clearTimeout(endTimer);
           bindTestApi(null);
           created.destroy();
           setSession(null);

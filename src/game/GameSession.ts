@@ -61,6 +61,8 @@ export class GameSession {
   private readonly loop: FixedStepLoop;
   private readonly eventLog: GameEvent[] = [];
   private manualClock = false;
+  /** Presentation timers (end banner…) that follow the session clock, including the manual test clock. */
+  private readonly timers: Array<{ left: number; run: () => void }> = [];
   private destroyed = false;
   private endNotified = false;
   private ocean: LoopHandle | null = null;
@@ -106,6 +108,7 @@ export class GameSession {
     if (this.destroyed) return;
     const running = this.store.getSnapshot().phase === 'running';
     if (running && !this.manualClock) this.loop.advance(ticker.deltaMS);
+    if (!this.manualClock) this.runTimers(ticker.deltaMS);
     this.renderer.render(running ? this.loop.alpha : 1, ticker.deltaMS);
   };
 
@@ -270,9 +273,25 @@ export class GameSession {
       if (this.store.getSnapshot().phase !== 'running') break;
       this.step();
     }
-    this.renderer.render(1, 0);
+    this.renderer.render(1, done * STEP_MS, true);
     this.options.app.render();
+    this.runTimers(ms);
     return done;
+  }
+
+  /** Runs `run` after `ms` of session time (real frames, or manual-clock advances in tests). */
+  after(ms: number, run: () => void) {
+    this.timers.push({ left: ms, run });
+  }
+
+  private runTimers(ms: number) {
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const timer = this.timers[i]!;
+      timer.left -= ms;
+      if (timer.left > 0) continue;
+      this.timers.splice(i, 1);
+      if (!this.destroyed) timer.run();
+    }
   }
 
   recentEvents(): readonly GameEvent[] {
@@ -289,6 +308,7 @@ export class GameSession {
 
   destroy() {
     if (this.destroyed) return;
+    this.timers.length = 0;
     this.destroyed = true;
     this.options.app.ticker.remove(this.onTick);
     window.removeEventListener('blur', this.onBlur);

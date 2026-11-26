@@ -191,6 +191,8 @@ export async function sinkIdle(page: Page) {
 }
 
 export async function waitForResult(page: Page) {
+  // The end banner follows the session clock: with the manual test clock, let it elapse explicitly.
+  await page.evaluate(() => window.__PIRATE_BATTLE_TEST__?.advance(2000)).catch(() => undefined);
   await expect(page.getByRole('heading', { name: /time up!|ship sunk!/i })).toBeVisible({ timeout: 10_000 });
 }
 

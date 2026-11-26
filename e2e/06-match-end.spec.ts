@@ -15,10 +15,11 @@ test.describe('6 · Match end by time and by destruction, freeze and clean resta
     expect(final.projectiles).toHaveLength(0);
 
     const frozen = await state(page);
-    await advance(page, 2000);
+    // The end banner stays for 1.6 s of session time, so stay below it while probing the freeze.
+    await advance(page, 1000);
     // Controls are released once the match is over (touch buttons are disabled, keys unbound).
     await page.keyboard.down('KeyW');
-    await advance(page, 500);
+    await advance(page, 400);
     await page.keyboard.up('KeyW');
     const after = await state(page);
     expect(after.tick).toBe(frozen.tick);

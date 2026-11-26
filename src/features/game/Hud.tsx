@@ -26,7 +26,7 @@ export const Hud = memo(function Hud({ hud, onPause }: { hud: HudState; onPause:
         <div className={`felt ${styles.counter}`}>
           <img src={iconScore} alt="" width={28} height={28} />
           <span className="visually-hidden">Score</span>
-          <span className={styles.value} data-testid="hud-score">{hud.score}</span>
+          <span key={hud.score} className={`${styles.value} ${styles.bump}`} data-testid="hud-score">{hud.score}</span>
         </div>
         <div className={`felt ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined}>
           <img src={iconTime} alt="" width={28} height={28} />
