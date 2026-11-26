@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useApp } from '../../app/appState';
 import type { GameAssets } from '../../game/assets/loadGameAssets';
 import { audio } from '../../game/audio/AudioEngine';
-import { bindTestApi, FIXED_SEED, START_MANUAL } from '../../game/bridge/testApi';
+import { bindTestApi, FIXED_SEED, PLAYER_HP_OVERRIDE, START_MANUAL } from '../../game/bridge/testApi';
 import { createMatchConfig } from '../../game/config/gameplay';
 import { GameSession, type MatchSummary } from '../../game/GameSession';
 import { usePixiApp } from '../../game/renderer/usePixiApp';
@@ -23,7 +23,7 @@ export function Battle({ assets }: { assets: GameAssets }) {
   const [failed, setFailed] = useState(false);
   const reducedMotion = useReducedMotion();
   // Snapshot taken once per match: later option changes only affect the next match.
-  const [config] = useState(() => createMatchConfig(settings));
+  const [config] = useState(() => createMatchConfig(settings, { playerMaxHp: PLAYER_HP_OVERRIDE }));
   const [seed] = useState(() => FIXED_SEED ?? (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0);
   const recordRef = useRef(recordMatch);
   const navigateRef = useRef(navigate);

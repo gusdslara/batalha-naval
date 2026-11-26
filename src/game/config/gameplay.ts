@@ -147,8 +147,9 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
 };
 
 /** Freezes a full config for one match from the player's options (the "snapshot"). */
-export function createMatchConfig(settings: GameSettings): GameplayConfig {
+export function createMatchConfig(settings: GameSettings, overrides: { playerMaxHp?: number } = {}): GameplayConfig {
   const base = structuredClone(DEFAULT_GAMEPLAY);
+  if (overrides.playerMaxHp) base.player.maxHp = overrides.playerMaxHp;
   return Object.freeze({
     ...base,
     sessionTimeSec: settings.sessionTimeSec,

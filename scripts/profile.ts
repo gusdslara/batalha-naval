@@ -21,7 +21,9 @@ const PLAY_MS = Number(args.get('play') ?? 20_000);
 const MEMORY_ONLY = args.has('memory-only');
 /** Seeds tried in order until the bot survives the full three minutes (the run is real-time, so not bit-exact). */
 const SEEDS = [7, 1, 3, 5, 9, 11, 13, 15];
-const urlFor = (seed: number) => `http://localhost:${PORT}/?testMode=1&seed=${seed}`;
+/** The 3-minute run uses a sturdier hull (`playerHp`) so the bot always reaches time-up; everything else is stock. */
+const MATCH_HP = 1000;
+const urlFor = (seed: number, hp?: number) => `http://localhost:${PORT}/?testMode=1&seed=${seed}${hp ? `&playerHp=${hp}` : ''}`;
 const MATCH = { sessionTimeSec: 180, spawnIntervalSec: 5 };
 const VIEWPORT = { width: 1600, height: 900 };
 
@@ -112,7 +114,7 @@ async function main() {
     for (const candidate of MEMORY_ONLY ? [] : SEEDS) {
       seed = candidate;
       console.log(`Profiling a 3-minute match (seed ${seed})…`);
-      await page.goto(urlFor(seed));
+      await page.goto(urlFor(seed, MATCH_HP));
       await page.getByRole('button', { name: 'Play' }).waitFor();
       match = summarise(await playProfiledMatch(page));
       console.log(match.avgFps, 'fps avg; p95', match.frameTimeMs.p95, 'ms;', match.endReason, match.durationSec, 's');
@@ -190,7 +192,7 @@ async function main() {
         gpu: env.gpu,
         viewport: `${VIEWPORT.width}×${VIEWPORT.height} CSS px @ DPR ${env.dpr}`,
         build: 'vite build + vite preview (production bundle)',
-        match: `${MATCH.sessionTimeSec}s session, ${MATCH.spawnIntervalSec}s spawns, seed ${seed}, in-page keyboard bot`,
+        match: `${MATCH.sessionTimeSec}s session, ${MATCH.spawnIntervalSec}s spawns, seed ${seed}, in-page keyboard bot, player hull ${MATCH_HP} HP so the run always lasts the full session`,
       },
       match,
       stress,

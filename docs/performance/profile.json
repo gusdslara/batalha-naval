@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-26T01:02:00.241Z",
+  "date": "2026-11-26T01:23:46.938Z",
   "environment": {
     "cpu": "13th Gen Intel(R) Core(TM) i5-1335U (12 threads)",
     "memoryGB": 15.3,
@@ -8,17 +8,17 @@
     "gpu": "ANGLE (Intel, Mesa Intel(R) Graphics (RPL-U), OpenGL ES 3.2)",
     "viewport": "1600×900 CSS px @ DPR 1",
     "build": "vite build + vite preview (production bundle)",
-    "match": "180s session, 5s spawns, seed 15, in-page keyboard bot"
+    "match": "180s session, 5s spawns, seed 7, in-page keyboard bot, player hull 1000 HP so the run always lasts the full session"
   },
   "match": {
-    "endReason": "destroyed",
-    "durationSec": 40.6,
-    "score": 2,
-    "frames": 2452,
+    "endReason": "time_up",
+    "durationSec": 180,
+    "score": 26,
+    "frames": 10793,
     "avgFps": 60,
     "frameTimeMs": {
       "p50": 16.7,
-      "p95": 16.8,
+      "p95": 16.7,
       "p99": 16.8,
       "max": 16.8
     },
@@ -29,19 +29,176 @@
     "entities": {
       "enemiesAlive": {
         "avg": 2.1,
-        "peak": 4
+        "peak": 8
       },
       "shipViews": {
-        "avg": 3.3,
-        "peak": 5
+        "avg": 3.4,
+        "peak": 10
       },
       "projectiles": {
-        "avg": 0.4,
+        "avg": 0.5,
         "peak": 3
       },
       "particles": {
-        "avg": 32,
-        "peak": 108
+        "avg": 30.3,
+        "peak": 99
+      }
+    },
+    "timeline": [
+      {
+        "t": 1,
+        "ships": 1,
+        "projectiles": 0,
+        "particles": 8,
+        "enemiesAlive": 0,
+        "projectilesSim": 0,
+        "score": 0,
+        "hp": 1000
+      },
+      {
+        "t": 16,
+        "ships": 2,
+        "projectiles": 1,
+        "particles": 21,
+        "enemiesAlive": 1,
+        "projectilesSim": 1,
+        "score": 2,
+        "hp": 1000
+      },
+      {
+        "t": 31,
+        "ships": 2,
+        "projectiles": 0,
+        "particles": 20,
+        "enemiesAlive": 1,
+        "projectilesSim": 0,
+        "score": 5,
+        "hp": 992
+      },
+      {
+        "t": 46,
+        "ships": 3,
+        "projectiles": 0,
+        "particles": 28,
+        "enemiesAlive": 1,
+        "projectilesSim": 0,
+        "score": 7,
+        "hp": 940
+      },
+      {
+        "t": 61,
+        "ships": 2,
+        "projectiles": 0,
+        "particles": 21,
+        "enemiesAlive": 1,
+        "projectilesSim": 0,
+        "score": 10,
+        "hp": 940
+      },
+      {
+        "t": 76,
+        "ships": 2,
+        "projectiles": 3,
+        "particles": 29,
+        "enemiesAlive": 1,
+        "projectilesSim": 3,
+        "score": 13,
+        "hp": 932
+      },
+      {
+        "t": 91,
+        "ships": 2,
+        "projectiles": 0,
+        "particles": 40,
+        "enemiesAlive": 0,
+        "projectilesSim": 0,
+        "score": 17,
+        "hp": 916
+      },
+      {
+        "t": 106,
+        "ships": 1,
+        "projectiles": 0,
+        "particles": 8,
+        "enemiesAlive": 0,
+        "projectilesSim": 0,
+        "score": 20,
+        "hp": 908
+      },
+      {
+        "t": 121,
+        "ships": 2,
+        "projectiles": 0,
+        "particles": 12,
+        "enemiesAlive": 1,
+        "projectilesSim": 0,
+        "score": 22,
+        "hp": 908
+      },
+      {
+        "t": 136,
+        "ships": 4,
+        "projectiles": 1,
+        "particles": 76,
+        "enemiesAlive": 2,
+        "projectilesSim": 0,
+        "score": 22,
+        "hp": 868
+      },
+      {
+        "t": 151,
+        "ships": 6,
+        "projectiles": 1,
+        "particles": 31,
+        "enemiesAlive": 5,
+        "projectilesSim": 1,
+        "score": 22,
+        "hp": 868
+      },
+      {
+        "t": 166,
+        "ships": 7,
+        "projectiles": 2,
+        "particles": 29,
+        "enemiesAlive": 6,
+        "projectilesSim": 2,
+        "score": 23,
+        "hp": 768
+      }
+    ]
+  },
+  "stress": {
+    "endReason": "destroyed",
+    "durationSec": 15.9,
+    "score": 3,
+    "frames": 950,
+    "avgFps": 60,
+    "frameTimeMs": {
+      "p50": 16.7,
+      "p95": 16.7,
+      "p99": 16.8,
+      "max": 16.8
+    },
+    "longFrames": {
+      "over20ms": 0,
+      "over33ms": 0
+    },
+    "entities": {
+      "enemiesAlive": {
+        "avg": 5.1,
+        "peak": 8
+      },
+      "shipViews": {
+        "avg": 6.8,
+        "peak": 10
+      },
+      "projectiles": {
+        "avg": 0.6,
+        "peak": 2
+      },
+      "particles": {
+        "avg": 82.3,
+        "peak": 180
       }
     },
     "timeline": [
@@ -54,147 +211,70 @@
         "projectilesSim": 0,
         "score": 0,
         "hp": 100
-      },
-      {
-        "t": 16,
-        "ships": 2,
-        "projectiles": 0,
-        "particles": 10,
-        "enemiesAlive": 1,
-        "projectilesSim": 0,
-        "score": 2,
-        "hp": 100
-      },
-      {
-        "t": 31,
-        "ships": 4,
-        "projectiles": 0,
-        "particles": 43,
-        "enemiesAlive": 3,
-        "projectilesSim": 0,
-        "score": 2,
-        "hp": 64
-      }
-    ]
-  },
-  "stress": {
-    "endReason": "destroyed",
-    "durationSec": 18.6,
-    "score": 6,
-    "frames": 1131,
-    "avgFps": 60,
-    "frameTimeMs": {
-      "p50": 16.7,
-      "p95": 16.8,
-      "p99": 16.8,
-      "max": 16.8
-    },
-    "longFrames": {
-      "over20ms": 0,
-      "over33ms": 0
-    },
-    "entities": {
-      "enemiesAlive": {
-        "avg": 5.5,
-        "peak": 8
-      },
-      "shipViews": {
-        "avg": 7.1,
-        "peak": 11
-      },
-      "projectiles": {
-        "avg": 0.4,
-        "peak": 1
-      },
-      "particles": {
-        "avg": 73.9,
-        "peak": 131
-      }
-    },
-    "timeline": [
-      {
-        "t": 1,
-        "ships": 1,
-        "projectiles": 0,
-        "particles": 9,
-        "enemiesAlive": 0,
-        "projectilesSim": 0,
-        "score": 0,
-        "hp": 100
-      },
-      {
-        "t": 16,
-        "ships": 10,
-        "projectiles": 0,
-        "particles": 81,
-        "enemiesAlive": 8,
-        "projectilesSim": 0,
-        "score": 4,
-        "hp": 24
       }
     ]
   },
   "memory": [
     {
       "cycle": 0,
-      "jsHeapMB": 9.3,
+      "jsHeapMB": 9.26,
       "domNodes": 100,
       "listeners": 194,
       "canvases": 1
     },
     {
       "cycle": 1,
-      "jsHeapMB": 10.62,
+      "jsHeapMB": 10.67,
       "domNodes": 155,
       "listeners": 211,
       "canvases": 1
     },
     {
       "cycle": 2,
-      "jsHeapMB": 10.87,
+      "jsHeapMB": 10.89,
       "domNodes": 155,
       "listeners": 211,
       "canvases": 1
     },
     {
       "cycle": 3,
-      "jsHeapMB": 10.97,
+      "jsHeapMB": 11.02,
       "domNodes": 155,
       "listeners": 211,
       "canvases": 1
     },
     {
       "cycle": 4,
-      "jsHeapMB": 11.26,
+      "jsHeapMB": 11.29,
       "domNodes": 155,
       "listeners": 211,
       "canvases": 1
     },
     {
       "cycle": 5,
-      "jsHeapMB": 11.39,
+      "jsHeapMB": 11.43,
       "domNodes": 155,
       "listeners": 211,
       "canvases": 1
     }
   ],
   "retained": {
-    "totalBytes": 11740,
+    "totalBytes": 11836,
     "top": [
       {
         "name": "array:(object elements)",
-        "count": 76,
-        "bytes": 9368
+        "count": 73,
+        "bytes": 9208
       },
       {
         "name": "object:Object",
-        "count": 232,
-        "bytes": 5864
+        "count": 227,
+        "bytes": 5736
       },
       {
         "name": "object:Array",
-        "count": 74,
-        "bytes": 1184
+        "count": 72,
+        "bytes": 1152
       },
       {
         "name": "object:Si",

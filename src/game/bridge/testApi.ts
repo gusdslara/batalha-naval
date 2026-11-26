@@ -10,6 +10,11 @@ export const TEST_MODE = params.has('testMode');
 export const FIXED_SEED = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
 /** Start matches with a frozen clock (tick 0 is deterministic; tests advance time explicitly). */
 export const START_MANUAL = TEST_MODE && params.has('manualClock');
+/**
+ * Profiling only (`?playerHp=N`): a sturdier hull so the scripted bot always plays the full session.
+ * Enemies, shots, spawns and effects are untouched; it is a gameplay-config value, not a rule bypass.
+ */
+export const PLAYER_HP_OVERRIDE = TEST_MODE && params.has('playerHp') ? Math.max(1, Number(params.get('playerHp')) || 0) : undefined;
 
 export interface TestApi {
   ready: boolean;
