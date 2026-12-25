@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advance, collectConsoleErrors, openApp, startMatch, state } from './support/game';
+import { advance, closeLog, collectConsoleErrors, openApp, openLog, pointHelm, press, release, releaseHelm, sinkIdle, startMatch, state, waitForResult } from './support/game';
 
 test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
   test('leaving or refreshing mid-match never records it', async ({ page }) => {
@@ -18,7 +18,7 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
     await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
     await expect(page.getByTestId('last-voyage')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Match History' }).click();
+    await openLog(page, 'Match History');
     await expect(page.getByText('No completed matches yet. Set sail!')).toBeVisible();
     const outbox = await page.evaluate(() => localStorage.getItem('pirate-battle:outbox:v1'));
     expect(outbox === null || JSON.parse(outbox).entries.length === 0).toBe(true);
@@ -31,8 +31,9 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
     for (let i = 0; i < 3; i++) {
       await page.getByRole('button', { name: 'Options' }).click();
       await page.getByRole('button', { name: 'Back' }).click();
-      await page.getByRole('button', { name: 'Ranking' }).click();
+      await openLog(page, 'Ranking');
       await expect(page.getByRole('table', { name: 'Ranking' })).toBeVisible();
+      await closeLog(page);
       await startMatch(page);
       await advance(page, 1000);
       await expect(page.locator('canvas')).toHaveCount(1);
@@ -48,38 +49,74 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
     expect(errors).toEqual([]);
   });
 
-  test('touch controls steer and fire at the same time (multi-touch)', async ({ page, isMobile }) => {
+  test('the stick sails where it points while other fingers fire', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch device only');
+    const errors = collectConsoleErrors(page);
+    await openApp(page, { seed: 6, sessionTimeSec: 60, spawnIntervalSec: 10 });
+    await startMatch(page);
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+
+    const before = await state(page);
+    await pointHelm(page, 0); // right on the screen; the ship starts pointing up
+    await press(page, 'KeyQ');
+    await press(page, 'Space');
+    await advance(page, 1200);
+    const during = await state(page);
+    expect(during.player.speed).toBeGreaterThan(0);
+    expect(Math.abs(during.player.heading)).toBeLessThan(0.05);
+    expect(during.playerOnScreen.x).toBeGreaterThan(before.playerOnScreen.x + 20);
+    expect(during.player.cooldowns.left).toBeGreaterThan(0);
+    expect(during.player.cooldowns.front).toBeGreaterThan(0);
+
+    // Lifting the cannon fingers leaves the first one at the helm.
+    await release(page, 'KeyQ');
+    await release(page, 'Space');
+    await pointHelm(page, Math.PI / 2); // down on the screen
+    await advance(page, 1200);
+    expect((await state(page)).player.heading).toBeCloseTo(Math.PI / 2, 1);
+
+    await releaseHelm(page);
+    await advance(page, 100);
+    const released = await state(page);
+    await advance(page, 500);
+    const later = await state(page);
+    expect(later.player.heading).toBe(released.player.heading); // nothing stays pressed
+    expect(later.player.speed).toBeLessThan(released.player.speed);
+    expect(errors).toEqual([]);
+  });
+
+  test('a short pull turns the ship without sailing', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'touch device only');
     await openApp(page, { seed: 6, sessionTimeSec: 60, spawnIntervalSec: 10 });
     await startMatch(page);
-    const controls = page.getByTestId('touch-controls');
-    await expect(controls).toBeVisible();
-
-    const center = async (name: string) => {
-      const box = (await page.getByRole('button', { name }).boundingBox())!;
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    };
-    const forward = await center('Sail forward');
-    const turn = await center('Turn to starboard (right)');
-    const fire = await center('Fire port broadside');
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: 'touchStart' | 'touchEnd' | 'touchMove', points: Array<{ x: number; y: number; id: number }>) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: p.id })) });
-
     const before = await state(page);
-    // Three fingers down at once: forward + turn + fire.
-    await touch('touchStart', [{ ...forward, id: 1 }, { ...turn, id: 2 }, { ...fire, id: 3 }]);
-    await advance(page, 800);
-    const during = await state(page);
-    await touch('touchEnd', []);
-    await advance(page, 100);
+    await pointHelm(page, 0, 0.32);
+    await advance(page, 2000);
     const after = await state(page);
+    expect(Math.abs(after.player.heading)).toBeLessThan(0.05);
+    expect([after.player.x, after.player.y]).toEqual([before.player.x, before.player.y]);
+    await releaseHelm(page);
+  });
 
-    expect(during.player.speed).toBeGreaterThan(0);
-    expect(during.player.heading).toBeGreaterThan(before.player.heading);
-    expect(during.projectiles.filter((p) => p.weapon === 'left').length + (during.player.cooldowns.left > 0 ? 3 : 0)).toBeGreaterThanOrEqual(3);
-    const releasedHeading = after.player.heading;
+  test('pausing, resuming and ending a match with fingers on the controls raises no error', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch device only');
+    const errors = collectConsoleErrors(page);
+    await openApp(page, { seed: 3, sessionTimeSec: 60, spawnIntervalSec: 1 });
+    await startMatch(page);
+    await pointHelm(page, -Math.PI / 2);
+    await press(page, 'Space');
+    await advance(page, 300);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const dialog = page.getByRole('dialog', { name: 'Paused' });
+    await expect(dialog).toBeVisible();
+    await releaseHelm(page);
+    await release(page, 'Space');
+    await dialog.getByRole('button', { name: 'Resume' }).tap();
+    await expect(dialog).toBeHidden();
     await advance(page, 500);
-    expect((await state(page)).player.heading).toBeCloseTo(releasedHeading, 5); // nothing stays pressed
+    expect((await state(page)).player.speed).toBe(0); // the finger from before the pause is forgotten
+    await sinkIdle(page);
+    await waitForResult(page);
+    expect(errors).toEqual([]);
   });
 });

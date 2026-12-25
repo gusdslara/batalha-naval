@@ -1,12 +1,22 @@
 import type { GameplayConfig, ShipHullConfig } from '../config/gameplay';
 import { clampToArena, circleOverlapsIslands, resolveCircleVsIslands, roundedRectSdf, segmentHitsCircle, segmentHitsIsland } from './collision';
-import { angleTo, approach, dist2, wrapAngle } from './math';
+import { angleTo, approach, clamp, dist2, wrapAngle } from './math';
+import { hasClearCourse, nextWaypoint } from './navigation';
 import { createRng } from './random';
 import type { EnemyKind, GameEvent, InputState, Projectile, Ship, ShipKind, WeaponSlot, World } from './types';
 
 /** The simulation advances in fixed steps; results are identical on 60/120/144 Hz displays. */
 export const STEP_SEC = 1 / 60;
 export const STEP_MS = 1000 / 60;
+
+/**
+ * Seconds a shooter must hold its aim before every shot, the first one included. The last
+ * SHOOTER_WINDUP_SEC of `cooldowns.front` is that aim: it only runs with the player in range and in
+ * sight, so "cooldown at or below the windup" is exactly when the warning thread must show.
+ */
+export const SHOOTER_WINDUP_SEC = 0.6;
+/** Loaded, but without a target to aim at: one step above the windup. */
+const SHOOTER_LOADED = SHOOTER_WINDUP_SEC + STEP_SEC;
 
 function makeShip(id: number, kind: ShipKind, hull: ShipHullConfig, x: number, y: number, heading: number): Ship {
   return {
@@ -75,16 +85,28 @@ function steer(ship: Ship, hull: ShipHullConfig, turn: number, thrust: number, d
 
 function integrate(world: World, ship: Ship, dt: number) {
   const { arena } = world.config;
-  ship.x += Math.cos(ship.heading) * ship.speed * dt;
-  ship.y += Math.sin(ship.heading) * ship.speed * dt;
+  const fromX = ship.x;
+  const fromY = ship.y;
+  const aheadX = Math.cos(ship.heading);
+  const aheadY = Math.sin(ship.heading);
+  const run = ship.speed * dt;
+  ship.x += aheadX * run;
+  ship.y += aheadY * run;
   // Pushing out along the island normal keeps the tangential motion: the ship slides along the shore.
   const hitIsland = resolveCircleVsIslands(ship, ship.radius, arena.islands);
   const hitEdge = clampToArena(ship, ship.radius, arena.width, arena.height, arena.margin);
-  if (hitIsland || hitEdge) ship.speed *= 0.92;
+  if (!hitIsland && !hitEdge) return;
+  // Share of the course left after the contact: 0 when running aground, close to 1 when sailing along the shore.
+  // Only the player gets that relief; enemies always brake hard, so islands stay useful as cover.
+  const headway = ship.kind === 'player' && run > 0 ? ((ship.x - fromX) * aheadX + (ship.y - fromY) * aheadY) / run : 0;
+  ship.speed *= 1 - 0.08 * Math.sqrt(clamp(1 - headway, 0, 1));
 }
 
-/** Turn command in [-1, 1] that steers `ship` towards `desired`, avoiding islands and arena edges ahead. */
-function steerTowards(world: World, ship: Ship, desired: number): number {
+/**
+ * Turn command in [-1, 1] that steers `ship` towards `desired`, avoiding islands and arena edges ahead.
+ * `caution` (0 to 1) scales the avoidance: a ram must not shy away from the shore its target hugs.
+ */
+function steerTowards(world: World, ship: Ship, desired: number, caution = 1): number {
   const { arena } = world.config;
   const look = ship.radius + 70;
   const probeX = ship.x + Math.cos(ship.heading) * look;
@@ -94,23 +116,24 @@ function steerTowards(world: World, ship: Ship, desired: number): number {
   for (const island of arena.islands) {
     const { d, nx, ny } = roundedRectSdf(probeX, probeY, island);
     if (d < ship.radius + 24) {
-      const weight = 2.2 * (1 - Math.max(0, d) / (ship.radius + 24));
+      const weight = 2.2 * caution * (1 - Math.max(0, d) / (ship.radius + 24));
       ax += nx * weight;
       ay += ny * weight;
     }
   }
   const edge = ship.radius + 40;
-  if (probeX < edge) ax += 1.5;
-  if (probeX > arena.width - edge) ax -= 1.5;
-  if (probeY < edge) ay += 1.5;
-  if (probeY > arena.height - edge) ay -= 1.5;
+  const push = 1.5 * caution;
+  if (probeX < edge) ax += push;
+  if (probeX > arena.width - edge) ax -= push;
+  if (probeY < edge) ay += push;
+  if (probeY > arena.height - edge) ay -= push;
   const diff = wrapAngle(Math.atan2(ay, ax) - ship.heading);
   return Math.max(-1, Math.min(1, diff * 3));
 }
 
 /* ------------------------------------------------------------------ weapons */
 
-function spawnProjectile(world: World, ship: Ship, owner: Projectile['owner'], weapon: Projectile['weapon'], x: number, y: number, angle: number, speed: number, lifetime: number, damage: number) {
+function spawnProjectile(world: World, owner: Projectile['owner'], weapon: Projectile['weapon'], x: number, y: number, angle: number, speed: number, lifetime: number, damage: number) {
   world.projectiles.push({
     id: world.nextId++,
     owner,
@@ -125,7 +148,6 @@ function spawnProjectile(world: World, ship: Ship, owner: Projectile['owner'], w
     ttl: lifetime,
     alive: true,
   });
-  void ship;
 }
 
 function firePlayerWeapons(world: World, input: InputState) {
@@ -135,7 +157,7 @@ function firePlayerWeapons(world: World, input: InputState) {
     p.cooldowns.front = front.cooldown;
     const x = p.x + Math.cos(p.heading) * (p.radius + 6);
     const y = p.y + Math.sin(p.heading) * (p.radius + 6);
-    spawnProjectile(world, p, 'player', 'front', x, y, p.heading, front.projectileSpeed, front.projectileLifetime, front.damage);
+    spawnProjectile(world, 'player', 'front', x, y, p.heading, front.projectileSpeed, front.projectileLifetime, front.damage);
     world.events.push({ type: 'fired', shipId: p.id, kind: 'player', weapon: 'front', x, y, angle: p.heading });
   }
   const sides: Array<[WeaponSlot, boolean, number]> = [
@@ -154,7 +176,7 @@ function firePlayerWeapons(world: World, input: InputState) {
     for (let i = 0; i < broadside.count; i++) {
       const k = (i - half) * broadside.spacing;
       // Parallel shots: same direction, offset along the hull.
-      spawnProjectile(world, p, 'player', slot, p.x + sideX + alongX * k, p.y + sideY + alongY * k, angle, broadside.projectileSpeed, broadside.projectileLifetime, broadside.damage);
+      spawnProjectile(world, 'player', slot, p.x + sideX + alongX * k, p.y + sideY + alongY * k, angle, broadside.projectileSpeed, broadside.projectileLifetime, broadside.damage);
     }
     world.events.push({ type: 'fired', shipId: p.id, kind: 'player', weapon: slot, x: p.x + sideX, y: p.y + sideY, angle });
   }
@@ -162,29 +184,71 @@ function firePlayerWeapons(world: World, input: InputState) {
 
 /* ------------------------------------------------------------------ enemies */
 
+/** An enemy that moves less than this (units) for the time below, without a shot, is stuck. */
+const HEADWAY = 40;
+/** A chaser this close (units) with a clear way ignores shores and edges; the avoidance fades in up to twice as far. */
+const RAM_RUN = 90;
+const STUCK_TICKS = { chaser: 240, shooter: 360 } as const;
+/** Moving, but still nothing to show for it: some courses swing back and forth beside an island. */
+const LOST_TICKS = 900;
+
+/** Local steering can come to rest behind an island. Returns true while the ship must sail around it instead. */
+function updateDetour(world: World, ship: Ship): boolean {
+  const progress = (ship.progress ??= { x: ship.x, y: ship.y, tick: world.tick, since: world.tick, detour: false });
+  if (world.tick - progress.since >= LOST_TICKS) progress.detour = true;
+  if (dist2(ship.x, ship.y, progress.x, progress.y) >= HEADWAY ** 2) {
+    progress.x = ship.x;
+    progress.y = ship.y;
+    progress.tick = world.tick;
+  } else if (world.tick - progress.tick >= STUCK_TICKS[ship.kind as EnemyKind]) {
+    progress.detour = true;
+  }
+  const { islands } = world.config.arena;
+  if (progress.detour && ship.kind === 'chaser' && hasClearCourse(ship.x, ship.y, world.player.x, world.player.y, islands)) {
+    ship.progress = undefined;
+    return false;
+  }
+  return progress.detour;
+}
+
 function updateEnemy(world: World, ship: Ship, dt: number) {
   const player = world.player;
   const target = angleTo(ship.x, ship.y, player.x, player.y);
+  const detour = updateDetour(world, ship);
+  const waypoint = detour ? nextWaypoint(world.config.arena, ship, player) : player;
+  const course = angleTo(ship.x, ship.y, waypoint.x, waypoint.y);
   if (ship.kind === 'chaser') {
-    steer(ship, world.config.chaser, steerTowards(world, ship, target), 1, dt);
+    // Without this, a player hugging the edge is never rammed: the chaser turns away and circles forever.
+    const distance = Math.sqrt(dist2(ship.x, ship.y, player.x, player.y));
+    const onFinalRun = hasClearCourse(ship.x, ship.y, player.x, player.y, world.config.arena.islands);
+    const caution = onFinalRun ? clamp(distance / RAM_RUN - 1, 0, 1) : 1;
+    steer(ship, world.config.chaser, steerTowards(world, ship, course, caution), 1, dt);
     return;
   }
   const cfg = world.config.shooter;
+  const { islands } = world.config.arena;
   const distance = Math.sqrt(dist2(ship.x, ship.y, player.x, player.y));
-  const thrust = distance > cfg.preferredRange ? 1 : distance > cfg.preferredRange * 0.7 ? 0.25 : 0;
-  steer(ship, cfg, steerTowards(world, ship, target), thrust, dt);
-
-  ship.cooldowns.front = Math.max(0, ship.cooldowns.front - dt);
-  const aimed = Math.abs(wrapAngle(target - ship.heading)) <= cfg.aimTolerance;
-  if (ship.cooldowns.front <= 0 && distance <= cfg.attackRange && aimed && player.alive) {
-    const x = ship.x + Math.cos(ship.heading) * (ship.radius + 6);
-    const y = ship.y + Math.sin(ship.heading) * (ship.radius + 6);
-    if (segmentHitsIsland(x, y, player.x, player.y, world.config.arena.islands) === null) {
-      ship.cooldowns.front = cfg.weapon.cooldown;
-      spawnProjectile(world, ship, 'enemy', 'enemy', x, y, ship.heading, cfg.weapon.projectileSpeed, cfg.weapon.projectileLifetime, cfg.weapon.damage);
-      world.events.push({ type: 'fired', shipId: ship.id, kind: 'shooter', weapon: 'enemy', x, y, angle: ship.heading, range: distance });
-    }
+  const inSight = segmentHitsIsland(ship.x, ship.y, player.x, player.y, islands) === null;
+  const holding = distance > cfg.preferredRange * 0.7 ? 0.25 : 0;
+  if (detour && inSight && distance <= cfg.preferredRange) {
+    // Came to rest beside a shore: point the bow at the player, the avoidance would hold it off target.
+    steer(ship, cfg, clamp(wrapAngle(target - ship.heading) * 3, -1, 1), holding, dt);
+  } else {
+    // An island in the way of the shot: keep sailing around it, however close the player is.
+    steer(ship, cfg, steerTowards(world, ship, course), detour || distance > cfg.preferredRange ? 1 : holding, dt);
   }
+
+  const x = ship.x + Math.cos(ship.heading) * (ship.radius + 6);
+  const y = ship.y + Math.sin(ship.heading) * (ship.radius + 6);
+  const reloaded = ship.cooldowns.front - dt;
+  const canAim = inSight && distance <= cfg.attackRange && player.alive && segmentHitsIsland(x, y, player.x, player.y, islands) === null;
+  ship.cooldowns.front = canAim ? Math.max(0, reloaded) : Math.max(SHOOTER_LOADED, reloaded);
+  const aimed = Math.abs(wrapAngle(target - ship.heading)) <= cfg.aimTolerance;
+  if (ship.cooldowns.front > 0 || !aimed) return;
+  ship.cooldowns.front = cfg.weapon.cooldown;
+  ship.progress = undefined;
+  spawnProjectile(world, 'enemy', 'enemy', x, y, ship.heading, cfg.weapon.projectileSpeed, cfg.weapon.projectileLifetime, cfg.weapon.damage);
+  world.events.push({ type: 'fired', shipId: ship.id, kind: 'shooter', weapon: 'enemy', x, y, angle: ship.heading, range: distance });
 }
 
 function pickSpawnKind(world: World): EnemyKind {
@@ -215,19 +279,25 @@ function findSpawnPoint(world: World, radius: number): { x: number; y: number } 
 }
 
 function updateSpawner(world: World) {
-  if (world.tick < world.nextSpawnTick) return;
+  const interval = Math.round(world.config.spawn.intervalSec / STEP_SEC);
   const alive = world.enemies.filter((e) => e.alive).length;
-  if (alive >= world.config.spawn.maxAlive) return;
+  if (alive >= world.config.spawn.maxAlive) {
+    // Full sea: the wait starts again, so sinking a ship always buys one whole interval.
+    world.nextSpawnTick = world.tick + interval;
+    return;
+  }
+  if (world.tick < world.nextSpawnTick) return;
   const kind = pickSpawnKind(world);
   const hull = hullOf(world, kind);
   const point = findSpawnPoint(world, hull.radius);
   if (!point) return; // try again next step
   const heading = angleTo(point.x, point.y, world.player.x, world.player.y);
   const ship = makeShip(world.nextId++, kind, hull, point.x, point.y, heading);
+  if (kind === 'shooter') ship.cooldowns.front = SHOOTER_LOADED;
   world.enemies.push(ship);
   world.spawnCount += 1;
   world.spawnedByKind[kind] += 1;
-  world.nextSpawnTick = world.tick + Math.round(world.config.spawn.intervalSec / STEP_SEC);
+  world.nextSpawnTick = world.tick + interval;
   world.events.push({ type: 'spawned', shipId: ship.id, kind, x: ship.x, y: ship.y });
 }
 
@@ -242,7 +312,10 @@ function damagePlayer(world: World, amount: number, x: number, y: number) {
     world.warnings.lowHealth = true;
     world.events.push({ type: 'lowHealth' });
   }
-  if (p.hp <= 0) p.alive = false;
+  if (p.hp > 0) return;
+  p.alive = false;
+  p.sinkingFor = 0;
+  world.events.push({ type: 'destroyed', shipId: p.id, kind: 'player', x: p.x, y: p.y, byPlayer: false });
 }
 
 function destroyEnemy(world: World, ship: Ship, byPlayer: boolean) {
@@ -363,6 +436,37 @@ function separate(a: Ship, b: Ship, d: number, minDist: number, shareA: number) 
 
 /* ------------------------------------------------------------------ step */
 
+/** Moves the player: helm order (direction stick) or tank steering, where a held turn key wins. */
+function steerPlayer(world: World, input: InputState, dt: number) {
+  const p = world.player;
+  const hull = world.config.player;
+  const order = input.steer ?? null;
+  let turn = (input.turnRight ? 1 : 0) - (input.turnLeft ? 1 : 0);
+  if (order && !input.turnLeft && !input.turnRight) {
+    // Turns the short way round, easing off at the end so the bow settles instead of shaking.
+    turn = clamp(wrapAngle(order.heading - p.heading) * 8, -1, 1);
+  }
+  steer(p, hull, turn, input.forward ? 1 : clamp(order?.thrust ?? 0, 0, 1), dt);
+}
+
+/**
+ * Advances sinking ships only. The rules stop when a match ends, but the last wrecks (the player's
+ * own ship among them) still have to go under: call this once per step after the end.
+ */
+export function stepWrecks(world: World, dt = STEP_SEC): void {
+  for (const ship of [world.player, ...world.enemies]) {
+    if (ship.alive) continue;
+    ship.prevX = ship.x;
+    ship.prevY = ship.y;
+    ship.prevHeading = ship.heading;
+    ship.sinkingFor += dt;
+    ship.speed = approach(ship.speed, 0, 60 * dt);
+    ship.x += Math.cos(ship.heading) * ship.speed * dt;
+    ship.y += Math.sin(ship.heading) * ship.speed * dt;
+  }
+  world.enemies = world.enemies.filter((e) => e.alive || e.sinkingFor < world.config.wreckLifetime);
+}
+
 /** Advances the world by exactly one fixed step. Pure TypeScript: no DOM, no PixiJS. */
 export function stepWorld(world: World, input: InputState): void {
   if (world.phase !== 'running') return;
@@ -370,6 +474,7 @@ export function stepWorld(world: World, input: InputState): void {
   const p = world.player;
 
   for (const ship of [p, ...world.enemies]) {
+    if (!ship.alive) continue; // wrecks: see stepWrecks
     ship.prevX = ship.x;
     ship.prevY = ship.y;
     ship.prevHeading = ship.heading;
@@ -379,24 +484,17 @@ export function stepWorld(world: World, input: InputState): void {
   p.cooldowns.front = Math.max(0, p.cooldowns.front - dt);
   p.cooldowns.left = Math.max(0, p.cooldowns.left - dt);
   p.cooldowns.right = Math.max(0, p.cooldowns.right - dt);
-  const turn = (input.turnRight ? 1 : 0) - (input.turnLeft ? 1 : 0);
-  steer(p, world.config.player, turn, input.forward ? 1 : 0, dt);
+  steerPlayer(world, input, dt);
   integrate(world, p, dt);
   firePlayerWeapons(world, input);
 
   // Enemies
   for (const enemy of world.enemies) {
-    if (enemy.alive) {
-      updateEnemy(world, enemy, dt);
-      integrate(world, enemy, dt);
-    } else {
-      enemy.sinkingFor += dt;
-      enemy.speed = approach(enemy.speed, 0, 60 * dt);
-      enemy.x += Math.cos(enemy.heading) * enemy.speed * dt;
-      enemy.y += Math.sin(enemy.heading) * enemy.speed * dt;
-    }
+    if (!enemy.alive) continue;
+    updateEnemy(world, enemy, dt);
+    integrate(world, enemy, dt);
   }
-  world.enemies = world.enemies.filter((e) => e.alive || e.sinkingFor < world.config.wreckLifetime);
+  stepWrecks(world, dt);
 
   resolveShipContacts(world);
   updateProjectiles(world, dt);
@@ -415,6 +513,14 @@ export function stepWorld(world: World, input: InputState): void {
 function endMatch(world: World, reason: 'destroyed' | 'time_up') {
   world.phase = 'ended';
   world.endReason = reason;
+  // Ships that are still afloat stop here. Their last step must not stay open, or every later frame
+  // would draw them somewhere else between its two ends.
+  for (const ship of [world.player, ...world.enemies]) {
+    if (!ship.alive) continue;
+    ship.prevX = ship.x;
+    ship.prevY = ship.y;
+    ship.prevHeading = ship.heading;
+  }
   // Everything in flight stops: no more movement, damage, spawns or score.
   world.projectiles = [];
   world.events.push({ type: 'ended', reason });

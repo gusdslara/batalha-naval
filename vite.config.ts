@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
-  plugins: [react()],
+  base: './',
+  plugins: [svelte()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: {
@@ -15,7 +16,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'pixi', test: /node_modules[\\/](pixi\.js|@pixi)/ },
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'svelte', test: /node_modules[\\/](svelte)[\\/]/ },
             { name: 'data', test: /node_modules[\\/](@tanstack|axios)/ },
             { name: 'msw', test: /node_modules[\\/](msw|@mswjs|@bundled-es-modules|headers-polyfill|outvariant|strict-event-emitter|is-node-process|graphql)/ },
           ],

@@ -1,5 +1,5 @@
 import { expect, type CDPSession, type Page } from '@playwright/test';
-import { decide, type BotKeys } from './bot';
+import { decide, wrap, type BotKeys } from './bot';
 
 export type ScenarioId =
   | 'success' | 'empty' | 'slow' | 'out-of-order' | 'timeout' | 'network-error' | 'server-error'
@@ -59,55 +59,101 @@ export interface ObservedEvent {
 
 export const events = (page: Page) => page.evaluate(() => window.__PIRATE_BATTLE_TEST__!.events() as ObservedEvent[]);
 
-/** Touch button that mirrors each keyboard control (labels from src/game/input/bindings.ts). */
-const TOUCH_BUTTON: Record<string, string> = {
-  KeyW: 'Sail forward',
-  KeyA: 'Turn to port (left)',
-  KeyD: 'Turn to starboard (right)',
+/** On-screen cannons, by the key that does the same (labels from src/i18n/translations.ts). */
+const CANNON: Record<string, string> = {
   Space: 'Fire bow cannon',
   KeyQ: 'Fire port broadside',
   KeyE: 'Fire starboard broadside',
 };
+const HELM_KEYS = new Set(['KeyW', 'KeyA', 'KeyD']);
+/** Pull of the stick, as a share of its travel: a short pull only turns, a long one also sails (input/TouchHelm.ts). */
+const TURN_ONLY = 0.32;
+const FULL_SAIL = 1;
 
 interface TouchState {
   cdp: CDPSession;
-  points: Map<string, { x: number; y: number; id: number }>;
+  fingers: Map<string, { x: number; y: number; id: number }>;
+  helmKeys: Set<string>;
   nextId: number;
 }
 const touchStates = new WeakMap<Page, TouchState>();
 
+/** Same query as the app (TOUCH_QUERY in src/game/config/readViewport.ts). */
+export const isTouch = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse), (hover: none)').matches);
+
 async function touchState(page: Page): Promise<TouchState | null> {
-  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
-  if (!coarse) return null;
+  if (!(await isTouch(page))) return null;
   let t = touchStates.get(page);
   if (!t) {
-    t = { cdp: await page.context().newCDPSession(page), points: new Map(), nextId: 1 };
+    t = { cdp: await page.context().newCDPSession(page), fingers: new Map(), helmKeys: new Set(), nextId: 1 };
     touchStates.set(page, t);
   }
   return t;
 }
 
-const touchPoints = (t: TouchState) => [...t.points.values()].map((p) => ({ x: p.x, y: p.y, id: p.id }));
+/** Puts a named finger on the glass, or slides it when it is already there (real multi-touch through CDP). */
+async function putFinger(t: TouchState, name: string, x: number, y: number) {
+  const known = t.fingers.get(name);
+  t.fingers.set(name, { x, y, id: known?.id ?? t.nextId++ });
+  await t.cdp.send('Input.dispatchTouchEvent', { type: known ? 'touchMove' : 'touchStart', touchPoints: [...t.fingers.values()] });
+}
+
+async function liftFinger(t: TouchState, name: string) {
+  const finger = t.fingers.get(name);
+  if (!finger) return;
+  t.fingers.delete(name);
+  // CDP: the points listed in a touchEnd are the ones that leave the glass.
+  await t.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [finger] });
+}
+
+/** Points the direction stick at a SCREEN angle (0 = right, clockwise). */
+export async function pointHelm(page: Page, angle: number, pull = FULL_SAIL) {
+  const t = await touchState(page);
+  if (!t) throw new Error('There is no direction stick on this device');
+  const box = await page.getByTestId('helm').boundingBox();
+  if (!box) throw new Error('The direction stick is not visible');
+  const reach = box.width * 0.36 * pull;
+  await putFinger(t, 'helm', box.x + box.width / 2 + Math.cos(angle) * reach, box.y + box.height / 2 + Math.sin(angle) * reach);
+}
+
+export async function releaseHelm(page: Page) {
+  const t = await touchState(page);
+  if (t) await liftFinger(t, 'helm');
+}
+
+/** Screen angle of a course given in the arena, however the field is drawn right now. */
+const onScreen = (s: GameState, angle: number) => angle + (s.view.turn * Math.PI) / 2;
+
+/** What the held steering keys mean on the stick: ahead, or a point well to one side of the bow. */
+async function steerWithHelm(page: Page, t: TouchState) {
+  if (t.helmKeys.size === 0) return liftFinger(t, 'helm');
+  const s = await state(page);
+  const side = (t.helmKeys.has('KeyD') ? 1 : 0) - (t.helmKeys.has('KeyA') ? 1 : 0);
+  await pointHelm(page, onScreen(s, s.player.heading + side * 2), t.helmKeys.has('KeyW') ? FULL_SAIL : TURN_ONLY);
+}
 
 /**
- * Presses a control the way the current device would: a real key on desktop, a real finger on the
- * on-screen button on touch devices (CDP touch events → pointer events, multi-touch capable).
+ * Presses a control the way the current device would: a real key on desktop; on touch devices a
+ * finger on a cannon, or one on the direction stick that stands for all the steering keys.
  */
 export async function press(page: Page, key: string) {
   const t = await touchState(page);
   if (!t) return page.keyboard.down(key);
-  if (t.points.has(key)) return;
-  const box = await page.getByRole('button', { name: TOUCH_BUTTON[key]!, exact: true }).boundingBox();
+  if (HELM_KEYS.has(key)) {
+    t.helmKeys.add(key);
+    return steerWithHelm(page, t);
+  }
+  const box = await page.getByRole('button', { name: CANNON[key]!, exact: true }).boundingBox();
   if (!box) throw new Error(`Touch control for ${key} is not visible`);
-  t.points.set(key, { x: box.x + box.width / 2, y: box.y + box.height / 2, id: t.nextId++ });
-  await t.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchPoints(t) });
+  await putFinger(t, key, box.x + box.width / 2, box.y + box.height / 2);
 }
 
 export async function release(page: Page, key: string) {
   const t = await touchState(page);
   if (!t) return page.keyboard.up(key);
-  if (!t.points.delete(key)) return;
-  await t.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: touchPoints(t) });
+  if (!HELM_KEYS.has(key)) return liftFinger(t, key);
+  t.helmKeys.delete(key);
+  await steerWithHelm(page, t);
 }
 
 /** Holds controls while simulated time advances. */
@@ -141,8 +187,9 @@ export async function playWithBot(page: Page, maxMs: number, until?: (s: GameSta
   const held = new Set<string>();
   let elapsed = 0;
   let s = await state(page);
+  const home = { x: s.config.arena.width / 2, y: s.config.arena.height / 2 };
   while (elapsed < maxMs && s.phase === 'running' && !(until?.(s) ?? false)) {
-    const keys = decide(s.player, s.enemies);
+    const keys = decide(s.player, s.enemies, home);
     for (const [control, key] of Object.entries(KEY_FOR) as Array<[keyof BotKeys, string]>) {
       if (keys[control] && !held.has(key)) {
         await press(page, key);
@@ -159,16 +206,42 @@ export async function playWithBot(page: Page, maxMs: number, until?: (s: GameSta
   return s;
 }
 
-/** Turns with A/D until the bow points at (x, y). */
+/** Turns until the bow points at (x, y): with A/D, or by pointing the stick there without sailing. */
 export async function aimAt(page: Page, x: number, y: number, tolerance = 0.05) {
+  const touch = await isTouch(page);
   for (let i = 0; i < 200; i++) {
     const s = await state(page);
-    let diff = Math.atan2(y - s.player.y, x - s.player.x) - s.player.heading;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    if (Math.abs(diff) <= tolerance) return;
-    await hold(page, diff > 0 ? 'KeyD' : 'KeyA', Math.min(100, Math.max(1000 / 60, Math.abs(diff) * 300)));
+    const course = Math.atan2(y - s.player.y, x - s.player.x);
+    const diff = wrap(course - s.player.heading);
+    if (Math.abs(diff) <= tolerance) return touch ? releaseHelm(page) : undefined;
+    if (touch) {
+      await pointHelm(page, onScreen(s, course), TURN_ONLY);
+      await advance(page, 50);
+    } else {
+      await hold(page, diff > 0 ? 'KeyD' : 'KeyA', Math.min(100, Math.max(1000 / 60, Math.abs(diff) * 300)));
+    }
   }
   throw new Error('Could not aim');
+}
+
+/** Opens Ranking or Match History from the menu; on most screens the log takes the place of the menu. */
+export async function openLog(page: Page, name: 'Ranking' | 'Match History') {
+  await page.getByRole('button', { name }).click();
+  await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+}
+
+export async function closeLog(page: Page) {
+  await page.getByRole('region', { name: "Captain's log" }).getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+}
+
+/** Picks a network scenario in the Network Lab, starting from the menu. */
+export async function chooseScenario(page: Page, scenario: ScenarioId) {
+  await page.getByRole('button', { name: 'Network Lab' }).click();
+  const lab = page.getByRole('dialog', { name: 'Network Lab' });
+  await lab.locator(`input[name="scenario"][value="${scenario}"]`).check();
+  await lab.getByRole('button', { name: 'Close' }).click();
+  await expect(lab).toBeHidden();
 }
 
 /** Signed distance to a rounded-rect island (same maths as the simulation). */
@@ -192,7 +265,7 @@ export async function sinkIdle(page: Page) {
 
 export async function waitForResult(page: Page) {
   // The end banner follows the session clock: with the manual test clock, let it elapse explicitly.
-  await page.evaluate(() => window.__PIRATE_BATTLE_TEST__?.advance(2000)).catch(() => undefined);
+  await page.evaluate(() => window.__PIRATE_BATTLE_TEST__?.advance(3000)).catch(() => undefined);
   await expect(page.getByRole('heading', { name: /time up!|ship sunk!/i })).toBeVisible({ timeout: 10_000 });
 }
 

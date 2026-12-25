@@ -1,10 +1,10 @@
-.lab { width: min(520px, calc(100vw - 32px)); }
-.intro { margin: 0 0 var(--space-3); font-size: var(--step--1); opacity: 0.9; }
-.scenarios { border: 1.5px dashed rgb(243 228 196 / 0.4); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); margin: 0; display: grid; gap: 2px; }
-.scenarios legend { padding: 0 var(--space-2); font-weight: 700; }
-.option { display: flex; gap: var(--space-2); align-items: center; min-height: 36px; font-size: var(--step--1); cursor: pointer; }
-.option input { width: 18px; height: 18px; accent-color: var(--felt-brass); }
-.seed { display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-3); font-weight: 700; }
-.seed input { width: 100px; min-height: 40px; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 2px dashed rgb(243 228 196 / 0.5); background: rgb(0 0 0 / 0.25); color: var(--felt-cream); }
-.notice { min-height: 1.3em; margin: var(--space-2) 0; color: var(--felt-brass); font-size: var(--step--1); }
-.actions { display: grid; gap: var(--space-2); }
+.lab { width: min(600px, var(--fit-w)); }
+.intro { margin: 0 0 var(--space-3); font-size: var(--step--1); line-height: 1.4; opacity: 0.9; }
+.scenarios { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 0 var(--space-5); }
+.scenarios legend { padding: 0; font-weight: 700; }
+.option { display: flex; gap: var(--space-3); align-items: center; min-height: var(--touch-min); font-size: var(--step--1); line-height: 1.25; cursor: pointer; }
+.option:has(:checked) { font-weight: 700; color: var(--felt-brass); }
+.seed { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin-top: var(--space-3); font-weight: 700; }
+.seed input { width: 120px; }
+.notice { min-height: 1.4em; margin: var(--space-2) 0; color: var(--felt-brass); font-size: var(--step--1); line-height: 1.4; }
+.actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }

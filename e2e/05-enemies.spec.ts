@@ -5,6 +5,7 @@ test.describe('5 · Chaser and Shooter behaviour, spawn interval', () => {
   test('spawns follow the configured interval, keep their distance and include both types', async ({ page }) => {
     await openApp(page, { seed: 5, sessionTimeSec: 60, spawnIntervalSec: 2 });
     await startMatch(page);
+    const { player: start } = await state(page); // nobody touches the controls: the ship stays here
     await advance(page, 7600);
     const spawns = (await events(page)).filter((e) => e.type === 'spawned');
     const s = await state(page);
@@ -15,7 +16,7 @@ test.describe('5 · Chaser and Shooter behaviour, spawn interval', () => {
     // First spawn at 1.5 s, then exactly every 2 s of active play.
     expect(s.spawnCount).toBe(Math.floor((7600 - 1500) / 2000) + 1);
     const first = spawns[0]!;
-    expect(Math.hypot(first.x - 640, first.y - 380)).toBeGreaterThanOrEqual(s.config.minSpawnDistance);
+    expect(Math.hypot(first.x - start.x, first.y - start.y)).toBeGreaterThanOrEqual(s.config.minSpawnDistance);
   });
 
   test('a chaser hunts the player, rams it, explodes and scores nothing', async ({ page }) => {

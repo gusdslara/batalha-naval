@@ -14,7 +14,9 @@ import { cpus, totalmem, platform, release } from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { decide, wrap } from '../e2e/support/bot';
 
-const PORT = 4174;
+const PORT = 4184;
+/** Built by the `profile` script; dist/ may be on air, so nothing here touches it. */
+const OUT_DIR = 'dist-e2e';
 const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=') as [string, string]));
 const CYCLES = Number(args.get('cycles') ?? 5);
 const PLAY_MS = Number(args.get('play') ?? 20_000);
@@ -23,7 +25,7 @@ const MEMORY_ONLY = args.has('memory-only');
 const SEEDS = [7, 1, 3, 5, 9, 11, 13, 15];
 /** The 3-minute run uses a sturdier hull (`playerHp`) so the bot always reaches time-up; everything else is stock. */
 const MATCH_HP = 1000;
-const urlFor = (seed: number, hp?: number) => `http://localhost:${PORT}/?testMode=1&seed=${seed}${hp ? `&playerHp=${hp}` : ''}`;
+const urlFor = (seed: number, hp?: number) => `http://127.0.0.1:${PORT}/?testMode=1&seed=${seed}${hp ? `&playerHp=${hp}` : ''}`;
 const MATCH = { sessionTimeSec: 180, spawnIntervalSec: 5 };
 const VIEWPORT = { width: 1600, height: 900 };
 
@@ -36,7 +38,7 @@ const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 async function waitForServer() {
   for (let i = 0; i < 100; i++) {
     try {
-      if ((await fetch(`http://localhost:${PORT}/`)).ok) return;
+      if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) return;
     } catch {
       /* not yet */
     }
@@ -59,7 +61,8 @@ async function installBot(page: Page) {
           window.__bot.timer = requestAnimationFrame(tick);
           const s = window.__PIRATE_BATTLE_TEST__?.getState();
           if (!s || s.phase !== 'running') return;
-          const keys = decide(s.player, s.enemies);
+          const { width, height } = s.config.arena;
+          const keys = decide(s.player, s.enemies, { x: width / 2, y: height / 2 });
           for (const [control, code] of Object.entries(map)) {
             const want = keys[control];
             const has = window.__bot.held.has(code);
@@ -84,7 +87,7 @@ async function startMatch(page: Page) {
 }
 
 async function main() {
-  const server = spawn('bunx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+  const server = spawn('bunx', ['vite', 'preview', '--outDir', OUT_DIR, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
   try {
     await waitForServer();
     const browser = await chromium.launch({ headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl'] });
@@ -362,7 +365,7 @@ The \`JSHeapUsedSize\` drift is therefore V8 internal metadata (compiled code, i
 ## Reading the numbers
 
 - The simulation always runs at a fixed 60 Hz; the display frame rate only affects smoothness, never rules.
-- Cycle 0 is the menu before any match; cycle 1 includes one-off caches (atlas textures, decoded sounds) that are reused by later matches, so growth is judged between cycles 1 and 5.
+- Cycle 0 is the menu before any match; cycle 1 includes one-off caches (baked felt, decoded sounds) that are reused by later matches, so growth is judged between cycles 1 and 5.
 - Limitations: measured in headless Chromium driving the integrated GPU through ANGLE/OpenGL; a visible browser window adds compositor work. Software-rendered environments (CI without GPU) are far slower and are not representative — the E2E suite uses them only for correctness.
 `;
 }

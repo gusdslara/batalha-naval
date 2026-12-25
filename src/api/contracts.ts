@@ -19,8 +19,6 @@ export interface MatchRecord {
   config: MatchConfig;
 }
 
-export type SubmitMatchRequest = MatchRecord;
-
 export interface SubmitMatchResponse {
   record: MatchRecord;
   /** True when the server already had this matchId (idempotent replay). */

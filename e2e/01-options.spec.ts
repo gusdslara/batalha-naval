@@ -44,9 +44,11 @@ test.describe('1 · Options: navigation, validation and persistence', () => {
   test('keyboard-only navigation works across the menu', async ({ page, isMobile }) => {
     test.skip(isMobile, 'keyboard flow');
     await openApp(page);
-    await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Play' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    // The four languages come first, then the commands in reading order.
+    for (const name of ['PT', 'EN', 'FR', 'ES', 'Play', 'Options']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+    }
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
   });

@@ -1,4 +1,4 @@
-/** Minimal external store for `useSyncExternalStore`: emits only when a field actually changes. */
+/** Minimal observable store between the game loop and the UI: emits only when a field actually changes. */
 export class Store<T extends object> {
   private listeners = new Set<() => void>();
 

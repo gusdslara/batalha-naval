@@ -1,0 +1,62 @@
+<script lang="ts">
+  import { planArena } from '../../game/config/arena';
+  import { readViewport } from '../../game/config/readViewport';
+  import { BattleRenderer } from '../../game/renderer/BattleRenderer';
+  import { mountPixiApp } from '../../game/renderer/pixiHost';
+  import { PRESENT_FPS } from '../../game/renderer/stage';
+  import { isReducedMotion } from '../../ui/reducedMotion';
+  import styles from './MenuBackdrop.module.css';
+
+  /** A window that changes shape by more than this gets new islands, once it has settled. */
+  const REPLAN_RATIO = 0.02;
+  const REPLAN_DELAY_MS = 150;
+
+  let sceneEl = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    const host = sceneEl;
+    if (!host) return;
+    // The same plan as the next match: its islands are cut while the player reads the menu.
+    const plan = (width: number, height: number) => planArena(readViewport(width, height));
+    return mountPixiApp(
+      host,
+      (app) => {
+        const { width, height } = app.screen;
+        const renderer = new BattleRenderer(app, {
+          reducedMotion: isReducedMotion(),
+          arena: plan(width, height),
+          showLimit: false,
+        });
+        let aspect = width / height;
+        let replan: ReturnType<typeof setTimeout> | undefined;
+        app.ticker.maxFPS = PRESENT_FPS;
+        const tick = () => renderer.render(1, app.ticker.deltaMS);
+        app.ticker.add(tick);
+        renderer.render(1, 0); // the first picture must not wait for the slow ticker
+        return {
+          resize: (w, h) => {
+            renderer.resize(w, h);
+            clearTimeout(replan);
+            if (Math.abs(w / h / aspect - 1) <= REPLAN_RATIO) return;
+            replan = setTimeout(() => {
+              aspect = w / h;
+              renderer.setArena(plan(w, h));
+              app.render();
+            }, REPLAN_DELAY_MS);
+          },
+          destroy: () => {
+            clearTimeout(replan);
+            app.ticker.remove(tick);
+            renderer.destroy();
+          },
+        };
+      },
+      // The menu works without WebGL: plain felt stays behind it, and the match reports the problem.
+      (error) => console.warn('The menu backdrop could not start.', error),
+    );
+  });
+</script>
+
+<div class={styles.backdrop}>
+  <div bind:this={sceneEl} class={styles.scene}></div>
+</div>

@@ -3,17 +3,21 @@
 
 /* Felt stop-motion design tokens: every colour is a fabric swatch. */
 :root {
-  --felt-navy: oklch(31% 0.06 262);
-  --felt-navy-deep: oklch(25% 0.05 262);
-  --felt-wood: oklch(48% 0.08 55);
-  --felt-brass: oklch(76% 0.14 75);
+  --felt-navy: #2b3f6b;
+  --felt-navy-deep: #1e2c4e;
+  --felt-wood: #7d5232;
+  --felt-brass: #e0a53a;
   --felt-cream: oklch(92% 0.04 85);
-  --felt-ocean: oklch(66% 0.1 220);
-  --felt-red: oklch(56% 0.16 28);
-  --felt-green: oklch(66% 0.13 135);
-  --thread: var(--felt-cream);
+  --felt-ocean: #3aa3c2;
+  --felt-red: #c0453a;
+  /* Light enough for error text and invalid outlines on navy (7:1). */
+  --error: oklch(82% 0.12 28);
+  --felt-green: #6aa84f;
   --ink: oklch(19% 0.02 60);
-  --table: oklch(28% 0.03 55);
+
+  --felt-tile-size: 512px;
+  /* Room for loose fibres around a piece (PAD in ui/felt/skins.ts). */
+  --fringe-out: 14px;
 
   --font: 'Fredoka', system-ui, sans-serif;
   --step--1: 0.8125rem;
@@ -25,22 +29,44 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-sm: 8px;
   --radius-md: 18px;
   --radius-lg: 22px;
-  --stitch: 2px dashed var(--thread);
-  --lift: 0 10px 0 -2px rgb(0 0 0 / 0.28), 0 18px 30px rgb(0 0 0 / 0.35);
+  /* Smallest finger target; the sailing controls have their own, larger sizes (config/controlLayout.ts). */
+  --touch-min: 44px;
+
+  /* Safe areas live here only: every screen and dialog is sized with these, so an inset never counts twice. */
+  --edge: 16px;
+  --safe-top: max(var(--edge), env(safe-area-inset-top, 0px));
+  --safe-right: max(var(--edge), env(safe-area-inset-right, 0px));
+  --safe-bottom: max(var(--edge), env(safe-area-inset-bottom, 0px));
+  --safe-left: max(var(--edge), env(safe-area-inset-left, 0px));
+  /* Growth of the interface on large screens, set by app/AppShell.svelte (uiScale in config/controlLayout.ts).
+     Panels, dialogs and the HUD use it as their zoom; the room left for them is measured before it. */
+  --ui: 1;
+  --fit-w: calc((100vw - var(--safe-left) - var(--safe-right)) / var(--ui));
+  --fit-h: calc((100dvh - var(--safe-top) - var(--safe-bottom)) / var(--ui));
+
+  /* The sheet edge is baked into the skin; this is only its shadow on the table. */
+  --lift: 0 4px 5px rgb(8 10 18 / 0.32), 0 12px 24px rgb(8 10 18 / 0.36);
 
   color-scheme: dark;
+}
+@media (max-width: 380px), (max-height: 420px) {
+  :root { --edge: 14px; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
-  background: var(--table);
+  /* The same sea as the game, so browser bars and overscroll never show a frame of another colour. */
+  background-color: var(--felt-ocean);
+  background-image: var(--felt-tex);
+  background-size: var(--felt-tile-size) var(--felt-tile-size);
   color: var(--felt-cream);
   font-family: var(--font);
   font-weight: 500;
@@ -48,10 +74,14 @@ body {
   overflow: hidden;
 }
 button, input, select { font: inherit; }
+button, a, label, input, select { touch-action: manipulation; }
+/* Headings take focus when a screen opens (see ui/focusHeading.ts); they are not controls. */
+h1:focus, h2:focus { outline: none; }
 
-/* Felt surface: fabric lives on its own layer so only the cut silhouette boils; text stays crisp.
+/* Felt surface: ::before is the cloth, ::after the baked cut edge (fringe, sheet thickness, stitches).
    :where() keeps specificity at zero so component styles (position, radius…) always win. */
 :where(.felt) {
+  --cloth-inset: 6px;
   position: relative;
   isolation: isolate;
   border-radius: var(--radius, var(--radius-lg));
@@ -60,26 +90,152 @@ button, input, select { font: inherit; }
 :where(.felt)::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: calc(var(--cloth-inset) + 14px - var(--fringe-out));
   z-index: -1;
-  border-radius: inherit;
-  background-color: var(--bg, var(--felt-navy));
-  background-image: var(--felt-tex);
-  background-size: 256px 256px;
-  background-blend-mode: soft-light;
-  box-shadow: inset 0 2px 1px rgb(255 255 255 / 0.14), inset 0 -5px 10px rgb(0 0 0 / 0.28), inset 0 0 0 1px rgb(0 0 0 / 0.18);
-  filter: url(#felt-boil);
+  border-radius: calc(var(--radius, var(--radius-lg)) - var(--cloth-inset));
+  background: var(--bg, var(--felt-navy)) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size);
 }
 :where(.felt)::after {
   content: '';
   position: absolute;
-  inset: var(--stitch-inset, 9px);
-  border: var(--stitch);
-  border-color: var(--stitch-color, var(--thread));
-  border-radius: calc(var(--radius, var(--radius-lg)) - 8px);
+  inset: calc(-1 * var(--fringe-out));
+  z-index: -1;
+  border: 1px solid transparent;
+  border-image: var(--skin, var(--skin-panel)) calc(var(--skin-corner, 44) * var(--dpr, 1)) / calc(var(--skin-corner, 44) * 1px) / 0 var(--skin-repeat, round);
   pointer-events: none;
-  opacity: 0.85;
 }
+/* Round felt button: one baked disc, any size. */
+:where(.felt-disc) { position: relative; isolation: isolate; border: 0; border-radius: 50%; background: none; }
+:where(.felt-disc)::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--disc, var(--disc-brass, var(--felt-brass))) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 3px rgb(8 10 18 / 0.4));
+  pointer-events: none;
+}
+
+/* Felt form fields. Inputs cannot hold pseudo-elements, so the baked edge goes on their own border. */
+.felt-field {
+  appearance: none;
+  min-height: 48px;
+  padding: 0 10px;
+  color: var(--felt-cream);
+  border: 6px solid transparent;
+  border-radius: 18px;
+  border-image: var(--skin-deep) calc(34 * var(--dpr, 1)) / 34px / 14px round;
+  background: var(--felt-navy-deep) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size) padding-box;
+}
+.felt-field[aria-invalid='true'] { outline: 2px solid var(--error); outline-offset: 1px; }
+.felt-field[aria-invalid='true']:focus-visible { outline-width: 4px; }
+select.felt-field { padding-right: 30px; }
+
+.felt-range {
+  appearance: none;
+  width: 100%;
+  min-height: var(--touch-min);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.felt-range::-webkit-slider-runnable-track {
+  height: 16px;
+  border-radius: 8px;
+  background: var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size),
+    linear-gradient(90deg, var(--felt-brass) var(--level, 0%), #1a2440 0);
+  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
+}
+.felt-range::-moz-range-track {
+  height: 16px;
+  border-radius: 8px;
+  background: var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size),
+    linear-gradient(90deg, var(--felt-brass) var(--level, 0%), #1a2440 0);
+  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
+}
+.felt-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 40px;
+  height: 40px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--disc-brass, var(--felt-brass)) center / 100% 100% no-repeat;
+}
+.felt-range::-moz-range-thumb {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--disc-brass, var(--felt-brass)) center / 100% 100% no-repeat;
+}
+
+/* Checkbox and radio: a hollow in the cloth that takes a brass felt button when chosen. */
+.felt-check {
+  appearance: none;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 50%;
+  background: #1a2440 var(--felt-tex);
+  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.7), 0 0 0 1.5px rgb(243 228 196 / 0.6);
+  cursor: pointer;
+}
+.felt-check:checked { background: var(--disc-brass, var(--felt-brass)) center / 118% 118% no-repeat, #1a2440; }
+
+/* Scrolls inside a felt sheet, so the sheet, its stitches and the pinned buttons stay still.
+   The padding leaves room for focus rings and fringe; the mask only fades what is scrolled past. */
+.felt-scroll {
+  position: relative;
+  min-height: 0;
+  margin: 0 -10px;
+  padding: 14px 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(243 228 196 / 0.55) transparent;
+  mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent);
+}
+
+/* More to see further down (set by ui/scrollCue.ts): a small felt button with an arrow, sewn to the lower edge.
+   It takes no room of its own, so it never changes the length of what scrolls. */
+.felt-scroll[data-more] {
+  mask-image: linear-gradient(transparent, #000 12px);
+}
+.felt-scroll[data-more]::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  bottom: -10px;
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: -30px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1c14' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") center / 62% no-repeat,
+    var(--disc-brass, var(--felt-brass)) center / 100% 100% no-repeat;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* Reload timer: a ring of thread sewn stitch by stitch until the cannon is ready (--reload = seconds). */
+@property --sewn { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
+@keyframes sew-ring { from { --sewn: 0turn; } to { --sewn: 1turn; } }
+.stitch-timer {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(var(--felt-cream) var(--sewn), rgb(20 14 10 / 0.5) 0);
+  mask:
+    radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px), #000 calc(100% - 1px), transparent),
+    repeating-conic-gradient(#000 0 14deg, transparent 14.5deg 22deg, #000 22.5deg);
+  mask-composite: intersect;
+  animation: sew-ring var(--reload, 1s) steps(16) forwards;
+}
+.stitch-timer[data-paused] { animation-play-state: paused; }
 
 .visually-hidden {
   position: absolute !important;
@@ -90,6 +246,7 @@ button, input, select { font: inherit; }
 :focus-visible { outline: 3px solid var(--felt-cream); outline-offset: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.felt)::before { filter: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  /* The reload ring is information, not decoration. */
+  .stitch-timer { animation-duration: var(--reload, 1s) !important; }
 }

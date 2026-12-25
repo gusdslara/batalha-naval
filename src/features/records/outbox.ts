@@ -9,13 +9,16 @@ import { Store } from '../../game/bridge/store';
 export type OutboxStatus = 'pending' | 'syncing' | 'failed';
 export type RecordStatus = OutboxStatus | 'saved' | 'unknown';
 
+/** Why the last attempt failed: a code, so the screen can say it in the language chosen now. */
+export type SyncError = { code: 'timeout' | 'unreachable' | 'unexpected' } | { code: 'server'; status: number };
+
 export interface OutboxEntry {
   record: MatchRecord;
   status: OutboxStatus;
   attempts: number;
   /** Epoch ms of the next automatic attempt (pending only). */
   nextAttemptAt: number;
-  lastError: string | null;
+  lastError: SyncError | null;
 }
 
 interface OutboxState {
@@ -33,9 +36,14 @@ function load(): OutboxState {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? 'null') as OutboxState | null;
     if (!parsed) return { entries: [], saved: [] };
-    // A request that was in flight when the page closed is simply pending again.
     return {
-      entries: parsed.entries.map((e) => (e.status === 'syncing' ? { ...e, status: 'pending', nextAttemptAt: 0 } : e)),
+      entries: parsed.entries.map((e) => ({
+        ...e,
+        // A request that was in flight when the page closed is simply pending again.
+        ...(e.status === 'syncing' ? { status: 'pending' as const, nextAttemptAt: 0 } : {}),
+        // Earlier versions stored a finished sentence here.
+        lastError: typeof e.lastError === 'object' ? e.lastError : null,
+      })),
       saved: parsed.saved ?? [],
     };
   } catch {
@@ -76,11 +84,11 @@ export const outbox = {
       saved: [matchId, ...state.saved.filter((id) => id !== matchId)].slice(0, SAVED_LIMIT),
     });
   },
-  markFailed(matchId: string, message: string, retryable: boolean) {
+  markFailed(matchId: string, error: SyncError, retryable: boolean) {
     const entry = outboxStore.getSnapshot().entries.find((e) => e.record.matchId === matchId);
     const attempts = entry?.attempts ?? 1;
     const delay = BACKOFF[Math.min(attempts - 1, BACKOFF.length - 1)]! * 1000;
-    update(matchId, { status: retryable ? 'pending' : 'failed', lastError: message, nextAttemptAt: retryable ? Date.now() + delay : Infinity });
+    update(matchId, { status: retryable ? 'pending' : 'failed', lastError: error, nextAttemptAt: retryable ? Date.now() + delay : Infinity });
   },
   /** Manual retry: due immediately. */
   retry(matchId: string) {

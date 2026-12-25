@@ -1,12 +1,27 @@
+/* The dialog itself never scrolls: its felt is painted on pseudo-elements that would scroll away.
+   Only .body scrolls; the title and the footer stay in view. */
 .dialog {
   --radius: var(--radius-lg);
+  position: fixed;
+  zoom: var(--ui);
+  inset: calc(var(--safe-top) / var(--ui)) calc(var(--safe-right) / var(--ui)) calc(var(--safe-bottom) / var(--ui)) calc(var(--safe-left) / var(--ui));
+  margin: auto;
   border: 0;
-  padding: var(--space-8) 30px 30px;
-  width: min(420px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
+  padding: 24px 24px 14px;
+  width: min(420px, var(--fit-w));
+  max-width: none;
+  max-height: var(--fit-h);
+  overflow: visible;
   color: var(--felt-cream);
   background: none;
 }
-.dialog::backdrop { background: rgb(20 14 10 / 0.55); }
-.title { margin: 0 0 var(--space-4); text-align: center; font-size: var(--step-2); letter-spacing: 0.08em; text-transform: uppercase; }
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: rgb(12 22 38 / 0.6); }
+.title { margin: 0 0 2px; text-align: center; font-size: var(--step-2); line-height: 1.15; letter-spacing: 0.06em; text-transform: uppercase; }
+.footer { padding: 6px 0 10px; }
+@media (max-width: 380px) { .dialog { padding-inline: 20px; } }
+@media (max-height: 480px) {
+  .dialog { width: min(560px, var(--fit-w)); padding: 18px 24px 8px; }
+  .title { font-size: var(--step-1); }
+  .footer { padding: 2px 0 8px; }
+}

@@ -1,42 +1,114 @@
-.controls { display: none; }
+/* Geometry comes from config/controlLayout.ts: Battle.svelte writes --ctl-* on the screen element, so what
+   the player sees is exactly what the arena planner keeps clear. The fallbacks repeat the same formulas. */
+.controls {
+  --pad: var(--ctl-pad, clamp(12px, 4vmin, 36px));
+  --gap: var(--ctl-gap, clamp(6px, 2vmin, 12px));
+  --side: var(--ctl-side, clamp(48px, 14.5vmin, 72px));
+  --bow: var(--ctl-bow, calc(var(--side) * 1.16));
+  --stick: var(--ctl-stick, clamp(104px, 30vmin, 156px));
+  display: none;
+}
 
 @media (pointer: coarse), (hover: none) {
   .controls {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: max(var(--space-3), env(safe-area-inset-bottom));
-    padding: 0 max(var(--space-3), env(safe-area-inset-left)) 0 max(var(--space-3), env(safe-area-inset-right));
+    /* Safe area first, then the margin: the same sum controlLayout.ts uses. */
+    left: calc(env(safe-area-inset-left, 0px) + var(--pad));
+    right: calc(env(safe-area-inset-right, 0px) + var(--pad));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--pad));
     display: flex;
     justify-content: space-between;
+    align-items: flex-end;
     pointer-events: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 }
-.cluster { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
-.cluster:first-child .button[data-control='forward'],
-.cluster:last-child .button[data-control='fireFront'] { margin-bottom: 26px; }
-.button {
-  width: 60px;
-  height: 60px;
+
+.joystick {
+  --disc: var(--disc-navy);
+  position: relative;
+  flex: none;
+  width: var(--stick);
+  height: var(--stick);
   border-radius: 50%;
-  border: 0;
+  pointer-events: auto;
   display: grid;
   place-items: center;
-  background: var(--felt-brass);
-  background-image: var(--felt-tex);
-  background-blend-mode: soft-light;
-  box-shadow: 0 5px 0 rgb(0 0 0 / 0.35);
-  outline: 2px dashed rgb(70 40 10 / 0.55);
-  outline-offset: -6px;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-.button:active { translate: 0 3px; box-shadow: 0 2px 0 rgb(0 0 0 / 0.35); }
-.button[data-ready='false'] { filter: saturate(0.3) brightness(0.75); }
-.button:disabled { opacity: 0.5; }
-@media (max-height: 380px) {
-  .button { width: 52px; height: 52px; }
+
+.joystick[data-active] { filter: brightness(1.12); }
+.joystick[data-disabled] { opacity: 0.45; pointer-events: none; }
+
+.knob {
+  --disc: var(--disc-brass);
+  width: 40%;
+  height: 40%;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: transform 80ms ease-out;
 }
+.joystick[data-active] .knob { transition: none; }
+
+.dirIcon {
+  position: absolute;
+  width: 16%;
+  height: 16%;
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 90ms ease, transform 90ms ease;
+}
+.dirIcon[data-on] { opacity: 1; transform: scale(1.18); }
+.dirUp { top: 10%; left: 42%; }
+.dirLeft { left: 10%; top: 42%; }
+.dirRight { right: 10%; top: 42%; }
+.dirDown { bottom: 10%; left: 42%; }
+
+/* The gaps between the cannons let taps through to the sea. */
+.cluster {
+  display: flex;
+  flex: none;
+  gap: var(--gap);
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.button {
+  --disc: var(--disc-brass);
+  position: relative;
+  flex: none;
+  width: var(--side);
+  height: var(--side);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.button[data-control='fireFront'] {
+  width: var(--bow);
+  height: var(--bow);
+  margin-bottom: calc(var(--side) / 2);
+}
+.button img { width: 52%; height: 52%; }
+.button:active { translate: 0 3px; }
+/* Reloading: the cloth dims, the thread ring (.reload) keeps its colour and shows how long is left. */
+.button[data-ready='false']::before { filter: saturate(0.3) brightness(0.66); }
+.button[data-ready='false'] img { opacity: 0.6; }
+.button:disabled { opacity: 0.5; }
+
+/* Reload ring for a button: set --reload to the cooldown in seconds (drawing in ui/theme.css). */
+.reload { composes: stitch-timer from global; }
+
+/* A live ship is under the control: let it show through. The hit area does not change. */
+.joystick,
+.cluster { transition: opacity 120ms linear; }
+.joystick[data-covered],
+.cluster[data-covered] { opacity: 0.4; }

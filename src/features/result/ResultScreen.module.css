@@ -1,13 +1,61 @@
-.panel { width: min(460px, 100%); padding: var(--space-8) 30px 30px; display: grid; gap: var(--space-4); text-align: center; }
-.title { margin: 0; font-size: clamp(1.8rem, 5vw, 2.6rem); text-transform: uppercase; letter-spacing: 0.06em; color: var(--felt-brass); }
-.reason { margin: -8px 0 0; opacity: 0.9; }
-.stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
-.stats div { padding: var(--space-3) var(--space-2); border-radius: var(--radius-sm); background: rgb(0 0 0 / 0.22); outline: 1.5px dashed rgb(243 228 196 / 0.35); outline-offset: -5px; }
-.stats dt { font-size: var(--step--1); opacity: 0.85; }
-.stats dd { margin: 4px 0 0; font-size: var(--step-2); font-weight: 700; font-variant-numeric: tabular-nums; }
-.setup { margin: 0; font-size: var(--step--1); opacity: 0.85; }
+.panel { zoom: var(--ui); width: min(480px, 100%); padding: 28px 30px 26px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); text-align: center; }
+.title { margin: 0; font-size: clamp(1.6rem, 6vw, 2.5rem); line-height: 1.1; text-transform: uppercase; letter-spacing: 0.04em; color: var(--felt-brass); text-wrap: balance; }
+.reason { margin: -8px 0 0; font-size: var(--step-0); font-weight: 500; line-height: 1.35; }
+.stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: var(--space-3); }
+/* Hollows pressed into the cloth, each with its own row of thread. */
+.stats div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--felt-navy-deep) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size);
+  box-shadow: inset 0 2px 5px rgb(4 6 14 / 0.6);
+  outline: 1.5px dashed rgb(243 228 196 / 0.45);
+  outline-offset: -5px;
+}
+.stats dt { font-size: var(--step--1); opacity: 0.88; }
+.stats dd { margin: 2px 0 0; font-size: var(--step-2); line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stats .ending dd { font-size: 1.125rem; }
+.setup { margin: 0; font-size: var(--step--1); line-height: 1.35; opacity: 0.88; }
 .actions { display: grid; gap: var(--space-3); }
-@media (max-height: 520px) and (orientation: landscape) {
-  .panel { width: min(720px, 100%); grid-template-columns: 1fr 1fr; padding: var(--space-6); align-items: center; }
-  .title, .reason { grid-column: 1 / -1; }
+@media (max-width: 480px) {
+  .panel { padding: 20px 22px 18px; gap: 10px; }
+  .reason { margin-top: -4px; }
+  .stats div { padding-block: 10px; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stats .ending { grid-column: 1 / -1; }
+}
+/* Short and wide: how it went on the left; saving and what to do next on the right. */
+@media (max-height: 520px) and (min-width: 480px) {
+  .panel {
+    width: min(720px, 100%);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto);
+    padding: 16px 26px 18px;
+    gap: 10px 24px;
+    align-items: center;
+  }
+  .title { grid-area: 1 / 1; font-size: 1.5rem; }
+  .reason { grid-area: 2 / 1; margin: 0; font-size: 0.9375rem; }
+  .stats { grid-area: 3 / 1; gap: 8px; }
+  .stats div { padding: 8px 4px; }
+  .stats dt { font-size: 11px; line-height: 1.2; }
+  .stats dd { font-size: var(--step-1); }
+  .stats .ending dd { font-size: 1rem; }
+  .setup { grid-area: 4 / 1; font-size: 12px; }
+  .panel > [data-status] { grid-area: 1 / 2 / 3 / 3; }
+  .actions { grid-area: 3 / 2 / 5 / 3; gap: 10px; }
+  .actions button { padding-inline: 12px; white-space: nowrap; }
+}
+@media (max-height: 520px) and (min-width: 480px) and (max-width: 639px) {
+  .panel { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding-inline: 22px; column-gap: 18px; }
+  .actions button { font-size: 0.9375rem; letter-spacing: 0.02em; }
+  .actions button + button { font-size: 0.75rem; }
+}
+@media (max-height: 340px) and (min-width: 480px) {
+  .panel { padding-block: 12px 14px; row-gap: 6px; }
+  .title { font-size: 1.25rem; }
+  .reason { font-size: 0.875rem; line-height: 1.25; }
+  .stats div { padding-block: 6px; }
 }

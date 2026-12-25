@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createMatchConfig } from '../../config/gameplay';
 import { roundedRectSdf } from '../collision';
-import { createWorld, drainEvents, remainingMs, stepWorld } from '../world';
+import { createWorld, drainEvents, remainingMs, stepWorld, stepWrecks } from '../world';
 import { EMPTY_INPUT, type InputState, type Ship } from '../types';
 
 const config = (sessionTimeSec = 120, spawnIntervalSec = 3) => createMatchConfig({ sessionTimeSec, spawnIntervalSec });
@@ -39,6 +39,41 @@ describe('determinism', () => {
   });
 });
 
+describe('direction stick', () => {
+  const heading = (from: number, to: number, steps: number, thrust = 1) => {
+    const world = quietWorld();
+    world.player.heading = from;
+    run(world, steps, { steer: { heading: to, thrust } });
+    return world.player;
+  };
+
+  test('turns the short way round to any direction, then holds it', () => {
+    for (const from of [-Math.PI / 2, 0, 3]) {
+      for (const to of [0, Math.PI / 2, -3, -1]) {
+        const ship = heading(from, to, 180);
+        expect(Math.cos(ship.heading - to)).toBeGreaterThan(0.999);
+      }
+    }
+    // From 3 rad to -3 rad the short way crosses PI: the heading must never pass through 0.
+    expect(Math.cos(heading(3, -3, 5).heading)).toBeLessThan(-0.98);
+  });
+
+  test('pointing straight back turns the ship around and sails', () => {
+    const ship = heading(-Math.PI / 2, Math.PI / 2, 150);
+    expect(ship.y).toBeGreaterThan(400);
+    expect(ship.speed).toBeGreaterThan(100);
+  });
+
+  test('without thrust the ship only turns; a held turn key wins over the stick', () => {
+    const still = heading(-Math.PI / 2, 0, 180, 0);
+    expect(still.speed).toBe(0);
+    expect(still.heading).toBeCloseTo(0, 1);
+    const world = quietWorld();
+    run(world, 20, { steer: { heading: 0, thrust: 0 }, turnLeft: true });
+    expect(world.player.heading).toBeLessThan(-Math.PI / 2);
+  });
+});
+
 describe('movement and collisions', () => {
   test('forward moves along the heading and rotation turns the bow', () => {
     const world = quietWorld();
@@ -60,6 +95,17 @@ describe('movement and collisions', () => {
       stepWorld(world, input({ forward: true, turnLeft: i > 200 }));
       expect(roundedRectSdf(world.player.x, world.player.y, island).d).toBeGreaterThanOrEqual(world.player.radius - 0.01);
     }
+  });
+
+  test('brushing along the arena edge keeps the way on; running straight into it stops the ship', () => {
+    const speedAfter = (heading: number) => {
+      const world = quietWorld();
+      Object.assign(world.player, { x: 200, y: 30, heading });
+      run(world, 180, { forward: true });
+      return world.player.speed;
+    };
+    expect(speedAfter(-0.05)).toBeGreaterThan(130);
+    expect(speedAfter(-Math.PI / 2)).toBeLessThan(40);
   });
 
   test('the player stays inside the arena', () => {
@@ -160,6 +206,25 @@ describe('match rules', () => {
     const frozen = JSON.stringify(world.player);
     run(world, 60, { forward: true, fireFront: true });
     expect(JSON.stringify(world.player)).toBe(frozen);
+  });
+
+  test('the player ship explodes and goes under after the end, while the rules stay frozen', () => {
+    const world = quietWorld();
+    world.player.hp = 10;
+    addEnemy(world, 'chaser', 640, 200);
+    const other = addEnemy(world, 'chaser', 100, 400);
+    while (world.phase === 'running') stepWorld(world, input({}));
+    const events = drainEvents(world);
+    expect(events.filter((e) => e.type === 'destroyed' && e.kind === 'player')).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'destroyed' });
+    expect(world.player.sinkingFor).toBeGreaterThanOrEqual(0);
+    const frozen = { ...other };
+    const { tick } = world;
+    for (let i = 0; i < 120; i++) stepWrecks(world);
+    expect(world.player.sinkingFor).toBeCloseTo(2, 1);
+    expect(world.enemies).toEqual([frozen]); // the rammer's wreck is gone, the living ship did not move
+    expect(world.tick).toBe(tick);
+    expect(drainEvents(world)).toEqual([]);
   });
 
   test('the match ends when the player is destroyed', () => {

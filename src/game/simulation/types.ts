@@ -26,6 +26,8 @@ export interface Ship {
   sinkingFor: number;
   /** Seconds until each weapon is ready again. */
   cooldowns: Record<WeaponSlot, number>;
+  /** Enemies only: where and when the ship last made headway, since when it hunts, and whether it now sails around an island. */
+  progress?: { x: number; y: number; tick: number; since: number; detour: boolean };
 }
 
 export interface Projectile {
@@ -44,8 +46,18 @@ export interface Projectile {
   alive: boolean;
 }
 
+/** Order to turn towards a heading and sail: what a direction stick means. Angles are in field space. */
+export interface HelmOrder {
+  /** Radians, same convention as `Ship.heading`. */
+  heading: number;
+  /** 0 (turn only) to 1 (full sail). */
+  thrust: number;
+}
+
 /** Held controls for one fixed step. Combined from keyboard and touch by the input layer. */
 export interface InputState {
+  /** From the touch stick (added by GameSession); keyboard and gamepad use forward/turnLeft/turnRight. */
+  steer?: HelmOrder | null;
   forward: boolean;
   turnLeft: boolean;
   turnRight: boolean;
@@ -68,7 +80,7 @@ export type GameEvent =
   | { type: 'shipHit'; shipId: number; kind: ShipKind; x: number; y: number; damage: number; hp: number }
   | { type: 'splash'; x: number; y: number }
   | { type: 'islandImpact'; x: number; y: number }
-  | { type: 'destroyed'; shipId: number; kind: EnemyKind; x: number; y: number; byPlayer: boolean }
+  | { type: 'destroyed'; shipId: number; kind: ShipKind; x: number; y: number; byPlayer: boolean }
   | { type: 'chaserRammed'; shipId: number; x: number; y: number; damage: number }
   | { type: 'spawned'; shipId: number; kind: EnemyKind; x: number; y: number }
   | { type: 'scored'; score: number }

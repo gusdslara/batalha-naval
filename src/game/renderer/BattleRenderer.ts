@@ -1,28 +1,52 @@
-import { BitmapText, Container, Graphics, Sprite, Texture, TilingSprite, type Application } from 'pixi.js';
-import { DEFAULT_GAMEPLAY, type IslandConfig } from '../config/gameplay';
-import type { GameAssets } from '../assets/loadGameAssets';
-import type { GameEvent, Ship, World } from '../simulation/types';
+import { Container, Sprite, TilingSprite, type Application } from 'pixi.js';
+import type { ArenaPlan } from '../config/arena';
+import type { IslandConfig } from '../config/gameplay';
 import { wrapAngle } from '../simulation/math';
-import { getSharedFelt } from '../../ui/feltTexture';
-import { createFeltFilter, createPuffFilter, type FeltFilter } from './filters/felt';
+import type { GameEvent, Projectile, Ship, World } from '../simulation/types';
+import { SHOOTER_WINDUP_SEC } from '../simulation/world';
 import { ParticleSystem } from './effects';
-import { Camera, ensureLabelFont, FloatingText, LABEL_FONT } from './juice';
-import { damageStage, FELT, SHIP_COLOR, shipFrame } from './palette';
-import { circlePoints, roundedRectPoints, stitchPolyline } from './stitch';
-import { fitWorld, PRESENT_FPS, WORLD_HEIGHT, WORLD_WIDTH } from './stage';
+import { acquireFeltKit, BARS, releaseFeltKit, SEA_TINTS, type FeltKit } from './felt/FeltKit';
+import { AIM_THREAD_HEIGHT, RETICLE_RADIUS, ROPE_THICKNESS, STRIP } from './felt/markers';
+import { BAR_STEPS, SEAM, SHIP_BOX, SHOCK_RADIUS, TRAIL_BOX } from './felt/props';
+import { Camera, FloatingText } from './juice';
+import { damageStage, FELT } from './palette';
+import { fieldRotation, labelScaleFor, placeArena, PRESENT_FPS, STAGE_LIGHT, toField, toStage, turnVector, type StagePlacement, type Turn } from './stage';
 
+/** One ship is a small pile of felt sheets, stacked with screen-space offsets so the lamp stays put. */
 interface ShipView {
-  hull: Sprite;
   shadow: Sprite;
+  body: Container;
+  hullSide: Sprite;
+  hull: Sprite;
+  sailShadow: Sprite;
+  sailSide: Sprite;
+  sails: Sprite;
   bar: Container;
-  barFill: Graphics;
-  lastHp: number;
+  barBacking: Sprite;
+  barStrip: Sprite;
+  sinking: boolean;
   hitFlash: number;
   /** Hull recoil offset after firing (springs back to 0). */
   recoilX: number;
   recoilY: number;
   /** Chaser "!" warning shown when it commits to a ram. */
-  alert: BitmapText | null;
+  alert: Sprite | null;
+}
+
+interface ShotView {
+  ball: Sprite;
+  trail: Sprite;
+}
+
+interface AimView {
+  thread: TilingSprite;
+  reticle: Sprite;
+}
+
+interface IslandView {
+  sprite: Sprite;
+  /** Turn its current texture was cut for; null until it is baked. */
+  turn: Turn | null;
 }
 
 interface PendingMuzzle {
@@ -42,7 +66,50 @@ export interface RendererStats {
   particles: number;
 }
 
-const BAR = { player: { width: 64, offset: 46 }, enemy: { width: 48, offset: 42 } } as const;
+export interface RendererOptions {
+  reducedMotion: boolean;
+  arena: ArenaPlan;
+  /** Which way to turn the field when the device turned during a match. Without it the field never turns. */
+  turnDirection?: () => 1 | -1;
+  /** Canvas position (CSS px) of the score counter, asked for at every point: the "+1" flies there. */
+  scoreAnchor?: () => { x: number; y: number } | null;
+  /** Rope where the arena ends well inside the screen. Off behind the menu, where no ship has to stop. */
+  showLimit?: boolean;
+}
+
+/** How the frame is drawn: `paused` only lets the cloth breathe, `manual` is the test clock. */
+export type RenderMode = 'live' | 'paused' | 'manual';
+
+/** Thickness of the hull and sail sheets, and how high the sails sit above the deck (world units). */
+const SHEET = { hull: 2.6, sail: 1.7, rig: 4.5, float: 8 } as const;
+const SHIP_ANCHOR = { x: SHIP_BOX.x / SHIP_BOX.width, y: SHIP_BOX.y / SHIP_BOX.height };
+/** Distance from the middle of a ship to its foremost gun, its stern and the guns on its sides, as drawn in felt/props.ts. */
+const HULL = { bow: 76, stern: 56, side: 36 } as const;
+/** Tints that turn a sheet into its own shaded cut side, or into a shadow. */
+const SIDE_TINT = 0x6b5f66;
+const SHADOW_TINT = 0x0a1420;
+
+/** Sea cloth beyond the view: more than the largest camera kick plus shake, so no edge ever shows. */
+const BLEED = 48;
+/** World units between two seams of the sea, whatever the size of the view. */
+const SEA_ROW = 280;
+/** Order of the three sheet dyes from row to row: neighbours are always one step apart. */
+const ROW_TINTS = [0, 1, 2, 1] as const;
+const WAVE_CELL = 165;
+/** The arena limit is marked wherever it lies further than this (CSS px) from the edge of the screen. */
+const LIMIT_GAP = 24;
+
+/** Half the length and width of a drawn ship, and the gap up to its health bar. */
+const REACH = { along: 76, across: 36, gap: 14 } as const;
+/** Middle of the bar on its baked backing (28 units high). */
+const BAR_ANCHOR = { x: 0.5, y: 13 / 28 };
+const TRAIL_ANCHOR = { x: TRAIL_BOX.x / TRAIL_BOX.width, y: TRAIL_BOX.y / TRAIL_BOX.height };
+/** Seconds a wreck takes to go under (the simulation removes enemy wrecks after the same time). */
+const SINK_SECONDS = 1.6;
+/** A change of texture density waits until the window has stopped changing. */
+const DENSITY_SETTLE_MS = 200;
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** Small deterministic hash → [-0.5, 0.5): stop-motion "hand placement" jitter that tests can reproduce. */
 const jitter = (a: number, b: number) => {
@@ -50,158 +117,346 @@ const jitter = (a: number, b: number) => {
   return s - Math.floor(s) - 0.5;
 };
 
+/** Blend of two colours, `t` from 0 to 1. */
+const blend = (a: number, b: number, t: number) =>
+  [16, 8, 0].reduce((out, s) => out | (Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s), 0);
+
 /**
  * Imperative PixiJS view of the simulation. It reads the World each frame and never writes to it;
- * React only creates/destroys it. Visual details advance on a 12 fps stop-motion beat while poses
- * are interpolated every display frame, so gameplay reads smoothly at 60 FPS.
+ * the UI only creates and destroys it. Visual details advance on a 12 fps stop-motion beat while poses
+ * are interpolated every display frame, so gameplay reads smoothly at 60 fps.
+ *
+ * Three spaces: field (simulation units), stage (origin at the arena centre, axes along the screen,
+ * same units) and canvas (CSS px). Sea, islands, bars and text live in stage space and are never
+ * turned; ships, shots and effects live in the field, which turns by 90 degrees when the device does.
  */
 export class BattleRenderer {
+  /** Stage space. */
   private readonly viewport = new Container({ label: 'viewport' });
+  /** What the camera shakes. */
   private readonly world = new Container({ label: 'world' });
   private readonly layers = {
-    water: new Container({ label: 'water' }),
+    sea: new Container({ label: 'sea' }),
+    islands: new Container({ label: 'islands' }),
+    limit: new Container({ label: 'arena-limit' }),
+    field: new Container({ label: 'field' }),
     shadows: new Container({ label: 'shadows' }),
-    markers: new Container({ label: 'markers' }),
-    props: new Container({ label: 'props' }),
     ships: new Container({ label: 'ships' }),
     shots: new Container({ label: 'projectiles' }),
     overlay: new Container({ label: 'overlay' }),
+    fieldOverlay: new Container({ label: 'field-overlay' }),
   };
-  private readonly felt: FeltFilter = createFeltFilter();
-  private readonly waves = new Graphics();
-  private readonly trails = new Graphics();
-  private readonly telegraphs = new Graphics();
-  private readonly playerRing = new Graphics();
+  private kit: FeltKit;
+  /** Kit for a new screen density, still baking while the old one stays on screen. */
+  private nextKit: FeltKit | null = null;
+  private densityTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Sheets of sea, one per row, and the scalloped edge each one drops over the next. */
+  private readonly sheets: TilingSprite[] = [];
+  private readonly seams: TilingSprite[] = [];
+  private readonly waves: Array<{ sprite: Sprite; x: number }> = [];
+  private readonly islands: IslandView[] = [];
+  private readonly playerRing = new Sprite({ anchor: 0.5, alpha: 0.85, visible: false });
+  /** Foam lies on the water, under the ships; smoke, splinters and blasts lie on top. */
+  private readonly foam = new ParticleSystem(200);
   private readonly particles = new ParticleSystem();
-  private readonly ownedTextures: Texture[] = [];
-  private readonly puffTexture: Texture;
-  private readonly ringTexture: Texture;
-  private readonly waterTexture: Texture;
   private readonly shipViews = new Map<number, ShipView>();
-  private readonly shotSprites = new Map<number, Sprite>();
-  private readonly freeShotSprites: Sprite[] = [];
-  private readonly waveMarks: Array<{ x: number; y: number; w: number }>;
+  private readonly shots = new Map<number, ShotView>();
+  private readonly freeShots: ShotView[] = [];
+  private readonly aims: AimView[] = [];
   private gameWorld: World | null = null;
   private beatClock = 0;
   private beat = 0;
   private readonly camera: Camera;
   private readonly floaters: FloatingText;
   private readonly pendingMuzzles: PendingMuzzle[] = [];
-  private scale = 1;
+  private arena: ArenaPlan;
+  private place: StagePlacement = { scale: 1, turn: 0, cx: 0, cy: 0 };
+  /** Visible part of stage space. */
+  private view = { left: 0, top: 0, right: 0, bottom: 0 };
+  /** Device pixels per world unit. */
+  private pixels = 1;
+  /** Bars and digits stay readable on small screens. */
+  private labelScale = 1;
 
   constructor(
     private readonly app: Application,
-    private readonly assets: GameAssets | null,
-    private readonly reducedMotion: boolean,
+    private readonly options: RendererOptions,
   ) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 256;
-    const g = canvas.getContext('2d');
-    if (g) {
-      g.fillStyle = '#3aa3c2';
-      g.fillRect(0, 0, 256, 256);
-      g.globalCompositeOperation = 'soft-light';
-      g.drawImage(getSharedFelt(), 0, 0);
-      g.drawImage(getSharedFelt(), 0, 0);
-    }
-    this.waterTexture = Texture.from(canvas);
-    ensureLabelFont();
+    const { reducedMotion, arena } = options;
+    this.arena = arena;
     this.camera = new Camera(!reducedMotion);
     this.floaters = new FloatingText(reducedMotion);
-    this.puffTexture = this.generate(new Graphics().circle(0, 0, 10).fill(0xffffff));
-    const ring = new Graphics();
-    stitchPolyline(ring, circlePoints(0, 0, 18, 28), 5, 4);
-    ring.stroke({ width: 2.5, color: 0xffffff, cap: 'round' });
-    this.ringTexture = this.generate(ring);
-
-    // Deterministic wave stitches (seeded by index, not Math.random): stable visual baselines.
-    this.waveMarks = Array.from({ length: 34 }, (_, i) => ({
-      x: (jitter(i, 1) + 0.5) * WORLD_WIDTH,
-      y: (jitter(i, 2) + 0.5) * WORLD_HEIGHT,
-      w: 26 + (jitter(i, 3) + 0.5) * 40,
-    }));
-
-    this.layers.water.addChild(new TilingSprite({ texture: this.waterTexture, width: WORLD_WIDTH, height: WORLD_HEIGHT }), this.waves);
-    this.layers.shadows.alpha = 0.3;
-    this.layers.props.filters = [createPuffFilter()];
-    this.layers.shots.addChild(this.trails);
-    this.layers.markers.addChild(this.playerRing);
-    this.layers.overlay.addChild(this.telegraphs);
-    this.layers.props.addChild(this.layers.ships);
-
-    this.world.addChild(this.layers.water, this.layers.shadows, this.layers.markers, this.layers.props, this.layers.shots, this.particles.container);
-    this.world.filters = [this.felt.filter];
-    this.layers.overlay.addChild(this.floaters.container);
-    this.viewport.addChild(this.world, this.camera.flash, this.layers.overlay);
-    app.stage.addChild(this.viewport);
-
-    this.felt.setEnabled({ felt: true, boil: !reducedMotion });
-    this.buildScenery(DEFAULT_GAMEPLAY.arena.islands);
-    this.drawWaves();
-    this.resize(app.screen.width, app.screen.height);
-  }
-
-  private generate(graphic: Graphics): Texture {
-    const texture = this.app.renderer.generateTexture({ target: graphic, resolution: 2, antialias: true });
-    graphic.destroy();
-    this.ownedTextures.push(texture);
-    return texture;
-  }
-
-  /* --------------------------------------------------------------- scenery */
-
-  private buildScenery(islands: readonly IslandConfig[]) {
-    const shallows = new Graphics();
-    const seams = new Graphics();
-    for (const island of islands) {
-      shallows.roundRect(island.x - 34, island.y - 34, island.width + 68, island.height + 68, island.cornerRadius + 34).fill({ color: FELT.shallows, alpha: 0.75 });
-      stitchPolyline(seams, roundedRectPoints(island.x - 24, island.y - 24, island.width + 48, island.height + 48, island.cornerRadius + 24));
+    this.kit = this.watch(this.acquireKit(app.screen.width, app.screen.height));
+    try {
+      this.build();
+    } catch (error) {
+      // Nobody else can let go of the shared kit: a listener left on it would break every later match.
+      this.destroy();
+      throw error;
     }
-    seams.stroke({ width: 2.5, color: FELT.thread, alpha: 0.8, cap: 'round' });
-    this.layers.water.addChild(shallows, seams);
-    if (!this.assets) return;
+  }
 
-    const { tile } = this.assets;
-    for (const island of islands) {
-      const texture = island.look === 'grass' ? tile(320, 0, 256, 256) : tile(0, 0, 192, 192);
-      const cx = island.x + island.width / 2;
-      const cy = island.y + island.height / 2;
-      this.addProp(texture, cx, cy, island.width * 1.06, island.height * 1.06, 6);
-      const decorate = (tx: number, ty: number, fx: number, fy: number, size = 64, lift = 12) =>
-        this.addProp(tile(tx, ty), island.x + island.width * fx, island.y + island.height * fy, size, size, lift);
-      if (island.look === 'grass') {
-        decorate(384, 256, 0.78, 0.2);
-        decorate(448, 256, 0.22, 0.8);
-        decorate(64, 256, 0.72, 0.74, 52, 8);
-      } else {
-        decorate(320, 256, 0.35, 0.35, 56);
-        decorate(128, 192, 0.66, 0.66, 44, 8);
+  private build() {
+    this.layers.shadows.alpha = 0.42;
+    this.layers.field.addChild(this.foam.container, this.layers.shadows, this.playerRing, this.layers.ships, this.layers.shots, this.particles.container);
+    this.world.addChild(this.layers.sea, this.layers.islands, this.layers.limit, this.layers.field);
+    this.layers.overlay.addChild(this.layers.fieldOverlay);
+    this.viewport.addChild(this.world, this.camera.flash, this.layers.overlay, this.floaters.container);
+    this.app.stage.addChild(this.viewport);
+
+    this.setArena(this.arena);
+    this.upload(this.kit);
+  }
+
+  /** Sends what is baked to the GPU now, so the first shot or explosion does not stall on it. */
+  private upload(kit: FeltKit) {
+    for (const texture of kit.textures()) this.app.renderer.texture.initSource(texture.source);
+  }
+
+  private get turn() {
+    return this.place.turn;
+  }
+
+  /** Another arena on the same canvas (the menu plans a new one when the window changes shape). */
+  setArena(arena: ArenaPlan) {
+    this.arena = arena;
+    this.place = { ...this.place, turn: 0 };
+    for (const view of this.islands.splice(0)) view.sprite.destroy();
+    for (const c of [this.layers.field, this.layers.fieldOverlay]) c.pivot.set(arena.width / 2, arena.height / 2);
+    this.resize(this.app.screen.width, this.app.screen.height);
+  }
+
+  /* --------------------------------------------------------------- textures */
+
+  private placementFor(width: number, height: number) {
+    const { turnDirection } = this.options;
+    const screen = { width, height };
+    if (turnDirection) return placeArena(screen, this.arena, this.turn, turnDirection());
+    return { ...placeArena(screen, this.arena), turn: 0 as const, scale: Math.min(width / this.arena.width, height / this.arena.height) };
+  }
+
+  private acquireKit(width: number, height: number) {
+    const { scale } = this.placementFor(width, height);
+    return acquireFeltKit(scale * this.app.renderer.resolution, labelScaleFor(scale));
+  }
+
+  private readonly onIslandBaked = () => {
+    this.hangIslands();
+    this.renderIfStopped();
+  };
+  private watch(kit: FeltKit) {
+    kit.onIsland.add(this.onIslandBaked);
+    return kit;
+  }
+  private release(kit: FeltKit) {
+    kit.onIsland.delete(this.onIslandBaked);
+    releaseFeltKit(kit);
+  }
+
+  /** Keeps the wool sharp after a large change of scale: the new kit is baked in slices, then swapped in. */
+  private refitKit() {
+    if (this.densityTimer) clearTimeout(this.densityTimer);
+    this.densityTimer = null;
+    if (this.nextKit?.fits(this.pixels)) return;
+    if (this.nextKit) {
+      this.release(this.nextKit);
+      this.nextKit = null;
+    }
+    if (this.kit.fits(this.pixels)) return;
+    this.densityTimer = setTimeout(() => {
+      this.densityTimer = null;
+      const next = this.watch(acquireFeltKit(this.pixels, this.labelScale));
+      this.nextKit = next;
+      this.arena.islands.forEach((island, i) => next.island(this.cutFor(island), i));
+      next.finish().then(
+        () => {
+          if (this.nextKit === next) this.swapKit(next);
+        },
+        (error: unknown) => console.warn('Keeping the previous felt textures.', error),
+      );
+    }, DENSITY_SETTLE_MS);
+  }
+
+  private swapKit(next: FeltKit) {
+    this.upload(next);
+    const previous = this.kit;
+    this.kit = next;
+    this.nextKit = null;
+    // Pieces in flight still wear the old textures; ships, shots and bars are re-dressed on the next frame.
+    this.clearEffects();
+    this.layout();
+    if (this.gameWorld) this.syncWorld(this.gameWorld, 1, 0, 'paused', false);
+    this.release(previous);
+    this.renderIfStopped();
+  }
+
+  /** With the test clock nothing else would show textures that arrive late. */
+  private renderIfStopped() {
+    if (!this.app.ticker.started) this.app.render();
+  }
+
+  /* --------------------------------------------------------------- sea, islands and limit */
+
+  /** Re-places the scene in a canvas of this size. True when the field turned. */
+  resize(width: number, height: number): boolean {
+    const before = this.turn;
+    const place = this.placementFor(width, height);
+    const density = this.app.renderer.resolution;
+    this.pixels = place.scale * density;
+    this.labelScale = labelScaleFor(place.scale);
+    // Whole device pixels: baked wool is only crisp when texels land on pixels.
+    this.place = { ...place, cx: Math.round(place.cx * density) / density, cy: Math.round(place.cy * density) / density };
+    const { scale, cx, cy } = this.place;
+    this.view = { left: -cx / scale, top: -cy / scale, right: (width - cx) / scale, bottom: (height - cy) / scale };
+    this.viewport.scale.set(scale);
+    this.viewport.position.set(cx, cy);
+    for (const c of [this.layers.field, this.layers.fieldOverlay]) c.rotation = fieldRotation(this.turn);
+    this.camera.fieldRotation = fieldRotation(this.turn);
+    this.camera.flash.position.set(this.view.left, this.view.top);
+    this.camera.flash.setSize(this.view.right - this.view.left, this.view.bottom - this.view.top);
+    this.layout();
+    this.refitKit();
+    if (this.gameWorld) this.syncWorld(this.gameWorld, 1, 0, 'paused', false);
+    return this.turn !== before;
+  }
+
+  private snap(v: number) {
+    return Math.round(v * this.pixels) / this.pixels;
+  }
+
+  private layout() {
+    this.layoutSea();
+    this.hangIslands();
+    this.layoutLimit();
+    this.playerRing.texture = this.kit.playerRing;
+  }
+
+  /**
+   * The sea covers the whole view plus bleed at any aspect ratio. Fibres, seams and waves are anchored
+   * to the arena centre, so a resize uncovers more sea instead of moving it.
+   */
+  private layoutSea() {
+    const { sheets, seams, waves, view } = this;
+    const left = this.snap(view.left - BLEED);
+    const width = this.snap(view.right + BLEED) - left;
+    const first = Math.floor((view.top - BLEED) / SEA_ROW);
+    const rows = Math.ceil((view.bottom + BLEED) / SEA_ROW) - first;
+    while (sheets.length < rows) {
+      const sheet = new TilingSprite({ texture: this.kit.sea });
+      const seam = new TilingSprite({ texture: this.kit.sea });
+      sheets.push(sheet);
+      seams.push(seam);
+      // Sheets below, then their edges, then the embroidery.
+      this.layers.sea.addChildAt(sheet, 0);
+      this.layers.sea.addChildAt(seam, sheets.length);
+    }
+    sheets.forEach((sheet, i) => {
+      const seam = seams[i]!;
+      const row = first + i;
+      sheet.visible = i < rows;
+      seam.visible = i < rows - 1;
+      if (!sheet.visible) return;
+      const top = this.snap(row * SEA_ROW);
+      const bottom = this.snap((row + 1) * SEA_ROW);
+      const tint = SEA_TINTS[ROW_TINTS[((row % 4) + 4) % 4]!]!;
+      sheet.texture = this.kit.sea;
+      sheet.tint = tint;
+      sheet.position.set(left, top);
+      sheet.setSize(width, bottom - top);
+      sheet.tileScale.set(1 / this.pixels);
+      sheet.tilePosition.set(-left, -top);
+      seam.texture = this.kit.seam(tint);
+      seam.position.set(left, bottom);
+      seam.setSize(width, SEAM.height);
+      seam.tileScale.set(1 / this.kit.unit);
+      seam.tilePosition.set(-left + row * 170, 0);
+    });
+
+    let used = 0;
+    for (let cy = Math.floor((view.top - 20) / WAVE_CELL); cy * WAVE_CELL < view.bottom + 20; cy++) {
+      for (let cx = Math.floor((view.left - 40) / WAVE_CELL); cx * WAVE_CELL < view.right + 40; cx++) {
+        const seed = cx * 31 + cy * 57;
+        let wave = waves[used];
+        if (!wave) {
+          wave = { sprite: this.layers.sea.addChild(new Sprite({ anchor: 0.5, alpha: 0.75 })), x: 0 };
+          waves.push(wave);
+        }
+        wave.x = (cx + 0.5 + jitter(seed, 1) * 0.7) * WAVE_CELL;
+        wave.sprite.y = (cy + 0.5 + jitter(seed, 2) * 0.7) * WAVE_CELL;
+        wave.sprite.texture = this.kit.wave(Math.abs(cx + cy * 2) % 3);
+        wave.sprite.visible = true;
+        used += 1;
       }
     }
+    for (const wave of waves.slice(used)) wave.sprite.visible = false;
+    this.swayWaves();
   }
 
-  private addProp(texture: Texture, x: number, y: number, width: number, height: number, lift: number) {
-    const sprite = new Sprite({ texture, anchor: 0.5, x, y, width, height });
-    const shadow = new Sprite({ texture, anchor: 0.5, x: x + lift * 0.7, y: y + lift, width, height, tint: 0x0b1620 });
-    this.layers.shadows.addChild(shadow);
-    this.layers.props.addChildAt(sprite, this.layers.props.getChildIndex(this.layers.ships));
-  }
-
-  private drawWaves() {
-    const g = this.waves.clear();
+  private swayWaves() {
     const pose = this.beat % 3;
-    for (const mark of this.waveMarks) {
-      const dx = Math.sin(pose * 2.1 + mark.y) * 6;
-      for (let i = 0; i < 4; i++) {
-        const t0 = i / 4;
-        const t1 = t0 + 0.14;
-        const point = (t: number) => [mark.x + dx + mark.w * t, mark.y - Math.sin(t * Math.PI) * 6] as const;
-        const [ax, ay] = point(t0);
-        const [bx, by] = point(t1);
-        g.moveTo(ax, ay).lineTo(bx, by);
+    for (const { sprite, x } of this.waves) sprite.x = x + Math.sin(pose * 2.1 + sprite.y) * 6;
+  }
+
+  /** Islands are cut for the way they lie on screen, so their light and shadow never turn with the field. */
+  private cutFor(island: IslandConfig): IslandConfig {
+    return this.turn ? { ...island, width: island.height, height: island.width } : island;
+  }
+
+  /** Hangs every island that is baked. The others appear one by one (see FeltKit.island). */
+  private hangIslands() {
+    this.arena.islands.forEach((island, i) => {
+      const view = (this.islands[i] ??= { sprite: this.layers.islands.addChild(new Sprite({ anchor: 0.5, visible: false })), turn: null });
+      const { sprite } = view;
+      const texture = this.kit.island(this.cutFor(island), i);
+      if (texture) {
+        sprite.texture = texture;
+        view.turn = this.turn;
+      }
+      if (view.turn === null) return;
+      // Until the new cut is ready, the old one is shown turned.
+      const centre = toStage(this.arena, this.turn, island.x + island.width / 2, island.y + island.height / 2);
+      const { width, height } = sprite.texture;
+      sprite.rotation = ((this.turn - view.turn) * Math.PI) / 2;
+      sprite.position.set(this.snap(centre.x - width / 2) + width / 2, this.snap(centre.y - height / 2) + height / 2);
+      sprite.visible = true;
+    });
+  }
+
+  /**
+   * Ships stop at the arena limit. That is the edge of the screen, unless the window changed shape
+   * during the match: then a rope with floats shows it, and the sea simply goes on behind it.
+   */
+  private layoutLimit() {
+    for (const child of this.layers.limit.removeChildren()) child.destroy();
+    if (this.options.showLimit === false) return;
+    const { view, turn, arena } = this;
+    const { scale } = this.place;
+    const x = (turn ? arena.height : arena.width) / 2;
+    const y = (turn ? arena.width : arena.height) / 2;
+    const gap = LIMIT_GAP / scale;
+    const left = -x - view.left > gap;
+    const right = view.right - x > gap;
+    const top = -y - view.top > gap;
+    const bottom = view.bottom - y > gap;
+    const from = { x: left ? -x : view.left - BLEED, y: top ? -y : view.top - BLEED };
+    const to = { x: right ? x : view.right + BLEED, y: bottom ? y : view.bottom + BLEED };
+    const rope = (axis: 'x' | 'y', at: number) => {
+      const length = to[axis] - from[axis];
+      const sprite = new TilingSprite({ texture: this.kit.rope(axis), width: axis === 'x' ? length : ROPE_THICKNESS, height: axis === 'x' ? ROPE_THICKNESS : length });
+      sprite.tileScale.set(1 / this.kit.unit);
+      sprite.tilePosition[axis] = -from[axis];
+      sprite.position.set(axis === 'x' ? from.x : at - ROPE_THICKNESS / 2, axis === 'x' ? at - ROPE_THICKNESS / 2 : from.y);
+      this.layers.limit.addChild(sprite);
+    };
+    if (top) rope('x', -y);
+    if (bottom) rope('x', y);
+    if (left) rope('y', -x);
+    if (right) rope('y', x);
+    for (const [cornerX, atX] of [[left, -x], [right, x]] as const) {
+      for (const [cornerY, atY] of [[top, -y], [bottom, y]] as const) {
+        if (cornerX && cornerY) this.layers.limit.addChild(new Sprite({ texture: this.kit.buoy, anchor: 0.5, x: atX, y: atY }));
       }
     }
-    g.stroke({ width: 3, color: FELT.foam, alpha: 0.5, cap: 'round' });
   }
 
   /* --------------------------------------------------------------- world binding */
@@ -209,31 +464,43 @@ export class BattleRenderer {
   setWorld(world: World | null) {
     this.gameWorld = world;
     for (const id of [...this.shipViews.keys()]) this.removeShipView(id);
-    for (const id of [...this.shotSprites.keys()]) this.releaseShot(id);
-    this.particles.clear();
-    this.floaters.clear();
-    this.pendingMuzzles.length = 0;
+    for (const id of [...this.shots.keys()]) this.releaseShot(id);
+    for (const aim of this.aims) aim.thread.visible = aim.reticle.visible = false;
+    this.clearEffects();
     this.camera.reset(this.world);
   }
 
+  private clearEffects() {
+    this.foam.clear();
+    this.particles.clear();
+    this.floaters.clear();
+    this.pendingMuzzles.length = 0;
+  }
+
   private createShipView(ship: Ship): ShipView {
-    const color = SHIP_COLOR[ship.kind];
-    const texture = this.assets?.frames[shipFrame(color, 0)] ?? Texture.WHITE;
-    const hull = new Sprite({ texture, anchor: 0.5 });
-    const shadow = new Sprite({ texture, anchor: 0.5, tint: 0x0b1620 });
-    const isPlayer = ship.kind === 'player';
-    const width = isPlayer ? BAR.player.width : BAR.enemy.width;
-    const bar = new Container({ label: `hp-${ship.id}` });
-    const back = new Graphics().roundRect(-width / 2 - 3, -6, width + 6, 12, 6).fill(FELT.threadDark);
-    const barFill = new Graphics();
-    const seam = new Graphics();
-    stitchPolyline(seam, roundedRectPoints(-width / 2, -3.5, width, 7, 3.5, 4), 4, 3);
-    seam.stroke({ width: 1.2, color: FELT.thread, alpha: 0.9 });
-    bar.addChild(back, barFill, seam);
-    this.layers.shadows.addChild(shadow);
-    this.layers.ships.addChild(hull);
-    this.layers.overlay.addChild(bar);
-    const view: ShipView = { hull, shadow, bar, barFill, lastHp: -1, hitFlash: 0, recoilX: 0, recoilY: 0, alert: null };
+    const sheet = (tint = 0xffffff, alpha = 1) => new Sprite({ anchor: SHIP_ANCHOR, tint, alpha });
+    const view: ShipView = {
+      shadow: sheet(),
+      body: new Container({ label: `ship-${ship.id}` }),
+      hullSide: sheet(SIDE_TINT),
+      hull: sheet(),
+      sailShadow: sheet(SHADOW_TINT, 0.4),
+      sailSide: sheet(SIDE_TINT),
+      sails: sheet(),
+      bar: new Container({ label: `hp-${ship.id}` }),
+      barBacking: new Sprite({ anchor: BAR_ANCHOR }),
+      barStrip: new Sprite(),
+      sinking: false,
+      hitFlash: 0,
+      recoilX: 0,
+      recoilY: 0,
+      alert: null,
+    };
+    view.body.addChild(view.hullSide, view.hull, view.sailShadow, view.sailSide, view.sails);
+    view.bar.addChild(view.barBacking, view.barStrip);
+    this.layers.shadows.addChild(view.shadow);
+    this.layers.ships.addChild(view.body);
+    this.layers.overlay.addChild(view.bar);
     this.shipViews.set(ship.id, view);
     return view;
   }
@@ -241,30 +508,31 @@ export class BattleRenderer {
   private removeShipView(id: number) {
     const view = this.shipViews.get(id);
     if (!view) return;
-    view.hull.destroy();
+    view.body.destroy({ children: true });
     view.shadow.destroy();
     view.bar.destroy({ children: true });
     view.alert?.destroy();
     this.shipViews.delete(id);
   }
 
-  private acquireShot(id: number, texture: Texture): Sprite {
-    let sprite = this.shotSprites.get(id);
-    if (sprite) return sprite;
-    sprite = this.freeShotSprites.pop() ?? new Sprite({ anchor: 0.5 });
-    sprite.texture = texture;
-    sprite.visible = true;
-    if (!sprite.parent) this.layers.shots.addChild(sprite);
-    this.shotSprites.set(id, sprite);
-    return sprite;
+  private acquireShot(id: number): ShotView {
+    let view = this.shots.get(id);
+    if (view) return view;
+    view = this.freeShots.pop();
+    if (!view) {
+      view = { ball: new Sprite({ anchor: 0.5 }), trail: new Sprite({ anchor: TRAIL_ANCHOR }) };
+      this.layers.shots.addChild(view.trail, view.ball);
+    }
+    this.shots.set(id, view);
+    return view;
   }
 
   private releaseShot(id: number) {
-    const sprite = this.shotSprites.get(id);
-    if (!sprite) return;
-    sprite.visible = false;
-    this.freeShotSprites.push(sprite);
-    this.shotSprites.delete(id);
+    const view = this.shots.get(id);
+    if (!view) return;
+    view.ball.visible = view.trail.visible = false;
+    this.freeShots.push(view);
+    this.shots.delete(id);
   }
 
   /* --------------------------------------------------------------- events → feedback */
@@ -283,12 +551,14 @@ export class BattleRenderer {
             const spacing = cfg?.spacing ?? 16;
             const heading = e.angle + (e.weapon === 'left' ? Math.PI / 2 : -Math.PI / 2);
             const half = (count - 1) / 2;
+            const out = HULL.side - this.muzzleDistance(e.weapon);
             for (let i = 0; i < count; i++) {
               const k = (half - i) * spacing;
-              this.queueMuzzle(i * 0.05, e.x + Math.cos(heading) * k, e.y + Math.sin(heading) * k, e.angle, 0.85);
+              this.queueMuzzle(i * 0.05, e.x + Math.cos(heading) * k + Math.cos(e.angle) * out, e.y + Math.sin(heading) * k + Math.sin(e.angle) * out, e.angle, 0.85);
             }
           } else {
-            this.muzzle(e.x, e.y, e.angle, isPlayer ? 1 : 0.8);
+            const out = HULL.bow - this.muzzleDistance(e.weapon);
+            this.muzzle(e.x + Math.cos(e.angle) * out, e.y + Math.sin(e.angle) * out, e.angle, isPlayer ? 1 : 0.8);
           }
           if (isPlayer) {
             this.camera.kick(e.angle, broadside ? 7 : 3.5);
@@ -302,42 +572,40 @@ export class BattleRenderer {
           for (let i = 0; i < 4; i++) this.puff(e.x, e.y, i % 2 ? FELT.red : FELT.thread, jitter(e.x, i) * 120, jitter(e.y, i) * 120, 0.5, 0.45, 1.1);
           this.debris(e.x, e.y, 2);
           const onPlayer = e.kind === 'player';
-          this.floaters.spawn(onPlayer ? `-${e.damage}` : `${e.damage}`, e.x + jitter(e.x, e.y) * 16, e.y - 22, onPlayer ? 0xff8a7a : FELT.thread, { size: onPlayer ? 1.05 : 0.85 });
-          if (onPlayer) {
-            const p = this.gameWorld?.player;
-            this.camera.shake(0.28, 6, p ? Math.atan2(p.y - e.y, p.x - e.x) : undefined);
-          }
+          this.float(onPlayer ? `-${e.damage}` : `${e.damage}`, e.shipId, e.x, e.y, onPlayer ? 0xff8a7a : 0xffffff, onPlayer ? 1.05 : 0.85);
+          if (onPlayer) this.camera.shake(0.28, 6, this.angleFromPlayer(e.x, e.y));
           break;
         }
         case 'splash':
-          this.particles.emit({ texture: this.ringTexture, x: e.x, y: e.y, life: 0.6, scaleFrom: 0.3, scaleTo: 1.1, tint: FELT.foam, alpha: 0.9 });
+          this.ripple(e.x, e.y, 0.6, 0.3, 1.1);
           for (let i = 0; i < 3; i++) this.puff(e.x, e.y, FELT.foam, jitter(e.x, i) * 50, jitter(e.y, i) * 50, 0.4, 0.3, 0.7);
           break;
         case 'islandImpact':
           for (let i = 0; i < 4; i++) this.puff(e.x, e.y, 0xe8c98e, jitter(e.x, i) * 80, jitter(e.y, i) * 80, 0.45, 0.4, 0.9);
           break;
         case 'destroyed': {
-          this.explode(e.x, e.y, 1);
           const view = this.shipViews.get(e.shipId);
           if (view) view.hitFlash = 0.2;
-          if (e.byPlayer) {
+          // A chaser that rams blows itself up: 'chaserRammed' already shows that blast.
+          if (e.kind !== 'chaser' || e.byPlayer) this.explode(e.x, e.y, e.kind === 'player' ? 1.35 : 1);
+          if (e.kind === 'player') {
+            this.camera.hitStop(0.12, 0.2);
+            this.camera.shake(0.6, 10);
+          } else if (e.byPlayer) {
             this.camera.hitStop(0.07, 0.1);
             this.camera.shake(0.35, 6);
-            const target = this.toWorld(this.app.screen.width - 230, 34);
-            this.floaters.spawn('+1', e.x, e.y - 30, FELT.amber, { size: 1.5, target });
+            this.float('+1', e.shipId, e.x, e.y, FELT.amber, 1.5, this.scoreTarget());
           }
           break;
         }
-        case 'chaserRammed': {
+        case 'chaserRammed':
+          // The damage number comes with the 'shipHit' of the same step.
           this.explode(e.x, e.y, 1.25);
-          const p = this.gameWorld?.player;
           this.camera.hitStop(0.09, 0.18);
-          this.camera.shake(0.45, 10, p ? Math.atan2(p.y - e.y, p.x - e.x) : undefined);
-          this.floaters.spawn(`-${e.damage}`, e.x, e.y - 26, 0xff8a7a, { size: 1.3 });
+          this.camera.shake(0.45, 10, this.angleFromPlayer(e.x, e.y));
           break;
-        }
         case 'spawned':
-          this.particles.emit({ texture: this.ringTexture, x: e.x, y: e.y, life: 0.9, scaleFrom: 0.6, scaleTo: 2.2, tint: FELT.foam, alpha: 0.9 });
+          this.shock(e.x, e.y, 0.9, 11, 38);
           break;
         default:
           break;
@@ -345,11 +613,42 @@ export class BattleRenderer {
     }
   }
 
+  private angleFromPlayer(x: number, y: number) {
+    const p = this.gameWorld?.player;
+    return p ? Math.atan2(p.y - y, p.x - x) : undefined;
+  }
+
+  /** Sign over the health bar of a ship, or under it at the top of the screen; (x, y) is the place if the ship is gone. */
+  private float(text: string, shipId: number, x: number, y: number, tint: number, size: number, target?: { x: number; y: number }) {
+    const world = this.gameWorld;
+    const ship = world && [world.player, ...world.enemies].find((s) => s.id === shipId);
+    const p = toStage(this.arena, this.turn, ship?.x ?? x, ship?.y ?? y);
+    const top = this.view.top + 10 * this.labelScale;
+    const bar = Math.max(p.y - this.barLift(ship?.heading ?? 0), top);
+    const over = bar - 26 * this.labelScale;
+    this.floaters.spawn(this.kit, text, p.x, over < top ? bar + 30 * this.labelScale : over, tint, { size: size * this.labelScale, target });
+  }
+
+  /** Score counter in stage space; the top right corner while nobody says where it is. */
+  private scoreTarget() {
+    const at = this.options.scoreAnchor?.();
+    const { scale, cx, cy } = this.place;
+    return at ? { x: (at.x - cx) / scale, y: (at.y - cy) / scale } : { x: this.view.right - 150 / scale, y: this.view.top + 34 / scale };
+  }
+
   private recoil(shipId: number, angle: number, distance: number) {
     const view = this.shipViews.get(shipId);
-    if (!view || this.reducedMotion) return;
+    if (!view || this.options.reducedMotion) return;
     view.recoilX -= Math.cos(angle) * distance;
     view.recoilY -= Math.sin(angle) * distance;
+  }
+
+  /** Where the simulation starts a shot, measured from the middle of the ship. */
+  private muzzleDistance(weapon: Projectile['weapon']) {
+    const config = this.gameWorld?.config;
+    if (weapon === 'enemy') return (config?.shooter.radius ?? 22) + 6;
+    const radius = config?.player.radius ?? 22;
+    return weapon === 'front' ? radius + 6 : radius * 0.7;
   }
 
   private queueMuzzle(delay: number, x: number, y: number, angle: number, size: number) {
@@ -359,14 +658,14 @@ export class BattleRenderer {
 
   /** Muzzle flash, a bright pop and slow lingering smoke drifting along the shot. */
   private muzzle(x: number, y: number, angle: number, size: number) {
-    const frames = this.assets?.frames;
-    if (frames?.explosion_3) this.particles.emit({ texture: frames.explosion_3, x, y, life: 0.1, scaleFrom: 0.62 * size, scaleTo: 0.4 * size, rotation: angle });
-    this.particles.emit({ texture: this.puffTexture, x, y, life: 0.12, scaleFrom: 0.9 * size, scaleTo: 1.3 * size, tint: 0xfff4c8 });
+    this.particles.emit({ texture: this.kit.blast[0]!, x, y, life: 0.17, scaleFrom: 0.62 * size, scaleTo: 0.4 * size, rotation: angle });
+    this.particles.emit({ texture: this.kit.tuft(0), x, y, life: 0.17, scaleFrom: 0.9 * size, scaleTo: 1.3 * size, tint: 0xfff4c8 });
     for (let i = 0; i < 3; i++) {
       const spread = (i - 1) * 0.35 + jitter(x, i) * 0.2;
       const speed = 34 + i * 14;
       this.particles.emit({
-        texture: this.puffTexture,
+        texture: this.kit.tuft(i),
+        rotation: i * 2.1,
         x: x + Math.cos(angle) * 6,
         y: y + Math.sin(angle) * 6,
         vx: Math.cos(angle + spread) * speed,
@@ -374,169 +673,226 @@ export class BattleRenderer {
         life: 1 + i * 0.2,
         scaleFrom: 0.45 * size,
         scaleTo: (1.5 + i * 0.25) * size,
-        tint: 0xd8cfc0,
-        alpha: 0.7,
+        tint: 0xddd5c8,
         drag: 1.4,
       });
     }
   }
 
+  private puffs = 0;
   private puff(x: number, y: number, tint: number, vx: number, vy: number, life: number, from: number, to: number) {
-    this.particles.emit({ texture: this.puffTexture, x, y, vx, vy, life, scaleFrom: from, scaleTo: to, tint, drag: 3 });
+    const take = this.puffs++;
+    this.particles.emit({ texture: this.kit.tuft(take), rotation: take * 1.9, x, y, vx, vy, life, scaleFrom: from, scaleTo: to, tint, drag: 3 });
+  }
+
+  /** Ring of foam that opens on the water and is picked up again. */
+  private ripple(x: number, y: number, life: number, scaleFrom: number, scaleTo: number) {
+    this.foam.emit({ texture: this.kit.ring, x, y, life, scaleFrom, scaleTo, tint: FELT.foam, shrink: false });
+  }
+
+  /** The same in large, between two radii in world units: its own piece of cloth, so the cut edge stays crisp. */
+  private shock(x: number, y: number, life: number, from: number, to: number) {
+    this.foam.emit({ texture: this.kit.shock, x, y, life, scaleFrom: from / SHOCK_RADIUS, scaleTo: to / SHOCK_RADIUS, rotation: jitter(x, y) * 6, shrink: false });
   }
 
   private debris(x: number, y: number, count: number) {
-    const frames = this.assets?.frames;
-    if (!frames) return;
     for (let i = 0; i < count; i++) {
-      const piece = frames[`wood_${(Math.abs(Math.floor(x + y + i)) % 4) + 1}`];
-      if (piece) this.particles.emit({ texture: piece, x, y, vx: jitter(x, i + 7) * 260, vy: jitter(y, i + 9) * 260, spin: jitter(x, y) * 10, life: 0.9, drag: 2.5 });
+      this.particles.emit({ texture: this.kit.plank(Math.abs(Math.floor(x + y + i))), x, y, rotation: i * 1.3, vx: jitter(x, i + 7) * 260, vy: jitter(y, i + 9) * 260, spin: jitter(x, y) * 10, life: 0.9, drag: 2.5 });
     }
   }
 
   private explode(x: number, y: number, size: number) {
-    const frames = this.assets?.frames;
-    if (frames?.explosion_1 && frames.explosion_2 && frames.explosion_3) {
-      this.particles.emit({ texture: frames.explosion_1, frames: [frames.explosion_1, frames.explosion_2, frames.explosion_3], frameRate: PRESENT_FPS, x, y, life: 0.32, scaleFrom: size, scaleTo: size * 1.1 });
-    }
+    const frames = this.kit.blast;
+    this.particles.emit({ texture: frames[0]!, frames, x, y, life: 0.42, scaleFrom: size, scaleTo: size * 1.15 });
     for (let i = 0; i < 8; i++) this.puff(x, y, i % 3 === 0 ? FELT.smoke : FELT.thread, jitter(x, i) * 160, jitter(y, i) * 160, 0.9, 0.6 * size, 1.8 * size);
-    // Shock ring on the water and a second, wider foam ring a beat later.
-    this.particles.emit({ texture: this.ringTexture, x, y, life: 0.5, scaleFrom: 0.8 * size, scaleTo: 3 * size, tint: FELT.thread, alpha: 0.9 });
-    this.particles.emit({ texture: this.ringTexture, x, y, life: 1.1, scaleFrom: 0.5 * size, scaleTo: 4.2 * size, tint: FELT.foam, alpha: 0.6 });
+    // Shock ring on the water and a second, wider foam ring.
+    this.shock(x, y, 0.5, 14 * size, 45 * size);
+    this.shock(x, y, 1, 20 * size, 63 * size);
     this.debris(x, y, 7);
   }
 
   /* --------------------------------------------------------------- per frame */
 
   /**
-   * @param manual Manual-clock render (tests): effects age by the simulated time, but the camera is
-   * settled and the stop-motion beat holds still, so screenshots are stable and deterministic.
+   * `manual` is the test clock: effects age by the simulated time, but the camera is settled and the
+   * stop-motion beat holds still, so screenshots are stable. `paused` freezes everything but the
+   * breathing of the cloth.
    */
-  render(alpha: number, deltaMs: number, manual = false) {
-    const dt = (manual ? deltaMs : Math.min(deltaMs, 100)) / 1000;
-    if (manual) {
+  render(alpha: number, deltaMs: number, mode: RenderMode = 'live') {
+    const dt = (mode === 'manual' ? deltaMs : Math.min(deltaMs, 100)) / 1000;
+    if (mode === 'manual') {
       this.camera.reset(this.world);
       for (const m of this.pendingMuzzles) this.muzzle(m.x, m.y, m.angle, m.size);
       this.pendingMuzzles.length = 0;
-      deltaMs = 0;
     }
-    const frozen = deltaMs > 0 && this.camera.update(dt, this.world);
-    this.floaters.update(dt, this.beat);
-    if (frozen) return;
-    for (let i = this.pendingMuzzles.length - 1; i >= 0; i--) {
-      const m = this.pendingMuzzles[i]!;
-      m.delay -= dt;
-      if (m.delay <= 0) {
-        this.muzzle(m.x, m.y, m.angle, m.size);
-        this.pendingMuzzles.splice(i, 1);
+    if (mode !== 'paused') {
+      const frozen = mode === 'live' && this.camera.update(dt, this.world);
+      this.floaters.update(dt, this.beat);
+      if (frozen) return;
+      for (let i = this.pendingMuzzles.length - 1; i >= 0; i--) {
+        const m = this.pendingMuzzles[i]!;
+        m.delay -= dt;
+        if (m.delay <= 0) {
+          this.muzzle(m.x, m.y, m.angle, m.size);
+          this.pendingMuzzles.splice(i, 1);
+        }
+      }
+      this.foam.update(dt);
+      this.particles.update(dt);
+    }
+    let onBeat = false;
+    if (mode !== 'manual') {
+      this.beatClock += dt;
+      onBeat = this.beatClock >= 1 / PRESENT_FPS;
+      if (onBeat) {
+        this.beatClock %= 1 / PRESENT_FPS;
+        this.beat += 1;
+        if (!this.options.reducedMotion) this.swayWaves();
       }
     }
-    this.particles.update(dt);
-    this.beatClock += deltaMs;
-    const onBeat = this.beatClock >= 1000 / PRESENT_FPS;
-    if (onBeat) {
-      this.beatClock = 0;
-      this.beat += 1;
-      if (!this.reducedMotion) {
-        this.felt.step();
-        this.drawWaves();
-      }
-    }
-
-    const world = this.gameWorld;
-    if (!world) return;
-    const ships = [world.player, ...world.enemies];
-    const seen = new Set<number>();
-    for (const ship of ships) {
-      seen.add(ship.id);
-      const view = this.shipViews.get(ship.id) ?? this.createShipView(ship);
-      this.syncShip(ship, view, alpha, dt, onBeat, world);
-    }
-    for (const id of [...this.shipViews.keys()]) if (!seen.has(id)) this.removeShipView(id);
-    this.syncProjectiles(world, alpha);
-    this.drawTelegraphs(world, alpha);
+    if (this.gameWorld) this.syncWorld(this.gameWorld, alpha, dt, mode, onBeat);
   }
 
-  private syncShip(ship: Ship, view: ShipView, alpha: number, dt: number, onBeat: boolean, world: World) {
+  private syncWorld(world: World, alpha: number, dt: number, mode: RenderMode, onBeat: boolean) {
+    const seen = new Set<number>();
+    for (const ship of [world.player, ...world.enemies]) {
+      seen.add(ship.id);
+      const view = this.shipViews.get(ship.id) ?? this.createShipView(ship);
+      this.syncShip(ship, view, alpha, mode === 'paused' ? 0 : dt, world);
+      if (onBeat && mode === 'live') this.emitShipEffects(ship, world);
+    }
+    for (const id of this.shipViews.keys()) if (!seen.has(id)) this.removeShipView(id);
+    this.syncProjectiles(world, alpha);
+    this.syncAims(world, alpha);
+  }
+
+  private syncShip(ship: Ship, view: ShipView, alpha: number, dt: number, world: World) {
     const x = ship.prevX + (ship.x - ship.prevX) * alpha;
     const y = ship.prevY + (ship.y - ship.prevY) * alpha;
     const heading = ship.prevHeading + wrapAngle(ship.heading - ship.prevHeading) * alpha;
-    const hand = this.reducedMotion ? 0 : 1;
+    const hand = this.options.reducedMotion ? 0 : 1;
     const jx = jitter(this.beat, ship.id) * 0.8 * hand;
     const jr = jitter(ship.id, this.beat) * 0.02 * hand;
-    const stage = damageStage(ship.hp, ship.maxHp, ship.alive);
-    const texture = this.assets?.frames[shipFrame(SHIP_COLOR[ship.kind], stage)];
-    if (texture && view.hull.texture !== texture) {
-      view.hull.texture = texture;
-      view.shadow.texture = texture;
+    // Loose fibres change on every third beat: a gentle boil, while the cloth itself stays put.
+    const take = hand * Math.floor((this.beat + ship.id) / 3);
+    const cloth = this.kit.ship(ship.kind, damageStage(ship.hp, ship.maxHp, ship.alive), take);
+    if (view.hull.texture !== cloth.hull) {
+      view.hull.texture = view.hullSide.texture = cloth.hull;
+      view.sails.texture = view.sailSide.texture = view.sailShadow.texture = cloth.sails;
+      view.shadow.texture = cloth.shadow;
     }
     const spring = Math.exp(-dt * 14);
     view.recoilX *= spring;
     view.recoilY *= spring;
-    view.hull.position.set(x + jx + view.recoilX, y + jx + view.recoilY);
-    view.hull.rotation = heading + Math.PI / 2 + jr;
+    const hx = x + jx + view.recoilX;
+    const hy = y + jx + view.recoilY;
     view.hitFlash = Math.max(0, view.hitFlash - dt);
-    view.hull.tint = view.hitFlash > 0 ? 0xffb4a8 : 0xffffff;
 
-    if (!ship.alive) {
-      // Sinking: settles, tilts and fades into the water.
-      const t = Math.min(1, ship.sinkingFor / 1.6);
-      view.hull.alpha = 1 - t * 0.85;
-      view.hull.scale.set(1 - t * 0.25);
-      view.hull.rotation += t * 0.5;
-      view.bar.visible = false;
-    } else {
-      view.hull.alpha = 1;
-      view.hull.scale.set(1);
-      view.bar.visible = true;
+    // Sinking: settles, tilts, takes the colour of the water and shrinks away, beat by beat.
+    const sunk = ship.alive ? 0 : Math.ceil(clamp(ship.sinkingFor / SINK_SECONDS, 0, 1) * SINK_SECONDS * PRESENT_FPS) / Math.ceil(SINK_SECONDS * PRESENT_FPS);
+    if (!ship.alive && !view.sinking) {
+      // A wreck goes under the ships that are still sailing, not over them.
+      view.sinking = true;
+      this.layers.ships.setChildIndex(view.body, 0);
     }
-    view.shadow.position.set(view.hull.x + 8, view.hull.y + 11);
-    view.shadow.rotation = view.hull.rotation;
-    view.shadow.alpha = view.hull.alpha;
-    view.shadow.scale.copyFrom(view.hull.scale);
+    const height = 1 - sunk;
+    const wet = blend(0xffffff, 0xc4e6ee, sunk);
+    view.hull.tint = view.sails.tint = view.hitFlash > 0 ? 0xffb4a8 : wet;
+    view.hullSide.tint = view.sailSide.tint = blend(SIDE_TINT, 0x2c6478, sunk);
+    const { shadowX, shadowY } = STAGE_LIGHT;
+    const pose = (sprite: Sprite, dx: number, dy: number, twist = 0) => {
+      const d = turnVector(this.turn, dx, dy);
+      sprite.position.set(hx + d.x, hy + d.y);
+      sprite.rotation = heading + Math.PI / 2 + jr + sunk * 0.5 + twist;
+      sprite.scale.set(1 - sunk * sunk * 0.8);
+    };
+    // Sails sit loosely on the mast: they lag the hull by a hand-placed degree or two.
+    const luff = jitter(this.beat + 5, ship.id) * 0.03 * hand;
+    pose(view.shadow, SHEET.float * shadowX * height, SHEET.float * shadowY * height);
+    pose(view.hullSide, SHEET.hull * 0.35 * height, SHEET.hull * height);
+    pose(view.hull, 0, 0);
+    pose(view.sailShadow, SHEET.rig * shadowX, SHEET.rig * shadowY + SHEET.sail, luff);
+    pose(view.sailSide, SHEET.sail * 0.35, SHEET.sail - 1, luff);
+    pose(view.sails, 0, -1, luff);
+    view.body.visible = view.shadow.visible = sunk < 1;
 
-    const isPlayer = ship.kind === 'player';
-    const bar = isPlayer ? BAR.player : BAR.enemy;
-    view.bar.position.set(x, y - bar.offset);
-    if (view.lastHp !== ship.hp) {
-      view.lastHp = ship.hp;
-      const ratio = Math.max(0, ship.hp / ship.maxHp);
-      const color = !isPlayer ? FELT.red : ratio > 0.5 ? FELT.green : ratio > 0.25 ? FELT.amber : FELT.red;
-      view.barFill.clear().roundRect(-bar.width / 2, -3.5, Math.max(4, bar.width * ratio), 7, 3.5).fill(color);
-    }
-
-    if (isPlayer) {
-      const ring = this.playerRing.clear();
-      if (ship.alive) {
-        stitchPolyline(ring, circlePoints(x, y, 34, 30), 5, 5);
-        ring.stroke({ width: 2, color: FELT.thread, alpha: 0.55, cap: 'round' });
-      }
-    }
-
-    if (ship.kind === 'chaser') this.syncRamWarning(ship, view, x, y, world);
-
-    if (onBeat && !ship.alive && ship.sinkingFor < 1.2) {
-      // Bubbles and floating planks while the wreck goes under.
-      const bx = x + jitter(this.beat, ship.id) * 30;
-      const by = y + jitter(ship.id, this.beat) * 30;
-      this.particles.emit({ texture: this.ringTexture, x: bx, y: by, life: 0.5, scaleFrom: 0.12, scaleTo: 0.45, tint: FELT.foam, alpha: 0.85 });
-      if (this.beat % 3 === 0) this.debris(bx, by, 1);
-    }
-
-    if (onBeat && ship.alive) {
-      // Wake: foam puffs behind the stern, stronger with speed.
-      if (ship.speed > 20) {
-        const sx = x - Math.cos(heading) * ship.radius;
-        const sy = y - Math.sin(heading) * ship.radius;
-        this.particles.emit({ texture: this.puffTexture, x: sx, y: sy, life: 0.8, scaleFrom: 0.35, scaleTo: 0.9 + ship.speed / 200, tint: FELT.foam, alpha: 0.55 });
-      }
-      if (stage >= 1) this.puff(x + jitter(this.beat, ship.id + 3) * 16, y + jitter(ship.id, this.beat + 3) * 16, FELT.smoke, 0, -18, 1, 0.4, 1.3);
-      const fire = this.assets?.frames[this.beat % 2 ? 'fire_1' : 'fire_2'];
-      if (stage === 2 && fire) this.particles.emit({ texture: fire, x: x + jitter(this.beat, ship.id) * 12, y: y + jitter(ship.id, this.beat) * 12, life: 1 / PRESENT_FPS + 0.01, scaleFrom: 0.9 });
+    const at = toStage(this.arena, this.turn, x, y);
+    const lift = this.barLift(heading);
+    this.syncBar(ship, view, at.x, at.y - lift);
+    if (ship.kind === 'player') {
+      this.playerRing.visible = ship.alive;
+      this.playerRing.position.set(x, y);
+    } else if (ship.kind === 'chaser') {
+      this.syncRamWarning(ship, view, at.x, at.y - lift, world);
     }
   }
 
-  /** Chasers show a stitched "!" once they are close enough to commit to a ram. */
+  /** How far up the screen a ship reaches on this heading: its bow must stay clear of the bar. */
+  private barLift(heading: number) {
+    const angle = heading + fieldRotation(this.turn);
+    return REACH.gap + Math.hypot(REACH.along * Math.sin(angle), REACH.across * Math.cos(angle));
+  }
+
+  /** Health bar straight above the ship on screen, whichever way the field lies. (x, y) is its place in stage space. */
+  private syncBar(ship: Ship, view: ShipView, x: number, y: number) {
+    view.bar.visible = ship.alive;
+    if (!ship.alive) return;
+    const isPlayer = ship.kind === 'player';
+    const { width } = isPlayer ? BARS.player : BARS.enemy;
+    const ratio = clamp(ship.hp / ship.maxHp, 0, 1);
+    const color = !isPlayer ? FELT.red : ratio > 0.5 ? FELT.green : ratio > 0.25 ? FELT.amber : FELT.red;
+    const level = Math.ceil(ratio * BAR_STEPS);
+    view.barBacking.texture = this.kit.barBacking(width);
+    view.barStrip.visible = level > 0;
+    if (level > 0) view.barStrip.texture = this.kit.barStrip(width, color, level);
+    view.barStrip.position.set(-width / 2 - STRIP.pad, -STRIP.height / 2);
+    const reach = (width / 2 + 4) * this.labelScale;
+    const { left, right, top } = this.view;
+    view.bar.scale.set(this.labelScale);
+    // Never off the screen: near the top edge the bar slides down over the ship.
+    view.bar.position.set(clamp(x, left + reach, right - reach), Math.max(y, top + 10 * this.labelScale));
+  }
+
+  /** Wake, smoke and flames, one hand-placed piece per beat. */
+  private emitShipEffects(ship: Ship, world: World) {
+    const { x, y, heading } = ship;
+    const hand = (k: number) => ({ x: x + jitter(this.beat, ship.id + k), y: y + jitter(ship.id, this.beat + k) });
+    if (!ship.alive) {
+      // Bubbles and floating planks while the wreck goes under.
+      if (ship.sinkingFor >= SINK_SECONDS * 0.8) return;
+      const bx = x + jitter(this.beat, ship.id) * 40;
+      const by = y + jitter(ship.id, this.beat) * 40;
+      this.ripple(bx, by, 0.5, 0.15, 0.55);
+      if (this.beat % 3 === 0) this.debris(bx, by, 1);
+      return;
+    }
+    if (world.phase !== 'running') return;
+    if (ship.speed > 20) {
+      this.foam.emit({
+        texture: this.kit.tuft(this.beat),
+        rotation: this.beat * 1.3,
+        x: x - Math.cos(heading) * HULL.stern + jitter(this.beat, ship.id) * 10,
+        y: y - Math.sin(heading) * HULL.stern + jitter(ship.id, this.beat) * 10,
+        life: 0.9,
+        scaleFrom: 0.4,
+        scaleTo: 0.8 + ship.speed / 220,
+        tint: FELT.foam,
+      });
+    }
+    const stage = damageStage(ship.hp, ship.maxHp, true);
+    const up = turnVector(this.turn, 0, -18);
+    if (stage >= 1) {
+      const p = hand(3);
+      this.puff(x + (p.x - x) * 16, y + (p.y - y) * 16, FELT.smoke, up.x, up.y, 1, 0.4, 1.3);
+    }
+    if (stage === 2) {
+      const p = hand(0);
+      // Flames burn upwards on screen, so they undo the turn of the field.
+      this.particles.emit({ texture: this.kit.flame(this.beat), x: x + (p.x - x) * 12, y: y + (p.y - y) * 12, life: 0.17, scaleFrom: 0.9, rotation: -fieldRotation(this.turn), shrink: false });
+    }
+  }
+
+  /** Chasers show a "!" above their bar once they are close enough to commit to a ram. Stage coordinates. */
   private syncRamWarning(ship: Ship, view: ShipView, x: number, y: number, world: World) {
     const p = world.player;
     const close = ship.alive && p.alive && world.phase === 'running' && Math.hypot(p.x - ship.x, p.y - ship.y) < RAM_WARNING_DISTANCE;
@@ -544,84 +900,110 @@ export class BattleRenderer {
       if (view.alert) view.alert.visible = false;
       return;
     }
-    if (!view.alert) {
-      view.alert = new BitmapText({ text: '!', style: { fontFamily: LABEL_FONT, fontSize: 30 }, anchor: 0.5 });
-      view.alert.tint = 0xff8a7a;
-      this.layers.overlay.addChild(view.alert);
-    }
+    view.alert ??= this.layers.overlay.addChild(new Sprite({ anchor: 0.5 }));
+    view.alert.texture = this.kit.alert;
     view.alert.visible = true;
-    const bob = this.reducedMotion ? 0 : (this.beat % 2) * 4;
-    view.alert.position.set(x, y - BAR.enemy.offset - 22 - bob);
-    view.alert.scale.set(this.reducedMotion ? 1 : 1 + (this.beat % 2) * 0.15);
+    const bob = this.options.reducedMotion ? 0 : this.beat % 2;
+    view.alert.position.set(x, Math.max(y - 24 * this.labelScale - bob * 4, this.view.top + 34 * this.labelScale));
+    view.alert.scale.set((1 + bob * 0.12) * this.labelScale);
   }
 
   private syncProjectiles(world: World, alpha: number) {
-    const ball = this.assets?.frames.cannon_ball ?? this.puffTexture;
     const live = new Set<number>();
-    const trails = this.trails.clear();
     for (const shot of world.projectiles) {
       live.add(shot.id);
-      const sprite = this.acquireShot(shot.id, ball);
+      const { ball, trail } = this.acquireShot(shot.id);
       const x = shot.prevX + (shot.x - shot.prevX) * alpha;
       const y = shot.prevY + (shot.y - shot.prevY) * alpha;
-      sprite.position.set(x, y);
-      sprite.tint = shot.owner === 'enemy' ? 0x5a2a24 : 0xffffff;
-      const speed = Math.hypot(shot.vx, shot.vy) || 1;
-      const len = 40;
-      stitchPolyline(trails, [[x, y], [x - (shot.vx / speed) * len, y - (shot.vy / speed) * len]], 6, 5);
+      // The simulation starts a shot inside the hull; it shows once it is out of the muzzle.
+      const weapon = shot.weapon === 'enemy' ? world.config.shooter.weapon : shot.weapon === 'front' ? world.config.player.front : world.config.player.broadside;
+      const muzzle = (shot.weapon === 'left' || shot.weapon === 'right' ? HULL.side : HULL.bow) - this.muzzleDistance(shot.weapon);
+      const flown = (weapon.projectileLifetime - shot.ttl) * weapon.projectileSpeed - muzzle;
+      ball.visible = flown >= 0;
+      trail.visible = flown > 6;
+      ball.texture = this.kit.ball(shot.owner);
+      ball.position.set(x, y);
+      trail.texture = this.kit.trail(this.options.reducedMotion ? 0 : this.beat + shot.id);
+      trail.position.set(x, y);
+      trail.rotation = Math.atan2(shot.vy, shot.vx);
+      trail.scale.x = Math.min(1, flown / TRAIL_BOX.x);
     }
-    trails.stroke({ width: 2.5, color: FELT.thread, alpha: 0.85, cap: 'round' });
-    for (const id of [...this.shotSprites.keys()]) if (!live.has(id)) this.releaseShot(id);
+    for (const id of this.shots.keys()) if (!live.has(id)) this.releaseShot(id);
   }
 
-  /** Shooters telegraph their next shot with a red thread towards the player. */
-  private drawTelegraphs(world: World, alpha: number) {
-    const g = this.telegraphs.clear();
-    const { shooter } = world.config;
+  /** Shooters telegraph their next shot with a red thread and a ring that closes around the player. */
+  private syncAims(world: World, alpha: number) {
     const p = world.player;
     const px = p.prevX + (p.x - p.prevX) * alpha;
     const py = p.prevY + (p.y - p.prevY) * alpha;
+    let used = 0;
     for (const e of world.enemies) {
-      if (e.kind !== 'shooter' || !e.alive || world.phase !== 'running') continue;
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d > shooter.attackRange || e.cooldowns.front > 0.6) continue;
+      // The simulation only lets the cooldown run below the windup while the shooter has a clear aim.
+      if (e.kind !== 'shooter' || !e.alive || !p.alive || world.phase !== 'running' || e.cooldowns.front > SHOOTER_WINDUP_SEC) continue;
+      let aim = this.aims[used];
+      if (!aim) {
+        aim = { thread: new TilingSprite({ texture: this.kit.aimThread, height: AIM_THREAD_HEIGHT, anchor: { x: 0, y: 0.5 } }), reticle: new Sprite({ anchor: 0.5 }) };
+        this.layers.fieldOverlay.addChild(aim.thread, aim.reticle);
+        this.aims.push(aim);
+      }
+      used += 1;
       const ex = e.prevX + (e.x - e.prevX) * alpha;
       const ey = e.prevY + (e.y - e.prevY) * alpha;
-      stitchPolyline(g, [[ex, ey], [ex + ((px - ex) * 0.85), ey + ((py - ey) * 0.85)]], 4, 6);
-      // Reticle on the player that tightens as the shot gets ready.
-      const ready = Math.max(0, e.cooldowns.front) / 0.6;
-      stitchPolyline(g, circlePoints(px, py, 26 + ready * 26, 22), 4, 4);
+      const angle = Math.atan2(py - ey, px - ex);
+      const { thread, reticle } = aim;
+      thread.visible = reticle.visible = true;
+      thread.texture = this.kit.aimThread;
+      thread.tileScale.set(1 / this.kit.unit);
+      thread.position.set(ex + Math.cos(angle) * HULL.bow, ey + Math.sin(angle) * HULL.bow);
+      thread.rotation = angle;
+      thread.width = Math.max(1, Math.hypot(px - ex, py - ey) - HULL.bow - 30);
+      const ready = Math.max(0, e.cooldowns.front) / SHOOTER_WINDUP_SEC;
+      reticle.texture = this.kit.reticle;
+      reticle.position.set(px, py);
+      reticle.scale.set((30 + ready * 26) / RETICLE_RADIUS);
+      reticle.rotation = e.id;
     }
-    g.stroke({ width: 2, color: FELT.red, alpha: 0.7, cap: 'round' });
+    for (const aim of this.aims.slice(used)) aim.thread.visible = aim.reticle.visible = false;
   }
 
-  resize(width: number, height: number) {
-    const { scale, x, y } = fitWorld(width, height);
-    this.scale = scale;
-    this.viewport.scale.set(scale);
-    this.viewport.position.set(x, y);
-    // No manual filterArea: PixiJS derives the filter bounds from the world, which stays correct
-    // at any devicePixelRatio (a hand-made rectangle clipped the arena on high-DPR phones).
+  /* --------------------------------------------------------------- queries */
+
+  /** Which way the field is drawn, for turning screen directions into headings. */
+  get fieldTurn(): Turn {
+    return this.turn;
   }
 
-  /** Converts a canvas-space point to arena units (used for input/debug overlays). */
+  get placement(): Readonly<StagePlacement> {
+    return this.place;
+  }
+
+  /** Converts a canvas-space point to arena units. */
   toWorld(screenX: number, screenY: number) {
-    return { x: (screenX - this.viewport.x) / this.scale, y: (screenY - this.viewport.y) / this.scale };
+    const { scale, cx, cy } = this.place;
+    return toField(this.arena, this.turn, (screenX - cx) / scale, (screenY - cy) / scale);
+  }
+
+  /** Converts arena units to a canvas-space point. */
+  toScreen(x: number, y: number) {
+    const { scale, cx, cy } = this.place;
+    const p = toStage(this.arena, this.turn, x, y);
+    return { x: cx + p.x * scale, y: cy + p.y * scale };
   }
 
   stats(): RendererStats {
-    return { ships: this.shipViews.size, projectiles: this.shotSprites.size, particles: this.particles.count };
+    return { ships: this.shipViews.size, projectiles: this.shots.size, particles: this.particles.count + this.foam.count };
   }
 
   destroy() {
+    if (this.densityTimer) clearTimeout(this.densityTimer);
     this.shipViews.clear();
-    this.shotSprites.clear();
-    this.freeShotSprites.length = 0;
-    this.particles.destroy();
+    this.shots.clear();
+    this.freeShots.length = 0;
     this.pendingMuzzles.length = 0;
+    this.foam.destroy();
+    this.particles.destroy();
     this.viewport.destroy({ children: true });
-    this.waterTexture.destroy(true);
-    for (const texture of this.ownedTextures) texture.destroy(true);
-    this.ownedTextures.length = 0;
+    if (this.nextKit) this.release(this.nextKit);
+    this.release(this.kit);
   }
 }

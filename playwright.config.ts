@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+const PORT = Number(process.env.E2E_PORT ?? 4183);
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+/** The tests never touch dist/: that folder may be on air (see .claude/launch.json). */
+const OUT_DIR = 'dist-e2e';
 
 export default defineConfig({
   testDir: './e2e',
@@ -8,24 +11,28 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // WebGL runs on a software rasterizer in headless Chromium; cap parallelism to keep timings honest.
-  workers: process.env.CI ? 2 : 3,
+  workers: 2,
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: BASE_URL,
+    locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   timeout: 120_000,
-  expect: { timeout: 10_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+  expect: { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } },
-    { name: 'mobile-chromium', use: { ...devices['Pixel 7 landscape'] } },
+    // The full-screen spec opens its own screens, so one project is enough for it.
+    { name: 'mobile-chromium', use: { ...devices['Pixel 7 landscape'] }, testIgnore: /13-fullscreen/ },
+    // Portrait is a first-class way to play: every flow that sails, fires or pauses runs there too.
+    { name: 'mobile-portrait', use: { ...devices['Pixel 7'] }, testMatch: /(03|04|07|09|visual).*\.spec\.ts/ },
   ],
   webServer: {
     // Tests run against the optimised build, exactly like the published deploy (MSW included).
-    command: `bun run build && bun run preview --port ${PORT}`,
-    url: `http://localhost:${PORT}`,
+    command: `bunx vite build --outDir ${OUT_DIR} --emptyOutDir && bunx vite preview --outDir ${OUT_DIR} --host 127.0.0.1 --port ${PORT} --strictPort`,
+    url: BASE_URL,
     reuseExistingServer: false, // always test a fresh build of the current code
-    timeout: 120_000,
+    timeout: 180_000,
   },
 });

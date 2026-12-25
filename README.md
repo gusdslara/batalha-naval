@@ -1,22 +1,24 @@
-# Pirate Battle — felt stop-motion naval shooter
+# Pirate Battle: a naval shooter made of felt
 
-A top-down naval shooter built with **React 19, TypeScript (strict), PixiJS 8, TanStack Query 5, Axios, MSW and Playwright**.
-The provided pirate assets are staged like props on a felt table: matte wool shading, running-stitch seams, 12 fps "boil" and hand-placed jitter — while the simulation itself runs at a fixed 60 Hz.
+A top-down naval shooter built with **Svelte 5, TypeScript (strict), PixiJS 8, TanStack Query 6, Axios, MSW and Playwright**.
+Ships, islands, sea, HUD and buttons are pieces of felt, cut and sewn in the browser when the game loads and moved like stop-motion props at 12 fps, while the simulation runs at a fixed 60 Hz. The sea fills the whole screen in any aspect ratio, portrait or landscape.
 
 > **Live demo:** _URL added after deployment_ · **Challenge brief:** [docs/CHALLENGE.md](docs/CHALLENGE.md) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Performance:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
-| Menu | Battle | Result |
+| Menu | Battle | Phone, portrait |
 | --- | --- | --- |
-| ![Main menu](docs/screenshots/menu.png) | ![Battle](docs/screenshots/arena.png) | ![Result](docs/screenshots/result.png) |
+| ![Main menu](docs/screenshots/menu.png) | ![Battle](docs/screenshots/arena.png) | ![Battle on a phone held upright](docs/screenshots/arena-mobile.png) |
 
 ## Highlights
 
-- **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step) — identical results on 60/120/144 Hz screens and in tests.
-- **Imperative PixiJS renderer** owned outside React; React re-renders only when a displayed value changes (never per frame). Strict Mode safe, no leaks across matches ([profiled](docs/PERFORMANCE.md)).
-- **Felt stop-motion art direction**: one cheap full-screen shader (texture-driven fibres + boil), cut-felt relief on props, stitched shallows, thread trails behind cannonballs, felt pom-pom smoke.
+- **Every screen is the board**: the arena is planned from the shape of the screen when a match starts. Its area is always the same (1280 × 720 units), so the difficulty stays comparable, and there are no bars or borders. Turning a phone during a match turns the field with it.
+- **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step): identical results on 60/120/144 Hz screens and in tests.
+- **Real felt, not a filter**: every piece is baked once on a 2D canvas, with wool fibres, fuzzy cut edges, sheet thickness, shadows and thread, at the pixel density of the screen. During a match the GPU only draws sprites.
+- **Imperative PixiJS renderer** owned outside Svelte; the UI updates only when a displayed value changes, never per frame.
+- **Keyboard, mouse, gamepad and multi-touch**, with a direction stick on touch screens: point where you want to sail.
+- **Four languages**: Portuguese, English, French and Spanish.
 - **Resilient records**: idempotent submissions (`Idempotency-Key = matchId`), persistent outbox with backoff, manual retry, recovery after refresh, abort-signal driven queries.
 - **MSW is the backend everywhere** (dev, Playwright, the published build) with 12 reproducible network scenarios selectable from an in-game **Network Lab**.
-- **12 Playwright flows + 3 visual baselines**, desktop and mobile Chromium, real keyboard and multi-touch input, HTML report and traces.
 
 ## Quick start
 
@@ -41,35 +43,35 @@ Using npm instead: `npm install` then the same script names with `npm run …` (
 | `bun run dev` | Vite dev server with MSW |
 | `bun run build` | Type-check + production build into `dist/` (MSW worker included) |
 | `bun run preview` | Serve the production build on http://localhost:4173 |
-| `bun run lint` | ESLint (TypeScript, React Hooks, TanStack Query rules) |
-| `bun run typecheck` | `tsc --noEmit` in strict mode |
-| `bun run test:unit` | Simulation unit tests (`bun test`) |
-| `bun run test:e2e` | Playwright, desktop + mobile Chromium, against a fresh production build |
+| `bun run lint` | ESLint for TypeScript and Svelte files (TypeScript, Svelte and TanStack Query rules) |
+| `bun run typecheck` | `svelte-check`: strict types in TypeScript and Svelte files |
+| `bun run test:unit` | Unit tests (`bun test src`) |
+| `bun run test:e2e` | Playwright, desktop and mobile Chromium, against a fresh production build in `dist-e2e/` on port 4183 (never touches `dist/`) |
 | `bun run test:e2e:report` | Open the last HTML report (traces are attached to failures) |
-| `bun run profile` | 3-minute match + 5 memory cycles on the GPU; regenerates `docs/PERFORMANCE.md` |
+| `bun run profile` | 3-minute match + 5 memory cycles on the GPU; regenerates `docs/PERFORMANCE.md` (also builds into `dist-e2e/`) |
 
 First Playwright run: `bunx playwright install chromium`.
 
 ### Environment variables
 
-None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, adds one retry, 2 workers).
+None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, adds one retry). `E2E_PORT` moves the test server from port 4183.
 
 ## How to play
 
-| Action | Keyboard | Touch (landscape) |
-| --- | --- | --- |
-| Sail forward | `W` / `↑` | ⬆ (left cluster) |
-| Turn to port / starboard | `A` / `D` (`←` / `→`) | ↶ / ↷ (left cluster) |
-| Bow cannon (1 shot) | `Space` / `J` | centre button (right cluster) |
-| Port broadside (3 parallel shots) | `Q` / `U` | left button (right cluster) |
-| Starboard broadside (3 parallel shots) | `E` / `O` | right button (right cluster) |
-| Pause / resume | `P` / `Esc` | ⏸ in the HUD |
+| Action | Keyboard | Mouse | Gamepad | Touch |
+| --- | --- | --- | --- | --- |
+| Sail and steer | `W` / `↑` sails, `A` / `D` (`←` / `→`) turns to port / starboard | | Left stick or D-pad, like the keys: up sails, left / right turns | Direction stick (left): the ship turns to where you point and sails; a short pull only turns |
+| Bow cannon (1 shot) | `Space` / `J` | Left button | `A`, `X` or `RT` | Middle cannon button |
+| Port broadside (3 parallel shots) | `Q` / `U` | Middle button | `LB` or `LT` | Left cannon button |
+| Starboard broadside (3 parallel shots) | `E` / `O` | Right button | `RB` or `B` | Right cannon button |
+| Pause / resume | `P` / `Esc` | HUD button | `Start` | HUD button |
 
 - Steering and firing work at the same time (keys and multi-touch). Game keys are only captured while a match is running; menus, dialogs and form fields keep normal keyboard behaviour.
 - Each enemy sunk by your cannons scores **1 point**. A **Chaser** that rams you explodes and damages you but **never scores**. **Shooters** close in and fire when you are within range (a red thread telegraphs the next shot).
 - The match ends when the timer reaches zero or your hull does. Leaving or refreshing during combat abandons the match: it is **not** recorded.
-- The game pauses automatically when the window loses focus, the tab is hidden, or a phone is turned to portrait. Resuming always needs a click/tap (or `P`/`Esc`), and nothing that happened while paused is simulated.
-- Mobile is **landscape only**; in portrait the match pauses and asks you to rotate. Menus work in both orientations.
+- The game pauses automatically when the window loses focus, the tab is hidden, or the device is turned. Resuming always needs an action (button, `P`/`Esc` or `Start`), and nothing that happened while paused is simulated.
+- Phones and tablets play in **portrait and landscape**. After a turn the same match goes on with the field drawn turned, still filling the screen; the next match gets an arena of the new shape. Resizing a desktop window does not pause.
+- Controls stay inside the safe area of the device (notch, rounded corners, home indicator); the sea and the ships run under it. On large desktop windows plates, menus and dialogs grow with the sea. A control fades while a ship is beneath it.
 
 ## Gameplay configuration
 
@@ -77,12 +79,13 @@ All gameplay numbers live in one typed object: [`src/game/config/gameplay.ts`](s
 
 | Area | Values (default) |
 | --- | --- |
+| Arena | Constant area of 1280 × 720 units, aspect ratio of the screen from 1:3.6 to 3.6:1, 4 islands ([`arena.ts`](src/game/config/arena.ts)) |
 | Options (player) | Session time **60–180 s** (step 10, default 120) · Enemy spawn time **1–10 s** (step 0.5, default 3) |
 | Player | 100 HP · 150 u/s · turn 2.4 rad/s (45 % at rest) · radius 22 |
 | Bow cannon | 20 dmg · 560 u/s · 0.85 s life · 0.45 s cooldown |
 | Broadsides | 3 × 15 dmg, 16 u apart · 480 u/s · 0.65 s life · 1.4 s cooldown per side |
 | Chaser | 40 HP · 118 u/s · ram damage 20 (no score) |
-| Shooter | 60 HP · 92 u/s · 8 dmg · 360 u/s · cooldown 2.1 s · fires within 360 u, keeps ~250 u |
+| Shooter | 60 HP · 92 u/s · 8 dmg · 360 u/s · cooldown 2.1 s, the last 0.6 s of it aiming · fires within 360 u, keeps ~250 u |
 | Spawning | first after 1.5 s, then every *spawn time* · opening order Chaser → Shooter, then 55 % / 45 % · ≥ 380 u from the player, clear of islands and ships · max 8 alive |
 
 Options are validated on save (accessible inline errors), persisted in `localStorage`, and restored after refresh. See [ARCHITECTURE.md § Balancing](ARCHITECTURE.md#balancing-decisions) for how the numbers were tuned.
@@ -91,7 +94,7 @@ Options are validated on save (accessible inline errors), persisted in `localSto
 
 Ranking and Match History talk to `/api/*` through Axios + TanStack Query. MSW answers those calls in **every** environment, including the deployed site, so failures are reproducible anywhere.
 
-Select a scenario in **Main menu → Network Lab** (persisted across refreshes), or link straight to one with `?scenario=<id>`:
+Select a scenario in **Main menu → Network Lab** (persisted across refreshes), or link straight to one with `?scenario=<id>` (applied once, then removed from the address):
 
 | Scenario id | Behaviour |
 | --- | --- |
@@ -126,14 +129,17 @@ bun run test:unit
 bun run test:e2e
 ```
 
-- **Unit** (`src/**/__tests__`, 19 tests): determinism, movement, island sliding, arena bounds, weapon cooldowns, parallel broadsides, single-hit damage, scoring rules, Chaser/Shooter behaviour, spawn interval/distance, frame-rate independence, ranking tie-breaks, same-setup filtering, idempotent submissions and outbox transitions.
-- **E2E** (`e2e/`): the 12 flows required by the brief, one file per flow (`01-options` … `12-resilience`), plus `visual.spec.ts` with versioned baselines (menu, arena, result) in `e2e/visual.spec.ts-snapshots/`. Every flow runs on **desktop-chromium** and **mobile-chromium** (Pixel 7 landscape, real multi-touch through CDP). Three device-specific checks run on one project only (keyboard-only navigation and the 60 s scripted keyboard match on desktop; multi-touch on mobile).
+- **Unit** (`src/**/__tests__`, 419 tests): simulation rules and frame-rate independence, enemy courses around the islands, arena plans and control layouts for many screen shapes, input (keyboard, mouse, gamepad, direction stick), turned-field geometry, audio, ranking order, outbox transitions, translations and colour contrast.
+- **E2E** (`e2e/`): the 12 flows required by the brief, one file per flow (`01-options` … `12-resilience`).
+  - `13-fullscreen.spec.ts` proves that the game fills the screen at 280 × 653, 360 × 640, 390 × 844, 480 × 320, 640 × 360, 844 × 390, 820 × 1180, 900 × 900, 1920 × 1080 and 2100 × 900. The canvas covers the viewport, the painted pixels at all four edges are sea, HUD and controls are on screen without overlapping, and turning the device in a match keeps all of that. It also covers a notch, window resizing, the menu and the result screen in the four languages, and that no canvas is shown before it is drawn.
+  - `visual.spec.ts` compares menu, arena and result with the baselines in `e2e/visual.spec.ts-snapshots/`.
+- Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, visuals). A few device-specific checks run on one kind of project only.
 - Each test gets a fresh browser context (isolated storage and service worker). Gameplay tests open `/?testMode=1&manualClock=1&seed=N`: the seed fixes spawns and the clock only advances when the test asks, through `window.__PIRATE_BATTLE_TEST__` ([src/game/bridge/testApi.ts](src/game/bridge/testApi.ts)). That API can read state and advance time; it can never move ships, damage or spawn — tests press the real controls.
-- Reports: `playwright-report/index.html` (HTML) and `test-results/**/trace.zip` for failures. Update baselines with `bunx playwright test visual --update-snapshots`.
+- Reports: `playwright-report/index.html` (HTML) and `test-results/**/trace.zip` for failures. Update baselines with `bunx playwright test visual --update-snapshots`, and look at every image before keeping it.
 
 ## Performance
 
-Measured on the production build with an integrated GPU (Intel Core i5-1335U, Intel Graphics RPL-U), 1600 × 900: **60 FPS average and p95 frame time 16.7 ms** over a full 3-minute match, the same under a stress burst with 8 enemies and 140 particles, and **zero frames over 20 ms**. Five start → play → leave cycles keep DOM nodes, listeners and canvases flat and retain ~17 KB of objects in total. Full report, environment and limitations: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md) holds the last measurement: 60 FPS on an integrated GPU at 1600 × 900. **It was taken before the felt look and the full-screen arena described here**, so it is not evidence for the current version. Run `bun run profile` on a machine with a GPU to renew it.
 
 ## Deploy
 
@@ -146,24 +152,29 @@ The output is a static site (`dist/`) including `mockServiceWorker.js`, so the m
 
 ```text
 src/
-  api/            Contracts, Axios instance, endpoints, TanStack Query hooks and client
-  app/            App shell, screen state, player profile
-  assets/         Typed manifest of textures and sounds (Vite-fingerprinted URLs)
+  main.ts         Starts MSW, cuts the felt skins of the menu, mounts the app
+  api/            Contracts, Axios instance, endpoints, TanStack Query options and client
+  app/            App shell, screen state (runes), player profile
+  assets/         Typed manifest of the sounds (Vite-fingerprinted URLs)
   game/
-    config/       GameplayConfig (single source of numbers) and player options
-    simulation/   Pure TS: world step, collisions, AI, spawner, PRNG, fixed-step loop (+ tests)
-    renderer/     PixiJS: BattleRenderer, felt filters, particles, stitch helpers, usePixiApp
-    input/        Keyboard + touch → InputState, key bindings
-    audio/        Web Audio engine (27 WAVs, buses, loops)
-    bridge/       External store for React and the E2E test API
+    config/       Gameplay numbers, player options, arena planner, control layout
+    simulation/   Pure TS: world step, collisions, AI, navigation, spawner, PRNG, fixed-step loop
+    renderer/     PixiJS: host, BattleRenderer, stage geometry, particles, camera
+      felt/       FeltKit: ships, islands, sea, effects and markers baked to textures
+    assets/       Prepares the felt of a match, with progress and retry
+    input/        Keyboard, mouse, gamepad and direction stick → InputState
+    audio/        Web Audio engine (WAVs, buses, loops)
+    bridge/       Store for the UI and the E2E test API
     GameSession.ts  One match: wires simulation, input, renderer, audio and HUD store
   features/       menu, options, game (HUD, pause, touch), result, leaderboard, records (outbox), network-lab
+  i18n/           Translations (pt, en, fr, es) and the language store
   mocks/          MSW handlers, persistent mock DB + fixtures, scenarios
-  ui/             Theme tokens, felt texture, Button, Modal, icons, formatters
-e2e/              Playwright flows, support helpers (bot, touch), visual baselines
+  ui/             Theme tokens, Button, Modal, icons, formatters
+    felt/         Wool fibres, cutting and sewing on 2D canvas, skins for panels and buttons
+e2e/              Playwright flows, support helpers (bot, touch, screen), visual baselines
 scripts/          profile.ts (performance + memory evidence)
 docs/             CHALLENGE.md, PERFORMANCE.md (+ raw JSON), screenshots
-design/           felt-prototype: the standalone art-direction study that defined the look (not part of the build)
+design/           felt-prototype: an early art-direction study (not part of the build)
 ```
 
 ## Credits

@@ -13,18 +13,12 @@ export const SETTINGS_LIMITS = {
 
 export const DEFAULT_SETTINGS: GameSettings = { sessionTimeSec: 120, spawnIntervalSec: 3 };
 
-export type SettingsErrors = Partial<Record<keyof GameSettings, string>>;
-
-export function validateSettings(input: GameSettings): SettingsErrors {
-  const errors: SettingsErrors = {};
-  const { sessionTimeSec: s, spawnIntervalSec: p } = SETTINGS_LIMITS;
-  if (!Number.isFinite(input.sessionTimeSec) || input.sessionTimeSec < s.min || input.sessionTimeSec > s.max) {
-    errors.sessionTimeSec = `Session time must be between ${s.min} and ${s.max} seconds.`;
-  }
-  if (!Number.isFinite(input.spawnIntervalSec) || input.spawnIntervalSec < p.min || input.spawnIntervalSec > p.max) {
-    errors.spawnIntervalSec = `Spawn time must be between ${p.min} and ${p.max} seconds.`;
-  }
-  return errors;
+/** The options outside their limits; the screen turns them into messages in the player's language. */
+export function invalidSettings(input: GameSettings): Array<keyof GameSettings> {
+  return (Object.keys(SETTINGS_LIMITS) as Array<keyof GameSettings>).filter((key) => {
+    const { min, max } = SETTINGS_LIMITS[key];
+    return !(input[key] >= min && input[key] <= max); // also true for NaN
+  });
 }
 
 const STORAGE_KEY = 'pirate-battle:settings:v1';
@@ -34,7 +28,7 @@ export function loadSettings(): GameSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<GameSettings>) };
-    return Object.keys(validateSettings(parsed)).length === 0 ? parsed : DEFAULT_SETTINGS;
+    return invalidSettings(parsed).length === 0 ? parsed : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }

@@ -1,6 +1,5 @@
-import { BitmapFont, BitmapText, Cache, Container, Graphics } from 'pixi.js';
-import { FELT } from './palette';
-import { WORLD_HEIGHT, WORLD_WIDTH } from './stage';
+import { Container, Sprite, Texture } from 'pixi.js';
+import type { FeltKit } from './felt/FeltKit';
 
 /**
  * Presentation-only "game feel": camera kick, directional shake, hit-stop and flash.
@@ -16,7 +15,10 @@ export class Camera {
   private kickY = 0;
   private freeze = 0;
   private flashLevel = 0;
-  readonly flash = new Graphics().rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).fill(0xffffff);
+  /** White sheet over the whole view; the renderer sizes it on every resize. */
+  readonly flash = new Sprite({ texture: Texture.WHITE, label: 'flash' });
+  /** Added to every angle: shots are aimed in field space, the camera moves in screen space. */
+  fieldRotation = 0;
 
   constructor(private readonly enabled: boolean) {
     this.flash.alpha = 0;
@@ -31,16 +33,16 @@ export class Camera {
     if (angle === undefined) {
       this.shakeDirX = this.shakeDirY = 0;
     } else {
-      this.shakeDirX = Math.cos(angle);
-      this.shakeDirY = Math.sin(angle);
+      this.shakeDirX = Math.cos(angle + this.fieldRotation);
+      this.shakeDirY = Math.sin(angle + this.fieldRotation);
     }
   }
 
   /** Instant nudge that springs back (recoil of the camera, opposite to a shot). */
   kick(angle: number, distance: number) {
     if (!this.enabled) return;
-    this.kickX -= Math.cos(angle) * distance;
-    this.kickY -= Math.sin(angle) * distance;
+    this.kickX -= Math.cos(angle + this.fieldRotation) * distance;
+    this.kickY -= Math.sin(angle + this.fieldRotation) * distance;
   }
 
   /** Freezes ship poses and particles for a few frames on big hits. The simulation keeps running. */
@@ -91,42 +93,48 @@ export class Camera {
   }
 }
 
+/** A short sign ("-20", "+1", "!") laid out from felt characters. The cream cloth takes the tint. */
+export class Label extends Container {
+  private readonly letters: Sprite[] = [];
+
+  /** Returns the width of the sign. */
+  setText(kit: FeltKit, text: string, tint: number): number {
+    const glyphs = [...text].map((char) => kit.glyph(char));
+    const width = glyphs.reduce((sum, g) => sum + g.advance, 0);
+    let x = -width / 2;
+    while (this.letters.length < glyphs.length) this.letters.push(this.addChild(new Sprite({ anchor: 0.5 })));
+    this.letters.forEach((sprite, i) => {
+      const glyph = glyphs[i];
+      sprite.visible = glyph !== undefined;
+      if (!glyph) return;
+      sprite.texture = glyph.texture;
+      sprite.tint = tint;
+      sprite.x = x + glyph.advance / 2;
+      x += glyph.advance;
+    });
+    return width;
+  }
+}
+
 interface Floater {
-  text: BitmapText;
+  label: Label;
   life: number;
   maxLife: number;
   x: number;
   y: number;
-  vy: number;
   size: number;
+  width: number;
   /** Optional destination (score counter): the label flies there after a short hold. */
-  tx: number | null;
-  ty: number;
+  target: { x: number; y: number } | null;
 }
 
-/** Name of the bitmap font shared by every in-arena label (damage numbers, "+1", ram warning). */
-export const LABEL_FONT = 'felt-label';
+/** Units per second a damage number climbs. */
+const RISE = 55;
 
-/**
- * Installs the label font once per page and reuses it across matches. Letting PixiJS build dynamic
- * fonts from a style object created a new font (and canvas) per session, which the memory cycles caught.
- */
-export function ensureLabelFont() {
-  if (Cache.has(`${LABEL_FONT}-bitmap`)) return;
-  BitmapFont.install({
-    name: LABEL_FONT,
-    style: { fontFamily: 'Fredoka', fontWeight: '700', fontSize: 30, fill: 0xffffff, stroke: { color: FELT.threadDark, width: 6, join: 'round' } },
-    chars: [['0', '9'], '+-!'],
-    resolution: 2,
-  });
-}
-
-export const LABEL_STYLE = { fontFamily: LABEL_FONT, fontSize: 26 } as const;
-
-/** Pooled bitmap labels for damage numbers and "+1" pickups (no per-hit canvas re-rasterising). */
+/** Pooled damage numbers and "+1" signs. Positions are stage space: text is never turned with the field. */
 export class FloatingText {
   readonly container = new Container({ label: 'floaters' });
-  private readonly free: BitmapText[] = [];
+  private readonly free: Label[] = [];
   private readonly active: Floater[] = [];
 
   constructor(
@@ -134,30 +142,29 @@ export class FloatingText {
     private readonly cap = 18,
   ) {}
 
-  get count() {
-    return this.active.length;
+  spawn(kit: FeltKit, text: string, x: number, y: number, tint: number, options: { size?: number; target?: { x: number; y: number }; life?: number } = {}) {
+    let label = this.free.pop();
+    if (!label) label = this.active.length >= this.cap ? this.active.shift()!.label : this.container.addChild(new Label());
+    const size = options.size ?? 1;
+    const width = label.setText(kit, text, tint) * size;
+    x = this.freeSpot(x, y, width, size);
+    label.visible = true;
+    label.position.set(x, y);
+    label.rotation = 0;
+    label.scale.set(size);
+    const life = options.life ?? (options.target ? 1 : 0.8);
+    this.active.push({ label, life, maxLife: life, x, y, size, width, target: options.target ?? null });
   }
 
-  spawn(label: string, x: number, y: number, tint: number, options: { size?: number; target?: { x: number; y: number }; life?: number } = {}) {
-    let text = this.free.pop();
-    if (!text) {
-      if (this.active.length >= this.cap) {
-        text = this.active.shift()!.text;
-      } else {
-        text = new BitmapText({ text: label, style: LABEL_STYLE, anchor: 0.5 });
-        this.container.addChild(text);
-      }
+  /** Signs of the same moment stand side by side, towards the middle of the field, never on top of each other. */
+  private freeSpot(x: number, y: number, width: number, size: number) {
+    const side = x > 0 ? -1 : 1;
+    for (let tries = 0; tries < 4; tries++) {
+      const other = this.active.find((f) => f.life > f.maxLife * 0.5 && Math.abs(f.label.y - y) < 26 * size && Math.abs(f.x - x) < (f.width + width) / 2);
+      if (!other) break;
+      x = other.x + side * ((other.width + width) / 2 + 9 * size);
     }
-    text.text = label;
-    text.tint = tint;
-    text.visible = true;
-    text.alpha = 1;
-    text.position.set(x, y);
-    text.rotation = 0;
-    const size = options.size ?? 1;
-    text.scale.set(size);
-    const life = options.life ?? (options.target ? 1 : 0.8);
-    this.active.push({ text, life, maxLife: life, x, y, vy: -55, size, tx: options.target?.x ?? null, ty: options.target?.y ?? 0 });
+    return x;
   }
 
   update(dt: number, beat: number) {
@@ -165,39 +172,34 @@ export class FloatingText {
       const f = this.active[i]!;
       f.life -= dt;
       if (f.life <= 0) {
-        f.text.visible = false;
-        this.free.push(f.text);
+        f.label.visible = false;
+        this.free.push(f.label);
         this.active.splice(i, 1);
         continue;
       }
+      if (this.reducedMotion) continue;
       const t = 1 - f.life / f.maxLife;
-      const base = f.size;
-      if (this.reducedMotion) {
-        f.text.alpha = Math.min(1, (1 - t) * 3);
-        continue;
-      }
       // Pop in (overshoot), then settle; a hand-placed tilt that changes on the 12 fps beat.
       const pop = t < 0.15 ? 1 + 0.6 * Math.sin((t / 0.15) * Math.PI) : 1;
-      f.text.scale.set(base * pop);
-      f.text.rotation = ((beat * 7919 + i * 31) % 7 - 3) * 0.02;
-      if (f.tx !== null && t > 0.35) {
+      f.label.rotation = (((beat * 7919 + i * 31) % 7) - 3) * 0.02;
+      if (f.target && t > 0.35) {
         const k = (t - 0.35) / 0.65;
         const ease = k * k * k;
-        f.text.position.set(f.x + (f.tx - f.x) * ease, f.y - 24 + (f.ty - f.y + 24) * ease);
-        f.text.scale.set(base * (1 - ease * 0.45));
-        f.text.alpha = 1 - Math.max(0, k - 0.8) * 5;
+        f.label.position.set(f.x + (f.target.x - f.x) * ease, f.y - 24 + (f.target.y - f.y + 24) * ease);
+        f.label.scale.set(f.size * (1 - ease * 0.45));
       } else {
-        const rise = f.tx !== null ? Math.min(1, t / 0.35) * 24 : t * -f.vy * f.maxLife;
-        f.text.position.set(f.x, f.y - rise);
-        f.text.alpha = f.tx !== null ? 1 : Math.min(1, (1 - t) * 2.5);
+        const rise = f.target ? Math.min(1, t / 0.35) * 24 : t * RISE * f.maxLife;
+        f.label.position.set(f.x, f.y - rise);
+        // Cloth does not fade: the sign shrinks away at the end.
+        f.label.scale.set(f.size * pop * (f.target ? 1 : Math.min(1, (1 - t) * 4)));
       }
     }
   }
 
   clear() {
     for (const f of this.active) {
-      f.text.visible = false;
-      this.free.push(f.text);
+      f.label.visible = false;
+      this.free.push(f.label);
     }
     this.active.length = 0;
   }

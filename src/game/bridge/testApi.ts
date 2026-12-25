@@ -72,6 +72,11 @@ function snapshot(session: GameSession) {
       shooter: { attackRange: w.config.shooter.attackRange, maxHp: w.config.shooter.maxHp, damage: w.config.shooter.weapon.damage },
       minSpawnDistance: w.config.spawn.minDistanceFromPlayer,
     },
+    /** Placement of the arena on the canvas: CSS px per unit, quarter turns and centre. */
+    view: session.view(),
+    /** Player position on the canvas, in CSS px. */
+    playerOnScreen: session.toScreen(w.player.x, w.player.y),
+    covered: session.store.getSnapshot().covered,
     stats: session.stats(),
   };
 }

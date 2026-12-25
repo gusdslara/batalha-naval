@@ -26,26 +26,42 @@ const KEY = 'pirate-battle:network-lab:v1';
 export const DEFAULT_LAB: NetworkLabState = { scenario: 'success', seed: 7 };
 
 export function isScenario(value: unknown): value is ScenarioId {
-  return typeof value === 'string' && value in SCENARIOS;
+  return typeof value === 'string' && Object.hasOwn(SCENARIOS, value);
 }
 
+/** Used when storage is blocked, so the lab still works for this session. */
+let memory: NetworkLabState | null = null;
+
 export function readLabState(): NetworkLabState {
+  let stored: Partial<NetworkLabState> | null = memory;
   try {
-    // ?scenario=... lets testers and the README link straight into a scenario.
-    const fromUrl = new URLSearchParams(location.search).get('scenario');
-    const stored = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<NetworkLabState> | null;
-    const state = { ...DEFAULT_LAB, ...stored };
-    if (isScenario(fromUrl)) state.scenario = fromUrl;
-    return isScenario(state.scenario) ? state : DEFAULT_LAB;
+    stored = (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<NetworkLabState> | null) ?? memory;
   } catch {
-    return DEFAULT_LAB;
+    /* storage unavailable or damaged: keep the value in memory */
   }
+  const state = { ...DEFAULT_LAB, ...stored };
+  return isScenario(state.scenario) ? state : DEFAULT_LAB;
 }
 
 export function writeLabState(state: NetworkLabState): void {
+  memory = { ...state };
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
     /* storage unavailable */
   }
+}
+
+/**
+ * ?scenario=... lets testers and the README link straight into a scenario. It is applied once and then
+ * leaves the address, so the Network Lab can change or reset it afterwards.
+ */
+export function consumeScenarioParam(): void {
+  if (typeof location === 'undefined') return;
+  const url = new URL(location.href);
+  const scenario = url.searchParams.get('scenario');
+  if (scenario === null) return;
+  if (isScenario(scenario)) writeLabState({ ...readLabState(), scenario });
+  url.searchParams.delete('scenario');
+  history.replaceState(history.state, '', url);
 }

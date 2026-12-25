@@ -45,18 +45,24 @@ test.describe('4 · Front and broadside fire, damage, cooldown and score', () =>
     expect(enemy.kind).toBe('chaser');
     const damage = s.config.player.front.damage;
 
+    const countHits = async () => (await events(page)).filter((e) => e.type === 'shipHit' && e.shipId === enemy.id).length;
+    const shotsInFlight = async () => (await state(page)).projectiles.filter((p) => p.owner === 'player').length;
+    // One shot at a time: the next one is fired only after this one hit or fell into the sea.
     let hits = 0;
     for (let i = 0; i < 40 && hits < 1; i++) {
       s = await state(page);
       const target = s.enemies.find((e) => e.id === enemy.id)!;
       await aimAt(page, target.x, target.y, 0.04);
       await tap(page, 'Space');
-      await advance(page, 400);
-      hits = (await events(page)).filter((e) => e.type === 'shipHit' && e.shipId === enemy.id).length;
+      do {
+        await advance(page, 50);
+        hits = await countHits();
+      } while (hits < 1 && (await shotsInFlight()) > 0);
     }
+    expect(hits).toBe(1);
     s = await state(page);
     expect(s.enemies.find((e) => e.id === enemy.id)!.hp).toBe(enemy.maxHp - damage);
-    expect(s.projectiles.filter((p) => p.owner === 'player')).toHaveLength(0); // the projectile was consumed
+    expect(await shotsInFlight()).toBe(0); // the projectile was consumed
 
     for (let i = 0; i < 40; i++) {
       s = await state(page);

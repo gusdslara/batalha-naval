@@ -1,0 +1,9 @@
+.text { margin: 0 0 var(--space-4); text-align: center; line-height: 1.4; text-wrap: balance; }
+.actions { display: grid; gap: var(--space-3); }
+@media (max-height: 480px) {
+  .text { margin-bottom: var(--space-3); }
+}
+@media (max-height: 480px) and (min-width: 420px) {
+  .actions { grid-template-columns: 1fr 1fr; }
+  .actions .wide { grid-column: 1 / -1; }
+}

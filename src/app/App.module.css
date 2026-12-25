@@ -1,10 +1,12 @@
-.app { position: fixed; inset: 0; }
+.app { position: fixed; inset: 0; height: 100dvh; }
+/* The only place that keeps menu screens clear of notches and system bars (see --safe-* in theme.css). */
 .overlay {
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right))
-    max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left));
-  overflow-y: auto;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
 }

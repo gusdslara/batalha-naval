@@ -1,8 +1,9 @@
+import type { ArenaPlan } from './arena';
 import type { GameSettings } from './settings';
 
 /**
  * Every gameplay number lives here. Systems read this object; balancing never requires code changes.
- * Units: world units (1 unit = 1 logical px of the 1280×720 arena), seconds, radians.
+ * Units: world units (1 unit = 1 px of the classic 1280×720 arena), seconds, radians.
  */
 export interface WeaponConfig {
   damage: number;
@@ -146,10 +147,18 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
   timeWarningSec: 10,
 };
 
-/** Freezes a full config for one match from the player's options (the "snapshot"). */
-export function createMatchConfig(settings: GameSettings, overrides: { playerMaxHp?: number } = {}): GameplayConfig {
+/**
+ * Freezes a full config for one match from the player's options (the "snapshot"). `arena` is the plan
+ * for the player's screen (see planArena); it never changes during a match.
+ */
+export function createMatchConfig(settings: GameSettings, overrides: { playerMaxHp?: number; arena?: ArenaPlan } = {}): GameplayConfig {
   const base = structuredClone(DEFAULT_GAMEPLAY);
   if (overrides.playerMaxHp) base.player.maxHp = overrides.playerMaxHp;
+  if (overrides.arena) {
+    const { width, height, margin, islands, playerSpawn } = overrides.arena;
+    base.arena = { width, height, margin, islands: structuredClone(islands) };
+    base.player.spawn = { ...playerSpawn };
+  }
   return Object.freeze({
     ...base,
     sessionTimeSec: settings.sessionTimeSec,

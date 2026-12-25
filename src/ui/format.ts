@@ -4,5 +4,5 @@ export const formatDuration = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+/** Numeric and short, so five columns fit a phone. */
+export const formatDate = (iso: string, localeTag = 'en-GB') => new Date(iso).toLocaleDateString(localeTag, { dateStyle: 'short' });

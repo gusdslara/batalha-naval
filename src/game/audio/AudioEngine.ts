@@ -30,12 +30,14 @@ type Bus = 'sfx' | 'ambience';
  * cannon fire doesn't sound mechanical, and keeps separate SFX/ambience buses. Audio is optional:
  * any failure degrades to silence and never blocks the game.
  */
-class AudioEngine {
+export class AudioEngine {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private buses: Partial<Record<Bus, GainNode>> = {};
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   private settings: AudioSettings = loadAudioSettings();
+  /** The page is in the background: nothing may sound until it comes back. */
+  private hidden = false;
   private readonly loops = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>();
 
   private ensureContext(): AudioContext | null {
@@ -60,8 +62,8 @@ class AudioEngine {
 
   /** Must be called from a user gesture (browsers block audio until then). */
   unlock() {
-    const context = this.ensureContext();
-    if (context?.state === 'suspended') void context.resume().catch(() => {});
+    this.ensureContext();
+    this.wake();
   }
 
   getSettings(): AudioSettings {
@@ -114,7 +116,8 @@ class AudioEngine {
     const pick = typeof name === 'string' ? name : name[Math.floor(Math.random() * name.length)]!;
     void this.buffer(pick).then((buffer) => {
       const bus = this.buses[options.bus ?? 'sfx'];
-      if (!buffer || !bus) return;
+      // Suspended while the sound was loading: starting it now would play it late, after the return.
+      if (!buffer || !bus || context.state !== 'running') return;
       const source = context.createBufferSource();
       source.buffer = buffer;
       const jitter = options.pitchJitter ?? 0.05;
@@ -167,13 +170,24 @@ class AudioEngine {
     };
   }
 
-  /** Pauses every sound (game pause) without dropping loop state. */
+  /** The page went to the background: total silence, without losing the place of the loops. */
   suspend() {
-    if (this.context?.state === 'running') void this.context.suspend().catch(() => {});
+    this.hidden = true;
+    const { context } = this;
+    if (context && context.state !== 'closed') void context.suspend().catch(() => {});
   }
 
+  /** The page is visible again. If the browser still wants a gesture, the next unlock() finishes the job. */
   resume() {
-    if (this.context?.state === 'suspended') void this.context.resume().catch(() => {});
+    this.hidden = false;
+    this.wake();
+  }
+
+  private wake() {
+    const { context } = this;
+    // Not only 'suspended': iOS reports 'interrupted' after a phone call.
+    if (!context || this.hidden || context.state === 'running' || context.state === 'closed') return;
+    void context.resume().catch(() => {});
   }
 }
 

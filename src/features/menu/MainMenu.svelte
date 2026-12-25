@@ -1,0 +1,119 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { appState } from '../../app/appState.svelte';
+  import { i18n, fmt, captainLabel } from '../../i18n/index.svelte';
+  import { audio } from '../../game/audio/AudioEngine';
+  import { icons } from '../../ui/icons.svelte';
+  import Button from '../../ui/Button.svelte';
+  import LanguageSwitcher from '../../ui/LanguageSwitcher.svelte';
+  import ControlsGuide from './ControlsGuide.svelte';
+  import LeaderboardPanel, { type LeaderboardTab } from '../leaderboard/LeaderboardPanel.svelte';
+  import NetworkLab from '../network-lab/NetworkLab.svelte';
+  import { outbox, outboxStore } from '../records/outbox';
+  import { focusHeading } from '../../ui/focusHeading';
+  import { formatDuration } from '../../ui/format';
+  import styles from './MainMenu.module.css';
+
+  let tab = $state<LeaderboardTab | null>(null);
+  let labOpen = $state(false);
+  let pending = $state(outboxStore.getSnapshot().entries.length);
+
+  $effect(() => {
+    pending = outboxStore.getSnapshot().entries.length;
+    return outboxStore.subscribe(() => {
+      pending = outboxStore.getSnapshot().entries.length;
+    });
+  });
+
+  let opener: HTMLElement | null = null;
+
+  function toggle(next: LeaderboardTab, event: MouseEvent) {
+    if (tab === next) return closeLog();
+    audio.play('ui_open', { pitchJitter: 0 });
+    opener = event.currentTarget as HTMLElement;
+    tab = next;
+  }
+
+  function closeLog() {
+    audio.play('ui_close', { pitchJitter: 0 });
+    tab = null;
+    void tick().then(() => opener?.focus());
+  }
+</script>
+
+<!-- On narrow or short screens the open log takes the place of the menu (MainMenu.module.css). -->
+<div class={styles.layout} data-log={tab ? '' : undefined}>
+  <section class={`felt ${styles.panel}`} aria-labelledby="menu-title">
+    <div class={styles.brand}>
+      <h1 id="menu-title" class={styles.title} {@attach focusHeading}>
+        <img src={icons.title} alt="Pirate Battle" width="384" height="128" />
+      </h1>
+      <p class={styles.tagline}>{fmt(i18n.t.menu.ahoy, { name: captainLabel(appState.player.playerName) })}</p>
+    </div>
+    <div class={styles.commands}>
+      <div class={styles.langRow}>
+        <LanguageSwitcher />
+      </div>
+      <div class={styles.actions}>
+        <Button onclick={appState.startMatch}>{i18n.t.menu.play}</Button>
+        <Button onclick={() => appState.navigate('options')}>{i18n.t.menu.options}</Button>
+      </div>
+      <div class={styles.tabs} role="group" aria-label={i18n.t.menu.captainsLog}>
+        <Button
+          variant="secondary"
+          aria-expanded={tab === 'ranking'}
+          aria-controls={tab ? 'captains-log' : undefined}
+          onclick={(event) => toggle('ranking', event)}
+        >
+          {i18n.t.menu.ranking}
+        </Button>
+        <Button
+          variant="secondary"
+          aria-expanded={tab === 'history'}
+          aria-controls={tab ? 'captains-log' : undefined}
+          onclick={(event) => toggle('history', event)}
+        >
+          {i18n.t.menu.history}
+        </Button>
+      </div>
+      {#if pending > 0}
+        <div class={styles.pending} role="status">
+          <span>
+            {pending === 1
+              ? i18n.t.menu.waitingSyncOne
+              : fmt(i18n.t.menu.waitingSyncMany, { count: pending })}
+          </span>
+          <button type="button" class={styles.linkButton} onclick={() => outbox.retryAll()}>
+            {i18n.t.menu.retryNow}
+          </button>
+        </div>
+      {/if}
+    </div>
+    <div class={styles.extras}>
+      {#if appState.lastResult}
+        <p class={styles.lastVoyage} data-testid="last-voyage">
+          {i18n.t.menu.lastVoyage}
+          <strong>{appState.lastResult.record.score}</strong>
+          {fmt(i18n.t.menu.sunkIn, {
+            score: '',
+            time: formatDuration(appState.lastResult.record.durationMs),
+            reason:
+              appState.lastResult.record.endReason === 'time_up'
+                ? i18n.t.menu.reasonTimeUp
+                : i18n.t.menu.reasonDestroyed,
+          }).trim()}
+        </p>
+      {/if}
+      <ControlsGuide />
+      <button type="button" class={styles.labButton} onclick={() => (labOpen = true)}>
+        {i18n.t.menu.networkLab}
+      </button>
+    </div>
+  </section>
+  {#if tab}
+    <LeaderboardPanel {tab} onTabChange={(next) => (tab = next)} onClose={closeLog} />
+  {/if}
+  {#if labOpen}
+    <NetworkLab onClose={() => (labOpen = false)} />
+  {/if}
+</div>

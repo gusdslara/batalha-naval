@@ -11,12 +11,12 @@ export const wrap = (a: number) => {
   return r - Math.PI;
 };
 
-export function decide(player: BotShip, enemies: BotShip[]): BotKeys {
+/** `home` is where the bot patrols while nobody is around: the middle of the arena. */
+export function decide(player: BotShip, enemies: BotShip[], home: { x: number; y: number }): BotKeys {
   const live = enemies.filter((e) => e.alive);
   const keys: BotKeys = { forward: true, turnLeft: false, turnRight: false, fireFront: false, fireLeft: false, fireRight: false };
   if (live.length === 0) {
-    // Patrol towards the arena centre.
-    const diff = wrap(Math.atan2(360 - player.y, 640 - player.x) - player.heading);
+    const diff = wrap(Math.atan2(home.y - player.y, home.x - player.x) - player.heading);
     keys.turnLeft = diff < -0.2;
     keys.turnRight = diff > 0.2;
     return keys;

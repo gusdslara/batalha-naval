@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from './support/game';
+import { chooseScenario, closeLog, openApp, openLog } from './support/game';
 
 test.describe('10 · Ranking and Match History: queries, pagination, loading, empty and error', () => {
   test('ranking is paginated, sorted and filtered by setup', async ({ page }) => {
     await openApp(page);
-    await page.getByRole('button', { name: 'Ranking' }).click();
+    await openLog(page, 'Ranking');
     const table = page.getByRole('table', { name: 'Ranking' });
     await expect(table).toBeVisible();
     await expect(page.getByText(/Page 1 of 3/)).toBeVisible();
@@ -27,7 +27,7 @@ test.describe('10 · Ranking and Match History: queries, pagination, loading, em
 
   test('shows a loading state while the harbour answers slowly', async ({ page }) => {
     await openApp(page, { scenario: 'slow' });
-    await page.getByRole('button', { name: 'Ranking' }).click();
+    await openLog(page, 'Ranking');
     await expect(page.getByText('Loading ranking…')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Ranking' })).toBeVisible({ timeout: 5000 });
     await page.getByRole('tab', { name: 'Match History' }).click();
@@ -37,7 +37,7 @@ test.describe('10 · Ranking and Match History: queries, pagination, loading, em
 
   test('empty lists show an empty state', async ({ page }) => {
     await openApp(page, { scenario: 'empty' });
-    await page.getByRole('button', { name: 'Ranking' }).click();
+    await openLog(page, 'Ranking');
     await expect(page.getByText('No matches with this configuration yet.')).toBeVisible();
     await page.getByRole('tab', { name: 'Match History' }).click();
     await expect(page.getByText('No completed matches yet. Set sail!')).toBeVisible();
@@ -45,20 +45,19 @@ test.describe('10 · Ranking and Match History: queries, pagination, loading, em
 
   test('errors are announced and can be retried after recovery (selected in the Network Lab)', async ({ page }) => {
     await openApp(page);
-    await page.getByRole('button', { name: 'Network Lab' }).click();
-    const lab = page.getByRole('dialog', { name: 'Network Lab' });
-    await lab.getByLabel('Ranking query fails, history works').check();
-    await lab.getByRole('button', { name: 'Close' }).click();
+    await chooseScenario(page, 'ranking-fail');
 
-    await page.getByRole('button', { name: 'Ranking' }).click();
-    await expect(page.getByRole('alert')).toContainText('could not be reached', { timeout: 15_000 });
+    await openLog(page, 'Ranking');
+    await expect(page.getByRole('alert')).toContainText('The server answered 503.');
     await page.getByRole('tab', { name: 'Match History' }).click();
     await expect(page.getByText('No completed matches yet. Set sail!')).toBeVisible();
 
+    await closeLog(page);
     await page.getByRole('button', { name: 'Network Lab' }).click();
+    const lab = page.getByRole('dialog', { name: 'Network Lab' });
     await lab.getByRole('button', { name: 'Reset mock server' }).click();
     await lab.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('tab', { name: 'Ranking' }).click();
+    await openLog(page, 'Ranking');
     await expect(page.getByRole('table', { name: 'Ranking' })).toBeVisible();
   });
 

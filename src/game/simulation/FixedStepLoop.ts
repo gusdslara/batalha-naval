@@ -19,8 +19,8 @@ export class FixedStepLoop {
     this.accumulator += Math.min(Math.max(deltaMs, 0), MAX_FRAME_MS);
     let steps = 0;
     while (this.accumulator >= STEP_MS && steps < MAX_STEPS_PER_FRAME) {
+      this.accumulator -= STEP_MS; // before the step: a pause inside it resets the time to zero, not below
       this.step();
-      this.accumulator -= STEP_MS;
       steps++;
     }
     if (steps === MAX_STEPS_PER_FRAME) this.accumulator = 0; // spiral-of-death guard

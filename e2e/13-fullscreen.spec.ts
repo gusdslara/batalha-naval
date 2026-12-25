@@ -1,0 +1,313 @@
+import { expect, test, type Page } from '@playwright/test';
+import { layoutControls } from '../src/game/config/controlLayout';
+import { advance, collectConsoleErrors, openApp, openLog, pointHelm, releaseHelm, startMatch, state } from './support/game';
+import { expectApart, expectCanvasFillsScreen, expectInside, expectSeaAtEveryEdge, matchBoxes, pressableBoxes, readEdges } from './support/screen';
+
+/**
+ * The promise of the game on every screen: the sea reaches all four edges, whatever the aspect ratio,
+ * and every plate and control is on screen, large enough and clear of the others.
+ */
+const SCREENS = [
+  { name: 'folded phone', width: 280, height: 653, touch: true },
+  { name: 'small phone, portrait', width: 360, height: 640, touch: true },
+  { name: 'phone, portrait', width: 390, height: 844, touch: true },
+  { name: 'small phone, landscape', width: 640, height: 360, touch: true },
+  { name: 'tiny phone, landscape', width: 480, height: 320, touch: true },
+  { name: 'phone, landscape', width: 844, height: 390, touch: true },
+  { name: 'tablet, portrait', width: 820, height: 1180, touch: true },
+  { name: 'square window', width: 900, height: 900, touch: false },
+  { name: 'ultrawide window', width: 2100, height: 900, touch: false },
+  { name: 'large window', width: 1920, height: 1080, touch: false },
+] as const;
+
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+
+async function expectControlsFit(page: Page, touch: boolean, insets = NO_INSETS) {
+  const { width, height } = page.viewportSize()!;
+  const boxes = await matchBoxes(page);
+  const names = boxes.map((b) => b.name);
+  expect(names).toEqual(['health', 'score', 'clock', 'pause', ...(touch ? ['helm', 'fireLeft', 'fireFront', 'fireRight'] : ['weapon 1', 'weapon 2', 'weapon 3'])]);
+  const plan = layoutControls({ width, height, insets, touch });
+  expectInside(boxes, plan.safe);
+  expectApart(boxes);
+  // The arena keeps its islands out of these rectangles, so the real boxes must stay in them.
+  const planned = { health: plan.hudLeft, score: plan.hudRight, clock: plan.hudRight, pause: plan.hudRight, helm: plan.stick, fireLeft: plan.guns, fireFront: plan.guns, fireRight: plan.guns, 'weapon 1': plan.weapons, 'weapon 2': plan.weapons, 'weapon 3': plan.weapons };
+  for (const box of boxes) {
+    const area = planned[box.name as keyof typeof planned];
+    if (area) expectInside([box], area);
+  }
+  const sizeOf = (name: string) => Math.min(...boxes.filter((b) => b.name === name).map((b) => Math.min(b.width, b.height)));
+  expect(sizeOf('pause')).toBeGreaterThanOrEqual(44);
+  if (touch) for (const name of ['helm', 'fireLeft', 'fireFront', 'fireRight']) expect(sizeOf(name)).toBeGreaterThanOrEqual(width < 320 ? 44 : 48);
+}
+
+/** The menu screens never scroll as a page, and every button lies on the panel, clear of its stitches. */
+async function expectMenuFits(page: Page, atLeast = 4) {
+  const { width, height } = page.viewportSize()!;
+  const boxes = await pressableBoxes(page);
+  expect(boxes.length).toBeGreaterThanOrEqual(atLeast);
+  const panel = (await page.locator('main section').first().boundingBox())!;
+  expectInside([{ name: 'panel', ...panel }], { x: 0, y: 0, width, height });
+  expectInside(boxes, { x: panel.x + 10, y: panel.y + 4, width: panel.width - 20, height: panel.height - 8 });
+  expectApart(boxes);
+  // Words may break into two lines, but never leave their button.
+  const spilled = await page.locator('main button').evaluateAll((all) =>
+    all
+      .filter((e) => {
+        const words = document.createRange();
+        words.selectNodeContents(e);
+        const [text, box] = [words.getBoundingClientRect(), e.getBoundingClientRect()];
+        return text.left < box.left + 7 || text.right > box.right - 7 || text.top < box.top || text.bottom > box.bottom;
+      })
+      .map((e) => e.textContent),
+  );
+  expect(spilled).toEqual([]);
+  expect(await page.locator('main').evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])).toEqual([0, 0]);
+}
+
+/** What a player finds who has played before; `unsent` leaves the record in the outbox. */
+const seedResult = (page: Page, screen: 'menu' | 'result', unsent: boolean) =>
+  page.addInitScript(
+    ({ screen, unsent }) => {
+      const record = {
+        matchId: 'm1', playerId: 'p1', playerName: 'Grace', endedAt: '2026-01-01T00:00:00.000Z', score: 12, durationMs: 84_000,
+        endReason: 'destroyed', config: { sessionTimeSec: 120, spawnIntervalSec: 3 },
+      };
+      localStorage.setItem('pirate-battle:last-result:v1', JSON.stringify({ record, seed: 1 }));
+      const entry = { record, status: 'failed', attempts: 1, nextAttemptAt: 0, lastError: 'An old sentence' };
+      localStorage.setItem('pirate-battle:outbox:v1', JSON.stringify(unsent ? { entries: [entry], saved: [] } : { entries: [], saved: ['m1'] }));
+      sessionStorage.setItem('batalha-naval:screen:v1', screen);
+    },
+    { screen, unsent },
+  );
+
+test.describe('13 · The game fills any screen', () => {
+  for (const screen of SCREENS) {
+    test.describe(`${screen.width}x${screen.height} (${screen.name})`, () => {
+      test.use({ viewport: { width: screen.width, height: screen.height }, hasTouch: screen.touch, isMobile: screen.touch, deviceScaleFactor: 1 });
+
+      test('menu: sea to every edge, all buttons on screen in the four languages', async ({ page }) => {
+        const errors = collectConsoleErrors(page);
+        await openApp(page, { seed: 7 });
+        await expectCanvasFillsScreen(page);
+        await expectSeaAtEveryEdge(page);
+        for (const language of ['PT', 'FR', 'ES', 'EN']) {
+          await page.getByRole('button', { name: language, exact: true }).click();
+          await expectMenuFits(page);
+        }
+        await page.getByRole('button', { name: 'Options' }).click();
+        await expect(page.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+        await page.getByRole('button', { name: 'Back' }).click();
+        await openLog(page, 'Ranking');
+        await expect(page.getByRole('table', { name: 'Ranking' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Next' })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+        await expectSeaAtEveryEdge(page);
+        expect(errors).toEqual([]);
+      });
+
+      test('match: sea to every edge, HUD and controls fit without touching', async ({ page }) => {
+        const errors = collectConsoleErrors(page);
+        await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+        await startMatch(page);
+        await advance(page, 500);
+        await expectCanvasFillsScreen(page);
+        await expectSeaAtEveryEdge(page);
+        await expectControlsFit(page, screen.touch);
+
+        // The arena takes the shape of the screen and keeps its area; nothing of it is off screen.
+        const s = await state(page);
+        const { width, height } = s.config.arena;
+        expect(Math.abs((width * height) / (1280 * 720) - 1)).toBeLessThan(0.01);
+        expect(s.view.turn).toBe(0);
+        expect(width * s.view.scale).toBeLessThanOrEqual(screen.width + 1);
+        expect(height * s.view.scale).toBeLessThanOrEqual(screen.height + 1);
+        expect(width * s.view.scale).toBeGreaterThan(screen.width * 0.97);
+        expect(height * s.view.scale).toBeGreaterThan(screen.height * 0.97);
+        expect(errors).toEqual([]);
+      });
+
+      if (!screen.touch) return;
+      test('turning the device during a match keeps the screen filled', async ({ page }) => {
+        const errors = collectConsoleErrors(page);
+        await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+        await startMatch(page);
+        await advance(page, 500);
+        const before = await state(page);
+
+        for (const turned of [true, false]) {
+          await page.setViewportSize(turned ? { width: screen.height, height: screen.width } : { width: screen.width, height: screen.height });
+          const dialog = page.getByRole('dialog', { name: 'Paused' });
+          await expect(dialog).toContainText('orientation change');
+          await expectCanvasFillsScreen(page);
+          await dialog.getByRole('button', { name: 'Resume' }).tap();
+          await expect(dialog).toBeHidden();
+          await expectSeaAtEveryEdge(page);
+          await expectControlsFit(page, true);
+
+          const now = await state(page);
+          expect(now.view.turn === 0).toBe(!turned);
+          expect(now.view.scale).toBeGreaterThan(before.view.scale * 0.9); // the field turned with the screen: it did not shrink
+          expect(now.config.arena).toEqual(before.config.arena);
+          expect(now.tick).toBe(before.tick); // no time passed for the match
+          expect(now.player).toEqual(before.player);
+        }
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+
+  test.describe('phone turned during a match', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+    test('the stick still sails where the finger points on the screen', async ({ page }) => {
+      await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+      await startMatch(page);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).tap();
+      for (const angle of [0, Math.PI / 2]) {
+        await pointHelm(page, angle);
+        await advance(page, 1500); // comes about
+        const from = (await state(page)).playerOnScreen;
+        await advance(page, 400);
+        const to = (await state(page)).playerOnScreen;
+        expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(8);
+        expect(Math.atan2(to.y - from.y, to.x - from.x)).toBeCloseTo(angle, 1);
+      }
+      await releaseHelm(page);
+    });
+  });
+
+  test.describe('phone with a notch', () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+    test('controls stay inside the safe area while the match reaches every edge of the screen', async ({ page }) => {
+      const insets = { top: 0, right: 47, bottom: 21, left: 47 };
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+      await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+      await expectMenuFits(page);
+      await startMatch(page);
+      await advance(page, 500);
+      await expectCanvasFillsScreen(page);
+      await expectControlsFit(page, true, insets);
+      // No rope and no strip of sea beside the match: ships sail under the notch too.
+      await expectSeaAtEveryEdge(page);
+      const s = await state(page);
+      expect(s.config.arena.width * s.view.scale).toBeGreaterThan(840);
+      expect(s.config.arena.height * s.view.scale).toBeGreaterThan(387);
+    });
+  });
+
+  test.describe('desktop window', () => {
+    test.use({ viewport: { width: 1440, height: 810 } });
+
+    test('resizing the window neither pauses the match nor uncovers an edge', async ({ page }) => {
+      const errors = collectConsoleErrors(page);
+      await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+      await startMatch(page);
+      const { arena } = (await state(page)).config;
+      for (const size of [{ width: 1000, height: 900 }, { width: 1900, height: 500 }, { width: 1440, height: 810 }]) {
+        await page.setViewportSize(size);
+        await expectCanvasFillsScreen(page);
+        await advance(page, 100);
+        await expectControlsFit(page, false);
+        const edges = await readEdges(page);
+        expect(edges.black).toBe(0);
+        expect(edges.sea).toBeGreaterThan(0.9);
+        const s = await state(page);
+        expect(s.phase).toBe('running');
+        expect(s.config.arena).toEqual(arena);
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test('the cannon badges fade while a ship sails under them', async ({ page }) => {
+      await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+      await startMatch(page);
+      const badges = page.getByRole('list', { name: 'Cannons' });
+      await expect(badges).toHaveCSS('opacity', '1');
+      await page.keyboard.down('KeyD');
+      for (let i = 0; i < 80 && Math.abs((await state(page)).player.heading - Math.PI / 2) > 0.08; i++) await advance(page, 50);
+      await page.keyboard.up('KeyD');
+      await page.keyboard.down('KeyW');
+      for (let i = 0; i < 40 && !(await state(page)).covered.weapons; i++) await advance(page, 250);
+      expect((await state(page)).covered.weapons).toBe(true);
+      await expect(badges).toHaveCSS('opacity', '0.4');
+    });
+
+    test('the edge check notices a brown bar four pixels high', async ({ page }) => {
+      await openApp(page, { seed: 7 });
+      await expectSeaAtEveryEdge(page);
+      await page.evaluate(() => {
+        const bar = document.createElement('div');
+        bar.style.cssText = 'position:fixed;inset:auto 0 0;height:4px;background:#3a2a1e;z-index:9';
+        document.body.append(bar);
+      });
+      expect((await readEdges(page)).warm).toBeGreaterThanOrEqual(1440 * 4);
+    });
+  });
+
+  test('a returning player with an unsent record still finds every button in small windows', async ({ browser, baseURL }) => {
+    const views = [[640, 360, true], [360, 640, true], [480, 320, true], [640, 360, false], [360, 640, false], [320, 568, false]] as const;
+    for (const [width, height, touch] of views) {
+      const context = await browser.newContext({ baseURL, viewport: { width, height }, hasTouch: touch, isMobile: touch, locale: 'en-US' });
+      const page = await context.newPage();
+      await seedResult(page, 'menu', true);
+      await openApp(page);
+      await expect(page.getByText('1 match waiting to sync')).toBeVisible();
+      await expect(page.getByTestId('last-voyage')).toBeInViewport({ ratio: 1 });
+      await expectMenuFits(page);
+      await context.close();
+    }
+  });
+
+  test('the result screen fits small phones in the four languages', async ({ browser, baseURL }) => {
+    for (const viewport of [{ width: 480, height: 320 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
+      for (const locale of ['pt-BR', 'en-US', 'fr-FR', 'es-ES']) {
+        const context = await browser.newContext({ baseURL, viewport, hasTouch: true, isMobile: true, locale });
+        const page = await context.newPage();
+        await seedResult(page, 'result', false);
+        await page.goto('/?testMode=1');
+        await expect(page.getByTestId('result-score')).toBeVisible();
+        await expectMenuFits(page, 2);
+        const again = page.locator('main button').first();
+        expect(await again.evaluate((e) => {
+          const words = document.createRange();
+          words.selectNodeContents(e);
+          return words.getClientRects().length;
+        })).toBe(1); // one line
+        await context.close();
+      }
+    }
+  });
+
+  test.describe('first picture', () => {
+    test.use({ reducedMotion: 'reduce' }); // without the fade-in nothing hides an empty canvas
+
+    test('a canvas is never shown before it is drawn', async ({ page }) => {
+      await page.addInitScript(() => {
+        const seen: number[][] = [];
+        Object.assign(window, { __firstPixels: seen });
+        // Runs right after the insertion, in the same task, so the drawing buffer is still readable.
+        new MutationObserver((changes) => {
+          for (const node of changes.flatMap((c) => [...c.addedNodes])) {
+            if (!(node instanceof HTMLCanvasElement)) continue;
+            const g = new OffscreenCanvas(1, 1).getContext('2d')!;
+            g.drawImage(node, 4, 4, 1, 1, 0, 0, 1, 1);
+            seen.push([...g.getImageData(0, 0, 1, 1).data]);
+          }
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await openApp(page, { seed: 7 });
+      await expectCanvasFillsScreen(page);
+      await startMatch(page);
+      const pixels = await page.evaluate(() => (window as unknown as { __firstPixels: number[][] }).__firstPixels);
+      expect(pixels).toHaveLength(2);
+      for (const [r, , b, a] of pixels) {
+        expect(a).toBe(255);
+        expect(b! - r!).toBeGreaterThan(40);
+      }
+    });
+  });
+});

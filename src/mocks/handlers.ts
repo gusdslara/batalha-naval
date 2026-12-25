@@ -3,9 +3,10 @@ import type { ApiError, MatchRecord } from '../api/contracts';
 import { API_TIMEOUT_MS } from '../api/http';
 import { createRng } from '../game/simulation/random';
 import { emptyPage, insertMatch, queryHistory, queryRanking } from './db';
-import { readLabState, type ScenarioId } from './scenarios';
+import { consumeScenarioParam, readLabState, type ScenarioId } from './scenarios';
 
 const BASE_LATENCY_MS = 120;
+consumeScenarioParam();
 let latencyRng = createRng(readLabState().seed);
 
 /** Called by the Network Lab when the scenario or seed changes. */

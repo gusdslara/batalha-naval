@@ -1,101 +1,153 @@
+/* Sizes match the HUD rectangles planned in config/controlLayout.ts: 44px tall on small screens and 48px
+   from 480x480 up, 8px from the safe area, at most 216/232px for the right group (184px on folded phones). */
 .hud {
+  zoom: var(--ui);
+  --row: 44px;
+  --pill: 40px;
+  --icon: 22px;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) var(--space-3) max(var(--space-3), env(safe-area-inset-left));
 }
-.health, .counter, .pause { pointer-events: auto; }
-.health {
-  --radius: 18px;
-  --stitch-inset: 5px;
+@media (min-width: 480px) and (min-height: 480px) {
+  .hud { --row: 48px; --pill: 44px; --icon: 26px; }
+}
+
+/* One row for both groups: the health plate gives way, so they can never run into each other. */
+.bar {
   position: absolute;
-  top: inherit;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: calc(env(safe-area-inset-left, 0px) + 8px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  height: var(--row);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 6px 14px 6px 8px;
+  justify-content: space-between;
+  gap: 9px;
 }
+
+.health,
+.counter {
+  --radius: 18px;
+  --skin: var(--skin-navy);
+  --skin-corner: 34;
+  --skin-repeat: round repeat;
+  height: var(--pill);
+  display: flex;
+  align-items: center;
+  padding: 0 11px 0 9px;
+}
+.health img, .counter img { flex: none; width: var(--icon); height: var(--icon); }
+
+.health { flex: 0 1 240px; min-width: 0; gap: 6px; }
 .healthBar {
   position: relative;
-  width: clamp(90px, 18vw, 180px);
-  height: 14px;
-  border-radius: 7px;
-  background: rgb(0 0 0 / 0.45);
-  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  border-radius: 9px;
+  background: #1a2440 var(--felt-tex);
+  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
 }
 .healthBar span {
   position: absolute;
-  inset: 0;
-  transform-origin: left;
-  background: var(--felt-green);
-  transition: transform 120ms steps(2);
+  inset: 1px auto 1px 0;
+  width: calc(var(--hp) * 100%);
+  transition: width 120ms steps(2);
 }
-.health[data-tone='warn'] .healthBar span { background: var(--felt-brass); }
-.health[data-tone='bad'] .healthBar span { background: var(--felt-red); }
-.value { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3ch; }
-.right { position: absolute; top: inherit; right: max(var(--space-3), env(safe-area-inset-right)); display: flex; gap: var(--space-2); align-items: center; }
-.health { left: max(var(--space-3), env(safe-area-inset-left)); }
-.health, .right { top: max(var(--space-3), env(safe-area-inset-top)); }
-.counter { --radius: 16px; --stitch-inset: 5px; display: flex; align-items: center; gap: var(--space-2); padding: 6px 14px 6px 8px; font-size: var(--step-1); }
-.counter[data-warning] { --bg: var(--felt-red); }
+.healthBar span::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1px solid transparent;
+  border-image: var(--strip, var(--skin-strip-good)) calc(13 * var(--dpr, 1)) fill / 13px / 0 stretch;
+}
+.health[data-tone='warn'] .healthBar span { --strip: var(--skin-strip-warn); }
+.health[data-tone='bad'] .healthBar span { --strip: var(--skin-strip-bad); }
+/* Dark thread around the digits keeps them readable over every health colour. */
+.healthBar b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-text-stroke: 3.5px #16203a;
+  paint-order: stroke fill;
+}
+
+.right { flex: none; display: flex; align-items: center; gap: 7px; }
+/* The digits of Fredoka differ in width even as tabular figures: a fixed box keeps the plates still. */
+.time { display: inline-block; min-width: 3.55ch; text-align: center; }
+.counter { gap: 5px; font-size: 1rem; }
+.value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.score { display: inline-block; min-width: 2.1ch; text-align: center; }
+@media (min-width: 480px) and (min-height: 480px) {
+  .counter { font-size: 1.125rem; }
+  .healthBar { height: 20px; border-radius: 10px; }
+  .healthBar b { font-size: 14px; }
+}
+.counter[data-warning] { --skin: var(--skin-red); }
+/* Darker cloth for the last seconds: cream on the plain red is only 4:1. */
+.counter[data-warning]::before, .counter[data-warning]::after { filter: brightness(0.76); }
+
 .pause {
-  --radius: 50%;
-  --stitch-inset: 4px;
-  width: 48px;
-  height: 48px;
+  flex: none;
+  width: var(--row);
+  height: var(--row);
+  padding: 0;
   border: 0;
-  background: none;
   display: grid;
   place-items: center;
   cursor: pointer;
-  --bg: var(--felt-brass);
+  pointer-events: auto;
 }
 .pause:disabled { opacity: 0.6; cursor: default; }
+
+/* A live ship is under the plate: let it show through. */
+.health, .right, .weapons { transition: opacity 120ms linear; }
+.health[data-covered], .right[data-covered], .weapons[data-covered] { opacity: 0.4; }
+
+/* Folded phones: the plates come closer and the heart goes, so the digits of the health keep their room. */
+@media (max-width: 319px) {
+  .bar { gap: 6px; }
+  .right { gap: 5px; }
+  .health { padding: 0 10px; }
+  .health > img { display: none; }
+  .counter { padding: 0 8px; gap: 3px; font-size: 0.9375rem; }
+  .counter img { width: 18px; height: 18px; }
+}
 
 .weapons {
   position: absolute;
   left: 50%;
-  bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
   translate: -50% 0;
   display: flex;
-  gap: var(--space-2);
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .weapon {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
-  background: rgb(24 34 58 / 0.85);
-  outline: 2px dashed rgb(243 228 196 / 0.6);
-  outline-offset: -5px;
 }
-.weapon[data-ready='false'] img { opacity: 0.45; }
-.reload {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(rgb(243 228 196 / 0.55) var(--p, 0turn), transparent 0);
-  animation: reload var(--reload, 1s) linear forwards;
-}
-.weapon[data-paused] .reload { animation-play-state: paused; }
-@property --p { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
-@keyframes reload { from { --p: 0turn; } to { --p: 1turn; } }
+.weapon[data-ready='false']::before { filter: saturate(0.3) brightness(0.66); }
+.weapon[data-ready='false'] img { opacity: 0.6; }
 
-@media (pointer: coarse) {
-  .weapons { display: none; } /* readiness shows on the touch buttons instead */
-}
-@media (max-height: 460px) {
-  .counter { font-size: var(--step-0); padding: 4px 10px 4px 6px; }
-  .health { padding: 4px 10px 4px 6px; }
+/* Same query as TOUCH_QUERY in config/readViewport.ts: there the touch buttons show the reload. */
+@media (pointer: coarse), (hover: none) {
+  .weapons { display: none; }
 }
 
 /* Score counter pops when the "+1" lands (re-keyed per score, so it replays on every point). */
-.bump { display: inline-block; animation: score-bump 420ms 0.8s steps(5) both; }
+.bump { animation: score-bump 420ms 0.8s steps(5) both; }
 @keyframes score-bump {
   0% { transform: scale(1); }
   30% { transform: scale(1.55) rotate(-6deg); color: var(--felt-brass); }

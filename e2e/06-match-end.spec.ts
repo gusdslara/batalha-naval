@@ -15,7 +15,7 @@ test.describe('6 · Match end by time and by destruction, freeze and clean resta
     expect(final.projectiles).toHaveLength(0);
 
     const frozen = await state(page);
-    // The end banner stays for 1.6 s of session time, so stay below it while probing the freeze.
+    // The end banner stays for 2.4 s of session time, so stay below it while probing the freeze.
     await advance(page, 1000);
     // Controls are released once the match is over (touch buttons are disabled, keys unbound).
     await page.keyboard.down('KeyW');
@@ -51,7 +51,7 @@ test.describe('6 · Match end by time and by destruction, freeze and clean resta
     expect(fresh.enemies).toHaveLength(0);
     expect(fresh.projectiles).toHaveLength(0);
     expect(fresh.remainingMs).toBeGreaterThan(59_000);
-    await expect(page.getByTestId('hud-health')).toHaveText('100 / 100');
+    await expect(page.getByTestId('hud-health')).toHaveText('100/100');
     await expect(page.locator('canvas')).toHaveCount(1);
   });
 });

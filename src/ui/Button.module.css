@@ -1,21 +1,33 @@
 .button {
   --radius: var(--radius-md);
-  --stitch-inset: 6px;
+  --skin-corner: 34;
+  /* Short sides show one whole stitch instead of a squeezed row. */
+  --skin-repeat: round repeat;
   border: 0;
   background: none;
   cursor: pointer;
   width: 100%;
   min-height: 56px;
-  padding: 0 var(--space-6);
+  /* Clears the running stitch (6px in) and the rounded corners. */
+  padding: 4px 20px;
   font-weight: 700;
+  line-height: 1.1;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  text-wrap: balance;
 }
-.button:hover:not(:disabled) { animation: wiggle 0.34s steps(2) 1; }
-.button:active:not(:disabled) { translate: 0 6px; box-shadow: 0 4px 0 -2px rgb(0 0 0 / 0.28); }
+@media (hover: hover) {
+  .button:hover:not(:disabled) { animation: wiggle 0.34s steps(2) 1; }
+}
+.button:active:not(:disabled) { translate: 0 3px; box-shadow: 0 2px 3px rgb(8 10 18 / 0.35); }
 .button:disabled { cursor: not-allowed; opacity: 0.55; }
 
-.primary { --bg: var(--felt-brass); --stitch-color: rgb(70 40 10 / 0.55); color: var(--ink); font-size: var(--step-1); }
-.secondary { --bg: var(--felt-wood); --stitch-color: rgb(243 228 196 / 0.6); color: var(--felt-cream); font-size: var(--step--1); min-height: 48px; }
+.primary { --bg: var(--felt-brass); --skin: var(--skin-brass); color: var(--ink); font-size: var(--step-1); }
+.secondary { --bg: var(--felt-wood); --skin: var(--skin-wood); color: var(--felt-cream); font-size: var(--step--1); min-height: 48px; padding: 4px 14px; letter-spacing: 0.04em; }
+
+@media (max-height: 420px) {
+  .primary { min-height: 48px; }
+  .secondary { min-height: 44px; }
+}
 
 @keyframes wiggle { 0% { rotate: -0.25deg; } 50% { rotate: 0.25deg; } }

@@ -1,17 +1,28 @@
 import type { Application, Ticker } from 'pixi.js';
 import type { EndReason, MatchConfig } from '../api/contracts';
+import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './config/controlLayout';
 import type { GameplayConfig } from './config/gameplay';
-import type { GameAssets } from './assets/loadGameAssets';
 import { audio, type LoopHandle } from './audio/AudioEngine';
 import { Store } from './bridge/store';
+import { i18n, fmt } from '../i18n/index.svelte';
 import { InputController } from './input/InputController';
 import type { Control } from './input/bindings';
 import { BattleRenderer } from './renderer/BattleRenderer';
+import { screenToFieldAngle, turnDirection } from './renderer/stage';
 import { FixedStepLoop } from './simulation/FixedStepLoop';
-import type { GameEvent, WeaponSlot, World } from './simulation/types';
-import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld } from './simulation/world';
+import type { GameEvent, InputState, WeaponSlot, World } from './simulation/types';
+import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld, stepWrecks } from './simulation/world';
 
 export type PauseReason = 'manual' | 'focus' | 'hidden' | 'orientation';
+
+/** Controls that currently have a living ship under them: they turn see-through, but keep working. */
+export interface CoveredControls {
+  hudLeft: boolean;
+  hudRight: boolean;
+  stick: boolean;
+  guns: boolean;
+  weapons: boolean;
+}
 
 export interface HudState {
   phase: 'running' | 'paused' | 'ended';
@@ -22,10 +33,11 @@ export interface HudState {
   remainingSec: number;
   endReason: EndReason | null;
   weaponsReady: Record<WeaponSlot, boolean>;
-  /** Increments on every shot of that weapon: React restarts the reload animation with it as a key. */
+  /** Increments on every shot of that weapon: the UI restarts the reload animation with it as a key. */
   fireSerial: Record<WeaponSlot, number>;
   /** Reload time per weapon (static for the match), used by the HUD reload rings. */
   cooldownSec: Record<WeaponSlot, number>;
+  covered: CoveredControls;
   /** Discrete, screen-reader friendly message. Never updated per frame. */
   announcement: string;
 }
@@ -40,18 +52,29 @@ export interface MatchSummary {
 
 export interface SessionOptions {
   app: Application;
-  assets: GameAssets;
   config: GameplayConfig;
   seed: number;
   reducedMotion: boolean;
+  /** Reads insets and input type for a canvas size (see config/readViewport). */
+  readView: (width: number, height: number) => ViewportInfo;
+  /** Canvas position of the score counter, or null while it is not on screen. */
+  scoreAnchor?: () => { x: number; y: number } | null;
   onEnded: (summary: MatchSummary) => void;
 }
 
 const SLOTS: readonly WeaponSlot[] = ['front', 'left', 'right'];
+const NOTHING_COVERED: CoveredControls = { hudLeft: false, hudRight: false, stick: false, guns: false, weapons: false };
+/** Radius of a ship with its sails, in world units, when testing what it hides behind. */
+const SHIP_REACH = 46;
+
+const deviceAngle = () => globalThis.screen?.orientation?.angle ?? 0;
+
+const circleTouches = (r: Rect | null, x: number, y: number, radius: number) =>
+  r !== null && Math.hypot(x - Math.min(r.x + r.width, Math.max(r.x, x)), y - Math.min(r.y + r.height, Math.max(r.y, y))) < radius;
 
 /**
  * One match. Owns the simulation, the input listeners, the renderer and the audio loops, and
- * releases all of them in `destroy()`. React talks to it only through `store` and a few commands.
+ * releases all of them in `destroy()`. The UI talks to it only through `store` and a few commands.
  */
 export class GameSession {
   readonly store: Store<HudState>;
@@ -67,12 +90,23 @@ export class GameSession {
   private endNotified = false;
   private ocean: LoopHandle | null = null;
   private sailing: LoopHandle | null = null;
+  private controls: ControlLayout;
+  /** Course from the direction stick, as an angle on screen; null while nobody holds it. */
+  private touchCourse: { angle: number; thrust: number } | null = null;
+  /** The device angle the arena was planned for. */
+  private readonly startAngle = deviceAngle();
 
   constructor(private readonly options: SessionOptions) {
-    const { app, assets, config, seed, reducedMotion } = options;
+    const { app, config, seed, reducedMotion, readView, scoreAnchor } = options;
     this.world = createWorld(config, seed);
     this.input = new InputController(() => this.togglePause());
-    this.renderer = new BattleRenderer(app, assets, reducedMotion);
+    this.controls = layoutControls(readView(app.screen.width, app.screen.height));
+    this.renderer = new BattleRenderer(app, {
+      reducedMotion,
+      arena: { ...config.arena, playerSpawn: config.player.spawn },
+      turnDirection: () => turnDirection(this.startAngle, deviceAngle()),
+      scoreAnchor,
+    });
     this.renderer.setWorld(this.world);
     this.loop = new FixedStepLoop(() => this.step());
     const player = this.world.player;
@@ -87,8 +121,13 @@ export class GameSession {
       weaponsReady: { front: true, left: true, right: true },
       fireSerial: { front: 0, left: 0, right: 0 },
       cooldownSec: { front: config.player.front.cooldown, left: config.player.broadside.cooldown, right: config.player.broadside.cooldown },
-      announcement: `Match started. ${config.sessionTimeSec} seconds on the clock.`,
+      covered: NOTHING_COVERED,
+      announcement: fmt(i18n.t.game.announceStart, { sec: config.sessionTimeSec }),
     });
+  }
+
+  attachMouseTarget(el: HTMLElement | null) {
+    this.input.attachMouseTarget(el);
   }
 
   start() {
@@ -97,6 +136,7 @@ export class GameSession {
     window.addEventListener('blur', this.onBlur);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.input.enable();
+    this.renderer.render(1, 0, 'paused'); // ships are in place before the canvas is shown
     audio.play('game_start', { pitchJitter: 0 });
     this.ocean = audio.loop('ocean_ambience_loop', 0.7);
     this.sailing = audio.loop('ship_sailing_loop', 0);
@@ -106,17 +146,37 @@ export class GameSession {
 
   private readonly onTick = (ticker: Ticker) => {
     if (this.destroyed) return;
-    const running = this.store.getSnapshot().phase === 'running';
-    if (running && !this.manualClock) this.loop.advance(ticker.deltaMS);
-    if (!this.manualClock) this.runTimers(ticker.deltaMS);
-    this.renderer.render(running ? this.loop.alpha : 1, ticker.deltaMS);
+    // Start is polled once per frame, outside the simulation step, so a pause never cuts a step in half.
+    this.input.pollGamepadPause();
+    const { phase } = this.store.getSnapshot();
+    if (!this.manualClock) {
+      if (phase !== 'paused') this.loop.advance(ticker.deltaMS);
+      this.runTimers(ticker.deltaMS);
+    }
+    if (this.destroyed) return; // a timer may have left the match
+    const alpha = phase === 'paused' ? 1 : Math.min(1, Math.max(0, this.loop.alpha));
+    this.renderer.render(alpha, ticker.deltaMS, phase === 'paused' ? 'paused' : 'live');
+    if (phase === 'running') this.syncCovered();
   };
 
   private step() {
-    stepWorld(this.world, this.input.read());
+    if (this.world.phase === 'ended') {
+      // The rules have stopped; the last wrecks still go under.
+      stepWrecks(this.world);
+      return;
+    }
+    stepWorld(this.world, this.readInput());
     const events = drainEvents(this.world);
     if (events.length) this.handleEvents(events);
     this.syncHud();
+  }
+
+  private readInput(): InputState {
+    const held = this.input.read();
+    if (!this.touchCourse) return held;
+    const { angle, thrust } = this.touchCourse;
+    // Converted on every step: the stick means "that way on my screen", however the field is drawn.
+    return { ...held, steer: { heading: screenToFieldAngle(angle, this.renderer.fieldTurn), thrust } };
   }
 
   private handleEvents(events: GameEvent[]) {
@@ -151,20 +211,19 @@ export class GameSession {
           audio.play('ship_sinking', { volume: 0.45 });
           break;
         case 'chaserRammed':
-          audio.play('ship_collision');
-          audio.play(['ship_explosion_1', 'ship_explosion_2']);
+          audio.play('ship_collision'); // its explosion comes with 'destroyed'
           break;
         case 'scored':
           audio.play('score_point', { volume: 0.7 });
-          if (e.score % 5 === 0) this.store.set({ announcement: `${e.score} ships sunk.` });
+          if (e.score % 5 === 0) this.store.set({ announcement: fmt(i18n.t.game.announceScore, { score: e.score }) });
           break;
         case 'lowHealth':
           audio.play('health_low', { pitchJitter: 0 });
-          this.store.set({ announcement: 'Hull critical! Health low.' });
+          this.store.set({ announcement: i18n.t.game.announceLowHealth });
           break;
         case 'timeWarning':
           audio.play('time_warning', { pitchJitter: 0 });
-          this.store.set({ announcement: `${this.world.config.timeWarningSec} seconds left.` });
+          this.store.set({ announcement: fmt(i18n.t.game.announceTimeWarning, { sec: this.world.config.timeWarningSec }) });
           break;
         case 'ended':
           this.onEnded(e.reason);
@@ -187,28 +246,54 @@ export class GameSession {
       remainingSec: Math.ceil(remainingMs(this.world) / 1000),
       ...(changed ? { weaponsReady: nextReady } : {}),
     });
-    this.sailing?.setLevel(this.world.phase === 'running' ? (p.speed / this.world.config.player.maxSpeed) * 0.8 : 0);
+    this.sailing?.setLevel(this.store.getSnapshot().phase === 'running' ? (p.speed / this.world.config.player.maxSpeed) * 0.8 : 0);
+  }
+
+  /** Tells the UI which controls hide a living ship, only when that changes. */
+  private syncCovered() {
+    const { scale } = this.renderer.placement;
+    const { hudLeft, hudRight, stick, guns, weapons } = this.controls;
+    const next = { ...NOTHING_COVERED };
+    for (const ship of [this.world.player, ...this.world.enemies]) {
+      if (!ship.alive) continue;
+      const { x, y } = this.renderer.toScreen(ship.x, ship.y);
+      const reach = SHIP_REACH * scale;
+      next.hudLeft ||= circleTouches(hudLeft, x, y, reach);
+      next.hudRight ||= circleTouches(hudRight, x, y, reach);
+      next.stick ||= circleTouches(stick, x, y, reach);
+      next.guns ||= circleTouches(guns, x, y, reach);
+      next.weapons ||= circleTouches(weapons, x, y, reach);
+    }
+    const { covered } = this.store.getSnapshot();
+    if ((Object.keys(next) as Array<keyof CoveredControls>).some((key) => next[key] !== covered[key])) this.store.set({ covered: next });
   }
 
   private onEnded(reason: EndReason) {
     if (this.endNotified) return;
     this.endNotified = true;
     this.input.disable();
+    this.touchCourse = null;
     this.sailing?.setLevel(0);
     audio.play(reason === 'time_up' ? 'game_complete' : 'game_over', { pitchJitter: 0 });
     const { config, seed } = this.options;
     this.store.set({
       phase: 'ended',
       endReason: reason,
-      announcement: `${reason === 'time_up' ? 'Time is up' : 'Your ship was sunk'}. Final score ${this.world.score}.`,
+      covered: NOTHING_COVERED,
+      announcement: fmt(reason === 'time_up' ? i18n.t.game.announceEndTimeUp : i18n.t.game.announceEndSunk, { score: this.world.score }),
     });
-    this.options.onEnded({
-      score: this.world.score,
-      durationMs: Math.round(elapsedMs(this.world)),
-      endReason: reason,
-      config: { sessionTimeSec: config.sessionTimeSec, spawnIntervalSec: config.spawn.intervalSec },
-      seed,
-    });
+    try {
+      this.options.onEnded({
+        score: this.world.score,
+        durationMs: Math.round(elapsedMs(this.world)),
+        endReason: reason,
+        config: { sessionTimeSec: config.sessionTimeSec, spawnIntervalSec: config.spawn.intervalSec },
+        seed,
+      });
+    } catch (error) {
+      // A record that cannot be stored must not stop the match from ending.
+      console.error('The result could not be recorded.', error);
+    }
   }
 
   /* ------------------------------------------------------------------ pause */
@@ -222,12 +307,13 @@ export class GameSession {
     if (this.store.getSnapshot().phase !== 'running') return;
     // Drop held inputs and any partial step: nothing that happens while paused is ever simulated.
     this.input.disable();
+    this.touchCourse = null;
     this.loop.reset();
     audio.play('game_pause', { pitchJitter: 0 });
     this.ocean?.setLevel(0.25);
     this.sailing?.setLevel(0);
     this.options.app.ticker.maxFPS = 12; // only the stop-motion boil moves while paused
-    this.store.set({ phase: 'paused', pauseReason: reason, announcement: 'Game paused.' });
+    this.store.set({ phase: 'paused', pauseReason: reason, announcement: i18n.t.game.announcePaused });
   }
 
   /** Resuming always requires an explicit player action (button, Enter or P). */
@@ -238,7 +324,7 @@ export class GameSession {
     this.input.enable();
     this.ocean?.setLevel(0.7);
     audio.play('game_resume', { pitchJitter: 0 });
-    this.store.set({ phase: 'running', pauseReason: null, announcement: 'Game resumed.' });
+    this.store.set({ phase: 'running', pauseReason: null, announcement: i18n.t.game.announceResumed });
   }
 
   togglePause() {
@@ -251,8 +337,21 @@ export class GameSession {
     this.input.setTouch(control, pressed);
   }
 
+  /**
+   * Direction stick: the ship turns towards `angle` and, with `thrust`, sails. The angle is what the
+   * finger points at on SCREEN, in radians (0 = right, clockwise, so -PI/2 is up); null lets go.
+   */
+  setTouchHeading(angle: number | null, thrust: boolean) {
+    const active = angle !== null && this.store.getSnapshot().phase === 'running';
+    this.touchCourse = active ? { angle, thrust: thrust ? 1 : 0 } : null;
+  }
+
+  /** Same arena, new place on the canvas. Only a real turn of the field pauses the match. */
   resize(width: number, height: number) {
-    this.renderer.resize(width, height);
+    this.controls = layoutControls(this.options.readView(width, height));
+    const turned = this.renderer.resize(width, height);
+    // The controls have just moved from under the thumbs.
+    if (turned) this.pause('orientation');
   }
 
   /* ------------------------------------------------------------------ test hooks */
@@ -273,7 +372,11 @@ export class GameSession {
       if (this.store.getSnapshot().phase !== 'running') break;
       this.step();
     }
-    this.renderer.render(1, done * STEP_MS, true);
+    // After the end only the wrecks move; a pause stops the clock altogether.
+    const ended = this.world.phase === 'ended';
+    if (ended) for (let i = done; i < steps; i++) this.step();
+    this.renderer.render(1, (ended ? steps : done) * STEP_MS, 'manual');
+    if (this.store.getSnapshot().phase === 'running') this.syncCovered();
     this.options.app.render();
     this.runTimers(ms);
     return done;
@@ -296,6 +399,15 @@ export class GameSession {
 
   recentEvents(): readonly GameEvent[] {
     return this.eventLog;
+  }
+
+  /** How the field is drawn right now (tests check rotation and full-screen cover with it). */
+  view() {
+    return { ...this.renderer.placement };
+  }
+
+  toScreen(x: number, y: number) {
+    return this.renderer.toScreen(x, y);
   }
 
   stats() {
