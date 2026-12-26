@@ -1,9 +1,20 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { offline } from './vite-offline';
 
 export default defineConfig({
   base: './',
-  plugins: [svelte()],
+  // MSW is the backend and only one worker can own the page, so sw.js loads MSW's inside it.
+  plugins: [
+    svelte(),
+    offline({
+      name: 'batalha-naval',
+      bypass: /\/api\//,
+      precache: /\.(js|css|woff2|wasm|svg|png|webp|wav|mp3|ogg)$/,
+      importScript: './mockServiceWorker.js',
+      background: true,
+    }),
+  ],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: {
