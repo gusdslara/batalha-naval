@@ -196,9 +196,9 @@ const cutIcon = (kiln: Kiln, name: IconName, unit: number) => cutArt(name, () =>
 
 /* ------------------------------------------------------------------ icons and title */
 
-/** Two rows of big letters where there is height for them, one row on low screens. Follows the window. */
+/** A tall sign where there is height for it, a low one on low screens. Follows the window. */
 async function hangTitle(kiln: Kiln, unit: number) {
-  await document.fonts.load('700 60px Fredoka', 'BATALHA NAVAL');
+  await document.fonts.load('700 60px Fredoka', 'ARRR!');
   const low = matchMedia('(max-height: 700px)');
   const signs = new Map<boolean, string>();
   const hang = async () => {

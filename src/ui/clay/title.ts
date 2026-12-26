@@ -15,12 +15,12 @@ const RED = 0xc53f33;
 const CLEAR = 13;
 
 /** Wide and low (3:1), for landscape phones and narrow columns. */
-export const TITLE_WIDE: TitleLayout = { width: 420, height: 124, rows: [{ text: 'BATALHA NAVAL', y: 58, size: 38, spacing: 2 }] };
-/** Two rows with much larger letters, for portrait and desktop menus. */
+export const TITLE_WIDE: TitleLayout = { width: 420, height: 124, rows: [{ text: 'ARRR!', y: 58, size: 88, spacing: 12 }] };
+/** Much larger letters on a tall slab, for portrait and desktop menus. */
 export const TITLE_STACKED: TitleLayout = {
   width: 384,
   height: 200,
-  rows: [{ text: 'BATALHA', y: 61, size: 64, spacing: 4 }, { text: 'NAVAL', y: 128, size: 76, spacing: 7 }],
+  rows: [{ text: 'ARRR!', y: 96, size: 105, spacing: 5 }],
 };
 
 /** Needs the Fredoka font loaded. */
@@ -48,7 +48,7 @@ export function bakeTitle(kiln: Kiln, { width, height, rows }: TitleLayout, unit
   }
   board.press((g) => fill(g, slab(middle - half, top, half * 2, bottom - top, 24, top + 30, 1.6)), { color: RED, seed: 63, edge: 13, skin: 4.6, tile: 215, lump: 2.4, spacing: 46, lift: 5 });
   let seed = 70;
-  set.forEach((row, line) => {
+  set.forEach((row) => {
     let x = middle - row.total / 2;
     [...row.text].forEach((ch, i) => {
       const w = row.widths[i]!;
@@ -63,7 +63,7 @@ export function bakeTitle(kiln: Kiln, { width, height, rows }: TitleLayout, unit
           g.lineWidth = row.size * 0.075;
           g.fillText(ch, 0, 0);
           g.strokeText(ch, 0, 0);
-        }, { color: line === 1 ? GOLD : CREAM, seed, edge: row.size * 0.125, skin: row.size * 0.035, tile: 120, lump: row.size * 0.02, spacing: row.size * 0.32, lift: row.size * 0.05 });
+        }, { color: ch === '!' ? GOLD : CREAM, seed, edge: row.size * 0.125, skin: row.size * 0.035, tile: 120, lump: row.size * 0.02, spacing: row.size * 0.32, lift: row.size * 0.05 });
         seed += 1;
       }
       x += w + row.spacing;

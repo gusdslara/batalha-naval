@@ -244,8 +244,8 @@ export interface Messages {
 export const TRANSLATIONS: Record<Locale, Messages> = {
   pt: {
     meta: {
-      title: 'Batalha Naval',
-      description: 'Batalha Naval — jogo de batalha naval em massinha de modelar, estilo stop-motion.',
+      title: 'Arrr!',
+      description: 'Arrr! — jogo de batalha naval em massinha de modelar, estilo stop-motion.',
       languageLabel: 'Idioma',
     },
     menu: {
@@ -522,8 +522,8 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
 
   en: {
     meta: {
-      title: 'Batalha Naval',
-      description: 'Batalha Naval — a top-down naval shooter in stop-motion clay.',
+      title: 'Arrr!',
+      description: 'Arrr! — a top-down naval shooter in stop-motion clay.',
       languageLabel: 'Language',
     },
     menu: {
@@ -800,8 +800,8 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
 
   fr: {
     meta: {
-      title: 'Batalha Naval',
-      description: 'Batalha Naval — jeu de combat naval en pâte à modeler, façon stop-motion.',
+      title: 'Arrr!',
+      description: 'Arrr! — jeu de combat naval en pâte à modeler, façon stop-motion.',
       languageLabel: 'Langue',
     },
     menu: {
@@ -1078,8 +1078,8 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
 
   es: {
     meta: {
-      title: 'Batalha Naval',
-      description: 'Batalha Naval — juego de batalla naval en plastilina estilo stop-motion.',
+      title: 'Arrr!',
+      description: 'Arrr! — juego de batalla naval en plastilina estilo stop-motion.',
       languageLabel: 'Idioma',
     },
     menu: {

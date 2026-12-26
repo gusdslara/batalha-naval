@@ -4,8 +4,8 @@ import { advance, openApp, startMatch, state } from './support/game';
 test.describe('1 · Options: navigation, validation and persistence', () => {
   test('the menu and the browser tab carry the same name', async ({ page }) => {
     await openApp(page);
-    await expect(page.getByRole('heading', { level: 1, name: 'Batalha Naval', exact: true })).toBeVisible();
-    await expect(page).toHaveTitle('Batalha Naval');
+    await expect(page.getByRole('heading', { level: 1, name: 'Arrr!', exact: true })).toBeVisible();
+    await expect(page).toHaveTitle('Arrr!');
   });
 
   test('validates, saves, persists after refresh and snapshots into the next match', async ({ page }) => {
