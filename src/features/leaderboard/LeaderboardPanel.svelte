@@ -1,5 +1,7 @@
 <script lang="ts">
   import { i18n } from '../../i18n/index.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import RankingTable from './RankingTable.svelte';
   import HistoryTable from './HistoryTable.svelte';
   import styles from './LeaderboardPanel.module.css';
@@ -43,8 +45,9 @@
 <section
   bind:this={panelEl}
   id="captains-log"
-  class={`clay ${styles.panel}`}
+  class={`clay slap ${styles.panel}`}
   aria-label={i18n.t.leaderboard.captainsLog}
+  {@attach molded('navy', 'panel')}
 >
   <div class={styles.head}>
     <div role="tablist" class={styles.tablist} aria-label={i18n.t.leaderboard.captainsLog}>
@@ -59,14 +62,15 @@
           class={`clay ${styles.tab}`}
           onclick={() => onTabChange(t)}
           onkeydown={handleTabKeydown}
+          {@attach molded(tab === t ? 'brass' : 'deep', 'plate')}
         >
-          {t === 'ranking' ? i18n.t.leaderboard.ranking : i18n.t.leaderboard.history}
+          <Letters text={t === 'ranking' ? i18n.t.leaderboard.ranking : i18n.t.leaderboard.history} dye={tab === t ? 'ink' : 'cream'} stamped={tab === t} />
         </button>
       {/each}
     </div>
-    <button type="button" class={`clay-disc ${styles.close}`} aria-label={i18n.t.leaderboard.close} onclick={onClose}>
+    <button type="button" class={`clay-disc ${styles.close}`} aria-label={i18n.t.leaderboard.close} data-back onclick={onClose}>
       <!-- Lucide "x" -->
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" aria-hidden="true">
         <path d="M18 6 6 18" /><path d="m6 6 12 12" />
       </svg>
     </button>

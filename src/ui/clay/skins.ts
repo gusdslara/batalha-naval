@@ -1,18 +1,20 @@
 import type { Kiln } from '../../clay/kiln';
 import { loadKiln } from '../../clay/loadKiln';
-import { uiScale } from '../../game/config/controlLayout';
-import { TOUCH_QUERY } from '../../game/config/readViewport';
 import { icons, packArt, type ArtName, type IconName } from '../icons.svelte';
-import { Board, fill, lump, skinOverlay, slab } from './board';
+import { Board, fill, lump, skinOverlay, slab, type PieceOptions } from './board';
+import { density } from './density';
+import { DYE } from './dye';
+import { PAD } from './mold';
 import { bakeTitle, TITLE_STACKED, TITLE_WIDE } from './title';
 
 /**
- * Clay for the DOM: baked once by the same kiln as the props of the game, into CSS variables.
- * --clay-tex   see-through skin with prints, laid over any flat colour
- * --skin-*     nine-slice slabs for border-image
- * --disc-*     whole round buttons
+ * Clay for the parts of the DOM that cannot carry a piece of their own (ui/clay/mold.ts presses the
+ * panels and buttons one by one): baked once into CSS variables.
+ * --clay-tex   see-through skin without prints (they would repeat), laid over any flat colour
+ * --skin-*     nine-slice frames for border-image: hollows, fillings and the ring around the focus
+ * --disc-*     whole round pieces
+ * --cursor     the pointer
  */
-const density = () => Math.max(1, Math.min(3, (window.devicePixelRatio || 1) * uiScale(innerWidth, innerHeight, matchMedia(TOUCH_QUERY).matches)));
 
 /** Encodes off the main thread where the browser can; the blob stays alive for the whole session. */
 const toUrl = (canvas: HTMLCanvasElement) =>
@@ -22,70 +24,97 @@ const toUrl = (canvas: HTMLCanvasElement) =>
 /** Lets the browser paint between two bakes. */
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 
-/** Mirrors the tokens in theme.css. */
-const DYE = { navy: 0x2b4a86, deep: 0x1d2f58, wood: 0x84512f, brass: 0xe9a930, red: 0xb93a2f, green: 0x6fb040 } as const;
-
-/** Room around a piece for its uneven edge, in CSS px. theme.css mirrors it as --lip-out. */
-const PAD = 14;
 /** Width of the repeating slice; the skin and the lumps repeat with it. */
 const REPEAT = 160;
 
-interface Skin {
-  color: number;
+interface Skin extends Omit<PieceOptions, 'seed' | 'tile' | 'period'> {
   radius: number;
-  /** Radius of the rounded edge. */
-  edge: number;
   /** Corner size of the nine-slice, in CSS px. */
   corner: number;
   pad?: number;
   /** Size of the slice between the corners. */
-  middle?: readonly [number, number];
-  skin?: number;
-  lump?: number;
+  middle: readonly [number, number];
+  /** Only a coil along the outline, this thick. */
+  coil?: number;
 }
 
-const BUTTON = { radius: 20, edge: 13, corner: 34, middle: [REPEAT, 14], skin: 3.4, lump: 1.3 } as const;
-const PLATE = { radius: 20, edge: 10, corner: 34, middle: [REPEAT, 8], skin: 2.4, lump: 1 } as const;
 const STRIP = { radius: 7, edge: 6, corner: 13, pad: 6, middle: [REPEAT, 2], skin: 1.6, lump: 0.7 } as const;
+/** Room a tool pressed into the clay: the rim at the top left lies in the dark. */
+const HOLLOW = { color: 0x1b2c55, swell: -0.62, skin: 1.5, lump: 0.8 } as const;
 
 const SKINS: Record<string, Skin> = {
-  panel: { color: DYE.navy, radius: 26, edge: 13, corner: 44, middle: [REPEAT, REPEAT], skin: 2.9, lump: 1.9 },
-  brass: { color: DYE.brass, ...BUTTON },
-  wood: { color: DYE.wood, ...BUTTON },
-  deep: { color: DYE.deep, ...PLATE },
-  navy: { color: DYE.navy, ...PLATE },
-  red: { color: DYE.red, ...PLATE },
+  hollow: { ...HOLLOW, radius: 18, edge: 8, corner: 34, middle: [REPEAT, 8] },
+  'hollow-strip': { ...HOLLOW, radius: 9, edge: 5, corner: 13, pad: 3, middle: [REPEAT, 2] },
   'strip-good': { color: DYE.green, ...STRIP },
   'strip-warn': { color: DYE.brass, ...STRIP },
   'strip-bad': { color: DYE.red, ...STRIP },
+  // Coils that a hand lays around a piece: focus, and plates that let the sea show through.
+  ring: { color: DYE.cream, radius: 24, edge: 2.4, corner: 34, middle: [REPEAT, 8], coil: 4.4, skin: 0.8, lump: 0.5, lift: 1.4 },
+  'ring-navy': { color: DYE.navy, radius: 20, edge: 2.6, corner: 34, middle: [REPEAT, 8], coil: 5, skin: 0.8, lump: 0.5, lift: 1.4 },
 };
 
-const DISCS: Record<string, { color: number; size: number }> = {
-  brass: { color: DYE.brass, size: 68 },
-  navy: { color: DYE.navy, size: 136 },
-};
-
-function bakeSkin(kiln: Kiln, skin: Skin, seed: number, unit: number): HTMLCanvasElement {
-  const pad = skin.pad ?? PAD;
-  const [w, h] = (skin.middle ?? [REPEAT, REPEAT]).map((m) => m + skin.corner * 2) as [number, number];
+function bakeSkin(kiln: Kiln, { radius, corner, pad = PAD, middle, coil, ...piece }: Skin, seed: number, unit: number): HTMLCanvasElement {
+  const [w, h] = [middle[0] + corner * 2, middle[1] + corner * 2];
   const board = new Board(kiln, w, h, unit);
-  board.press((g) => fill(g, slab(pad, pad, w - pad * 2, h - pad * 2, skin.radius, skin.corner, skin.pad ? 0.5 : 1.3)), {
-    color: skin.color, seed, edge: skin.edge, skin: skin.skin, lump: skin.lump, spacing: 40, tile: REPEAT, period: [REPEAT, REPEAT],
-  });
+  board.press((g) => {
+    const outline = slab(pad, pad, w - pad * 2, h - pad * 2, radius, corner, pad < PAD ? 0.5 : 1.3);
+    if (!coil) return fill(g, outline);
+    g.lineWidth = coil;
+    g.beginPath();
+    outline.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+    g.stroke();
+  }, { spacing: 40, ...piece, seed, tile: REPEAT, period: [REPEAT, REPEAT] });
   return board.canvas;
 }
 
 /** Room for the uneven edge of a disc as a share of its diameter (see .clay-disc in theme.css). */
 const DISC_PAD = 0.12;
 
-function bakeDisc(kiln: Kiln, disc: (typeof DISCS)[string], seed: number, unit: number): HTMLCanvasElement {
-  const r = disc.size / 2;
-  const half = r + disc.size * DISC_PAD;
+const DISCS: Record<string, { color: number; size: number; kind?: 'hollow' | 'shot' | 'ring' }> = {
+  brass: { color: DYE.brass, size: 68 },
+  spent: { color: 0x6b6152, size: 68 },
+  navy: { color: DYE.navy, size: 136 },
+  hollow: { color: HOLLOW.color, size: 34, kind: 'hollow' },
+  shot: { color: 0x34363f, size: 30, kind: 'shot' },
+  ring: { color: DYE.cream, size: 68, kind: 'ring' },
+  'ring-navy': { color: DYE.navy, size: 136, kind: 'ring' },
+  'ring-brass': { color: DYE.brass, size: 68, kind: 'ring' },
+};
+
+function bakeDisc(kiln: Kiln, { color, size, kind }: (typeof DISCS)[string], seed: number, unit: number): HTMLCanvasElement {
+  const r = size / 2;
+  const half = r + size * DISC_PAD;
   const board = new Board(kiln, half * 2, half * 2, unit, half, half);
-  board.press((g) => fill(g, lump(0, 0, r - 0.5, disc.size * 0.011, seed)), { color: disc.color, seed, edge: r * 0.42, skin: 3.6, lump: 1.4, spacing: r * 0.7 });
+  const round = (radius: number) => (g: CanvasRenderingContext2D) => fill(g, lump(0, 0, radius, size * 0.011, seed));
+  if (kind === 'ring') {
+    const coil = Math.min(5, size * 0.065);
+    return board.press((g) => {
+      g.lineWidth = coil;
+      g.beginPath();
+      for (const [x, y] of lump(0, 0, r + size * 0.03, size * 0.012, seed)) g.lineTo(x, y);
+      g.closePath();
+      g.stroke();
+    }, { color, seed, edge: coil * 0.5, skin: 0.8, lump: 0.5, lift: 1.4 }).canvas;
+  }
+  if (kind === 'hollow') return board.press(round(r - 0.5), { ...HOLLOW, seed, edge: r * 0.42, spacing: r * 0.8 }).canvas;
+  if (kind === 'shot') return board.press(round(r - 0.5), { color, seed, edge: r * 0.9, skin: 1.4, lump: 0.8, spacing: r, lift: 2 }).canvas;
+  board.press(round(r - 0.5), { color, seed, edge: r * 0.42, skin: 3.6, lump: 1.4, spacing: r * 0.7 });
   // The thumb that flattened the ball left its hollow.
-  board.press((g) => fill(g, lump(0, 0, r * 0.74, disc.size * 0.012, seed + 2)), { color: disc.color, seed: seed + 1, edge: r * 0.3, swell: -0.32, skin: 4, lump: 0.8, spacing: r * 0.6 });
+  board.press((g) => fill(g, lump(0, 0, r * 0.74, size * 0.012, seed + 2)), { color, seed: seed + 1, edge: r * 0.3, swell: -0.32, skin: 4, lump: 0.8, spacing: r * 0.6 });
   return board.canvas;
+}
+
+/** A pointer cut from brass clay with a wooden tool. Its tip is at (4, 4). */
+function bakePointer(kiln: Kiln, unit: number) {
+  const board = new Board(kiln, 32, 32, unit);
+  const arrow = [[4, 4], [24, 15], [15.5, 17.5], [20.5, 26], [16, 28], [11.5, 19.5], [5, 25]] as const;
+  board.press((g) => {
+    fill(g, arrow);
+    g.lineWidth = 2.4;
+    g.stroke();
+  }, { color: 0x3a2417, seed: 81, edge: 2.4, skin: 0.6, lump: 0.4, lift: 1.2 });
+  return board.press((g) => fill(g, arrow), { color: DYE.brass, seed: 82, edge: 3.2, skin: 0.8, lump: 0.4 }).canvas;
 }
 
 let ready: Promise<void> | null = null;
@@ -116,21 +145,28 @@ export async function installClaySkins() {
   // Everything the menu shows, one piece per task: it appears complete, never with blank buttons.
   const shown = [
     () => install('--clay-tex', () => skinOverlay(kiln, 256, Math.min(2, unit))),
-    () => skin('panel'),
-    () => skin('brass'),
-    () => skin('wood'),
-    () => skin('deep'),
+    () => skin('ring'),
+    () => skin('hollow'),
     () => cutArt('title', () => hangTitle(kiln, unit)),
     () => disc('brass'),
+    () => layPointer(kiln, unit),
     ...MENU_ICONS.map((name) => () => cutIcon(kiln, name, unit)),
   ];
   const first = bakeAll(shown);
   ready = first.catch(() => {}).then(() => bakeAll([
     ...ICON_NAMES.filter((name) => !MENU_ICONS.includes(name)).map((name) => () => cutIcon(kiln, name, unit)),
-    () => disc('navy'),
-    ...['navy', 'strip-good', 'strip-warn', 'strip-bad', 'red'].map((name) => () => skin(name)),
+    ...Object.keys(DISCS).filter((name) => name !== 'brass').map((name) => () => disc(name)),
+    ...Object.keys(SKINS).filter((name) => name !== 'ring' && name !== 'hollow').map((name) => () => skin(name)),
   ])).catch((error: unknown) => console.warn('Some clay skins could not be baked.', error));
   await first;
+}
+
+/** The pointer of the system would be the one thing on the table that is not clay. */
+async function layPointer(kiln: Kiln, unit: number) {
+  if (!matchMedia('(any-hover: hover)').matches) return;
+  const sharp = Math.min(2, Math.max(1, Math.round(unit)));
+  const url = await toUrl(bakePointer(kiln, sharp));
+  document.documentElement.style.setProperty('--cursor', `image-set(url(${url}) ${sharp}x) 4 4, auto`);
 }
 
 /** Bakes one piece per task, so the page keeps painting; encoding runs on the side. */

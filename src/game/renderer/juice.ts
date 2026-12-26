@@ -14,6 +14,7 @@ export class Camera {
   private kickY = 0;
   private freeze = 0;
   private flashLevel = 0;
+  private flashTime = 0;
   /** Where the shake has moved the picture, in world units on screen. */
   readonly offset = { x: 0, y: 0 };
   /** Added to every angle: shots are aimed in field space, the camera moves in screen space. */
@@ -51,13 +52,16 @@ export class Camera {
     if (!this.enabled) return;
     this.freeze = Math.max(this.freeze, seconds);
     this.flashLevel = Math.max(this.flashLevel, flash);
+    // Two frames of the film, then a clean cut.
+    this.flashTime = 2 / 24;
   }
 
   /** Returns true while the presentation is frozen. */
   update(dt: number): boolean {
     const frozen = this.freeze > 0;
     this.freeze = Math.max(0, this.freeze - dt);
-    this.flashLevel = Math.max(0, this.flashLevel - dt * 1.6);
+    this.flashTime -= dt;
+    if (this.flashTime <= 0) this.flashLevel = 0;
 
     const spring = Math.exp(-dt * 16);
     this.kickX *= spring;
@@ -107,6 +111,8 @@ interface Floater {
   size: number;
   scale: number;
   width: number;
+  /** 1 climbs; -1 sinks, for a sign under a bar that is pinned to the top of the screen. */
+  climb: 1 | -1;
   /** Optional destination (score counter): the sign flies there after a short hold. */
   target: { x: number; y: number } | null;
 }
@@ -132,7 +138,7 @@ export function drawSign(kit: ClayKit, over: Over, text: string, x: number, y: n
     const back = over(px, py + size, SIGN_HEIGHT);
     letter.pieces.put({ x: back.x, y: back.y, z: back.z, size: size * back.scale, stretch: [1.24, 1, 1.17], turn: tilt, tint: BACKING, hand: hand + i, boil: 0 });
     const front = over(px, py, SIGN_HEIGHT + 6);
-    letter.pieces.put({ x: front.x, y: front.y, z: front.z, size: size * front.scale, turn: tilt, tint, glow: 0.32, hand: hand + i * 3, boil: 0.2 });
+    letter.pieces.put({ x: front.x, y: front.y, z: front.z, size: size * front.scale, turn: tilt, tint, glow: 0.1, hand: hand + i * 3, boil: 0.2 });
   });
 }
 
@@ -145,13 +151,13 @@ export class FloatingText {
     private readonly cap = 18,
   ) {}
 
-  spawn(kit: ClayKit, text: string, x: number, y: number, tint: number, options: { size?: number; target?: { x: number; y: number }; life?: number } = {}) {
+  spawn(kit: ClayKit, text: string, x: number, y: number, tint: number, options: { size?: number; climb?: 1 | -1; target?: { x: number; y: number }; life?: number } = {}) {
     if (this.active.length >= this.cap) this.active.shift();
     const size = options.size ?? 1;
     const width = [...text].reduce((sum, char) => sum + (kit.glyph(char)?.advance ?? 14), 0) * size;
     x = this.freeSpot(x, y, width, size);
     const life = options.life ?? (options.target ? 1 : 0.8);
-    this.active.push({ text, tint, life, maxLife: life, x, y, atX: x, atY: y, tilt: 0, size, scale: size, width, target: options.target ?? null });
+    this.active.push({ text, tint, life, maxLife: life, x, y, atX: x, atY: y, tilt: 0, size, scale: size, width, climb: options.climb ?? 1, target: options.target ?? null });
   }
 
   /** Signs of the same moment stand side by side, towards the middle of the field, never on top of each other. */
@@ -187,7 +193,7 @@ export class FloatingText {
       } else {
         const rise = f.target ? Math.min(1, t / 0.35) * 24 : t * RISE * f.maxLife;
         f.atX = f.x;
-        f.atY = f.y - rise;
+        f.atY = f.y - rise * f.climb;
         // Clay does not fade: the sign shrinks away at the end.
         f.scale = f.size * pop * (f.target ? 1 : Math.min(1, (1 - t) * 4));
       }

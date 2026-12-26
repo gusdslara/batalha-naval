@@ -1,4 +1,10 @@
 .app { position: fixed; inset: 0; height: 100dvh; }
+.lens {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 78% 78% at 50% 50%, transparent 62%, rgb(4 12 30 / 0.3) 100%);
+}
 /* The only place that keeps menu screens clear of notches and system bars (see --safe-* in theme.css). */
 .overlay {
   position: absolute;

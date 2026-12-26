@@ -51,7 +51,7 @@ test.describe('2 · Modelling the clay, failure and retry', () => {
     expect(progress.filter((p) => p > 0 && p < 100).length, 'the bar moves while the clay is modelled').toBeGreaterThan(2);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     await expect(page.getByTestId('hud-score')).toHaveText('0');
-    await expect(page.locator('canvas')).toHaveCount(1);
+    await expect(page.locator('canvas[data-backend]')).toHaveCount(1);
   });
 
   test('a failure can be abandoned back to the menu', async ({ page }) => {

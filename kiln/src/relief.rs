@@ -23,6 +23,13 @@ pub struct Relief {
 const LAMP: [f32; 3] = [-0.55, -0.60, 0.58];
 const FAR: f32 = 1.0e12;
 
+/// Noise per pixel, 0 to 1.
+fn speck(x: usize, y: usize) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    ((h ^ (h >> 13)) & 0xFFFF) as f32 / 65535.0
+}
+
 /// Exact squared distances along one line (Felzenszwalb and Huttenlocher).
 fn line(f: &[f32], out: &mut [f32], v: &mut [usize], z: &mut [f32]) {
     let n = f.len();
@@ -170,7 +177,8 @@ pub fn bake(mask: &[u8], w: usize, h: usize, r: &Relief, detail: &[u8], n: usize
             let rough = skin(px, py, 3);
             let shine = (m[0] * half[0] + m[1] * half[1] + m[2] * half[2]).max(0.0);
             let gloss = 0.16 * shine.powf(12.0 + 34.0 * (1.0 - rough)) * (1.3 - rough);
-            let cavity = 0.86 + 0.24 * skin(px, py, 2);
+            // A breath of film grain, so the interface sits in the same picture as the scene.
+            let cavity = (0.86 + 0.24 * skin(px, py, 2)) * (0.985 + 0.03 * speck(x, y));
             let light = [
                 0.40 + 0.92 * diffuse,
                 0.42 + 0.86 * diffuse,

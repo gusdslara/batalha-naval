@@ -10,6 +10,8 @@
   } from '../../game/config/settings';
   import Button from '../../ui/Button.svelte';
   import LanguageSwitcher from '../../ui/LanguageSwitcher.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import { focusHeading } from '../../ui/focusHeading';
   import { scrollCue } from '../../ui/scrollCue';
   import styles from './OptionsScreen.module.css';
@@ -72,9 +74,9 @@
   }
 </script>
 
-<section class={`clay ${styles.panel}`} aria-labelledby="options-title">
+<section class={`clay slap ${styles.panel}`} aria-labelledby="options-title" {@attach molded('navy', 'panel')}>
   <div class={styles.head}>
-    <h1 id="options-title" class={styles.heading} {@attach focusHeading}>{i18n.t.options.title}</h1>
+    <h1 id="options-title" class={styles.heading} {@attach focusHeading}><Letters text={i18n.t.options.title} /></h1>
     <LanguageSwitcher />
   </div>
   <form bind:this={formEl} novalidate onsubmit={submit} class={styles.form}>
@@ -207,8 +209,8 @@
     </div>
     <p role="status" class={styles.status}>{saved ? i18n.t.options.saved : ''}</p>
     <div class={styles.actions}>
-      <Button type="submit">{i18n.t.options.save}</Button>
-      <Button variant="secondary" onclick={() => appState.navigate('menu')}>{i18n.t.options.back}</Button>
+      <Button type="submit" text={i18n.t.options.save} />
+      <Button variant="secondary" data-back onclick={() => appState.navigate('menu')} text={i18n.t.options.back} />
     </div>
   </form>
 </section>

@@ -1,10 +1,7 @@
 .button {
   --radius: var(--radius-md);
-  --skin-corner: 34;
-  --skin-repeat: round stretch;
   border: 0;
   background: none;
-  cursor: pointer;
   width: 100%;
   min-height: 56px;
   /* Clears the rounded edge. */
@@ -14,20 +11,22 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-wrap: balance;
+  text-shadow: var(--emboss);
 }
 @media (hover: hover) {
   .button:hover:not(:disabled) { animation: wiggle 0.34s steps(2) 1; }
 }
 /* Pressed clay gives way: it gets wider and lower. */
-.button:active:not(:disabled) { translate: 0 3px; scale: 1.012 0.95; --lift: 0 3px 3px 3px rgb(8 10 18 / 0.35); }
-.button:disabled { cursor: not-allowed; opacity: 0.55; }
+.button:active:not(:disabled) { translate: 2px 3px; scale: 1.012 0.95; --lift: var(--lift-low); }
+.button:disabled { --lift: var(--lift-low); --bg: #574f62; color: var(--clay-cream); cursor: var(--cursor, not-allowed); }
 
-.primary { --bg: var(--clay-brass); --skin: var(--skin-brass); color: var(--ink); font-size: var(--step-1); }
-.secondary { --bg: var(--clay-wood); --skin: var(--skin-wood); color: var(--clay-cream); font-size: var(--step--1); min-height: 48px; padding: 4px 14px; letter-spacing: 0.04em; }
+.primary { --bg: var(--clay-brass); color: var(--ink); font-size: var(--step-1); text-shadow: var(--deboss); }
+.secondary { --bg: var(--clay-wood); color: var(--clay-cream); font-size: var(--step--1); min-height: 48px; padding: 4px 14px; letter-spacing: 0.04em; }
+.small { --bg: var(--clay-navy-deep); --lift: var(--lift-low); color: var(--clay-cream); font-size: var(--step--1); width: auto; min-height: var(--touch-min); padding: 2px 18px; letter-spacing: 0.02em; text-transform: none; }
 
 @media (max-height: 420px) {
   .primary { min-height: 48px; }
   .secondary { min-height: 44px; }
 }
 
-@keyframes wiggle { 0% { rotate: -0.25deg; } 50% { rotate: 0.25deg; } }
+@keyframes wiggle { 0% { rotate: -0.4deg; } 50% { rotate: 0.4deg; } }

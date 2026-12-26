@@ -119,11 +119,11 @@ export const lump = (x: number, y: number, r: number, uneven: number, seed: numb
  * Rounded rectangle whose sides bulge a little. The bulges start and end at the slice borders
  * (`corner` from each end), so nine-slice edges join without a step.
  */
-export function slab(x: number, y: number, w: number, h: number, r: number, corner: number, uneven: number): Array<[number, number]> {
+export function slab(x: number, y: number, w: number, h: number, r: number, corner: number, uneven: number, hand = 0): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   const bulge = (at: number, from: number, to: number, k: number) => {
     const t = (at - from) / (to - from);
-    return t <= 0 || t >= 1 ? 0 : uneven * (0.6 * Math.sin(t * Math.PI * 2 + 0) * Math.cos(k) + 0.4 * Math.sin(t * Math.PI * 4));
+    return t <= 0 || t >= 1 ? 0 : uneven * (0.6 * Math.sin(t * Math.PI * 2) * Math.cos(k + hand) + 0.4 * Math.sin(t * Math.PI * (hand ? 3 + (Math.round(hand + k) % 3) : 4)) * (hand ? Math.sin(hand * 1.3 + k * 2) : 1));
   };
   const arc = (cx: number, cy: number, from: number) => {
     for (let i = 0; i <= 14; i++) {
@@ -161,7 +161,7 @@ export function skinOverlay(kiln: Kiln, size: number, unit: number): HTMLCanvasE
   const g = context(c);
   const n = c.width;
   const pixels = kiln.relief({ width: n, height: n, data: new Uint8Array(n * n).fill(255) }, {
-    color: 0x808080, edge: 0.01, skin: 1.9 * unit, tile: n, lump: 0.9 * unit, spacing: 32 * unit, period: [n, n], seed: 4,
+    color: 0x808080, edge: 0.01, skin: 0, tile: n, lump: 1.5 * unit, spacing: 32 * unit, period: [n, n], seed: 4,
   });
   let mean = 0;
   for (let i = 0; i < pixels.length; i += 4) mean += pixels[i + 1]!;

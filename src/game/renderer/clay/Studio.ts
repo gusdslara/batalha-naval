@@ -57,7 +57,7 @@ export class Studio {
     const { lamp } = this;
     lamp.castShadow = quality.shadow > 0;
     lamp.shadow.mapSize.set(quality.shadow || 1, quality.shadow || 1);
-    lamp.shadow.radius = quality.shadow === 2048 ? 4 : 2.4;
+    lamp.shadow.radius = quality.shadow === 2048 ? 6.5 : 3.5;
     lamp.shadow.normalBias = 1.1;
     lamp.shadow.bias = -0.0005;
     const cells = quality.sea;
@@ -101,7 +101,6 @@ export class Studio {
     this.ratio = ratio;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height);
-    this.film.resize(width, height);
     return true;
   }
   clientWidth = 0;

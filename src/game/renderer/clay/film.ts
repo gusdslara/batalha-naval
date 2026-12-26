@@ -13,8 +13,9 @@ export class Film {
   private readonly lamp = uniform(1);
   private readonly seed = uniform(0);
   private readonly weave = uniform(new Vector2());
-  private readonly aspect = uniform(1);
   readonly flash = uniform(0);
+  /** 0 while the camera rolls, 1 while the work rests: the lamp goes down and the lens loses the table. */
+  readonly hold = uniform(0);
 
   constructor(
     private readonly renderer: WebGPURenderer,
@@ -29,22 +30,16 @@ export class Film {
     if (quality.lens) {
       // Shallow focus of a lens close to a small table: only at the upper and lower edge.
       const soft = gaussianBlur(picture, vec2(0.75), 3, { resolutionScale: 0.5 });
-      light = mix(seen.rgb, soft.rgb, smoothstep(0.385, 0.53, screenUV.y.sub(0.5).abs()));
+      light = mix(seen.rgb, soft.rgb, smoothstep(0.44, 0.56, screenUV.y.sub(0.5).abs()).mul(0.7).max(this.hold));
     }
-    const developed = renderOutput(vec4(light.mul(this.lamp), 1)).rgb;
+    const developed = renderOutput(vec4(light.mul(this.lamp).mul(this.hold.mul(0.52).oneMinus()), 1)).rgb;
     const grey = luminance(developed);
     const graded = mix(vec3(grey), developed, 1.14).mul(vec3(1.025, 1, 0.97)).add(vec3(0.012, 0.01, 0.016));
-    const corner = screenUV.sub(0.5).mul(vec2(this.aspect, 1)).length();
-    const shaded = graded.mul(smoothstep(0.5, 1.25, corner).mul(0.26).oneMinus());
     const noise = hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(1741)).add(this.seed.mul(7919))).sub(0.5);
     const body = smoothstep(0, 0.35, grey).mul(smoothstep(0.75, 1, grey).oneMinus()).mul(0.7).add(0.3);
-    const printed = shaded.add(noise.mul(quality.name === 'test' ? 0 : 0.042).mul(body));
+    const printed = graded.add(noise.mul(quality.name === 'test' ? 0 : 0.042).mul(body));
     this.pipeline = new RenderPipeline(renderer, vec4(mix(printed, vec3(1, 0.97, 0.9), this.flash), 1));
     this.pipeline.outputColorTransform = false;
-  }
-
-  resize(width: number, height: number) {
-    this.aspect.value = Math.min(2.1, width / height);
   }
 
   /** The next picture: `take` counts poses, `picture` counts frames of film. */

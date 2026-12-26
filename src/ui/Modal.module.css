@@ -16,7 +16,8 @@
   background: none;
 }
 .dialog[open] { display: flex; flex-direction: column; }
-.dialog::backdrop { background: rgb(12 22 38 / 0.6); }
+/* The lamp goes down instead of a veil (Film.hold, and the data-* rules of the screen behind). */
+.dialog::backdrop { background: none; }
 .title { margin: 0 0 2px; text-align: center; font-size: var(--step-2); line-height: 1.15; letter-spacing: 0.06em; text-transform: uppercase; }
 .footer { padding: 6px 0 10px; }
 @media (max-width: 380px) { .dialog { padding-inline: 20px; } }

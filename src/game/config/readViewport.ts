@@ -1,7 +1,6 @@
+import { device, fingersSteer } from '../input/inputDevice';
 import type { ViewportInfo } from './controlLayout';
 
-/** Devices that get touch controls. Every stylesheet and test uses this same query. */
-export const TOUCH_QUERY = '(pointer: coarse), (hover: none)';
 
 /** The screen as the layout sees it: canvas size, safe-area insets and whether fingers steer. */
 export function readViewport(width: number, height: number): ViewportInfo {
@@ -13,5 +12,5 @@ export function readViewport(width: number, height: number): ViewportInfo {
   const px = (value: string) => parseFloat(value) || 0;
   const insets = { top: px(style.paddingTop), right: px(style.paddingRight), bottom: px(style.paddingBottom), left: px(style.paddingLeft) };
   probe.remove();
-  return { width, height, insets, touch: matchMedia(TOUCH_QUERY).matches };
+  return { width, height, insets, touch: fingersSteer(), touchable: device.touchable, fingerFirst: device.fingerFirst };
 }

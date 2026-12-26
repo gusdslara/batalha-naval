@@ -5,6 +5,8 @@
   import { audio } from '../../game/audio/AudioEngine';
   import { icons } from '../../ui/icons.svelte';
   import Button from '../../ui/Button.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import LanguageSwitcher from '../../ui/LanguageSwitcher.svelte';
   import ControlsGuide from './ControlsGuide.svelte';
   import LeaderboardPanel, { type LeaderboardTab } from '../leaderboard/LeaderboardPanel.svelte';
@@ -42,39 +44,39 @@
 </script>
 
 <!-- On narrow or short screens the open log takes the place of the menu (MainMenu.module.css). -->
-<div class={styles.layout} data-log={tab ? '' : undefined}>
-  <section class={`clay ${styles.panel}`} aria-labelledby="menu-title">
+<div class={styles.layout} data-log={tab ? '' : undefined} data-lab={labOpen || undefined}>
+  <section class={`clay slap ${styles.panel}`} aria-labelledby="menu-title" {@attach molded('navy', 'panel')}>
     <div class={styles.brand}>
       <h1 id="menu-title" class={styles.title} {@attach focusHeading}>
         <img src={icons.title} alt="Pirate Battle" width="384" height="128" />
       </h1>
-      <p class={styles.tagline}>{fmt(i18n.t.menu.ahoy, { name: captainLabel(appState.player.playerName) })}</p>
+      <p class={styles.tagline}><Letters text={fmt(i18n.t.menu.ahoy, { name: captainLabel(appState.player.playerName) })} /></p>
     </div>
     <div class={styles.commands}>
       <div class={styles.langRow}>
         <LanguageSwitcher />
       </div>
       <div class={styles.actions}>
-        <Button onclick={appState.startMatch}>{i18n.t.menu.play}</Button>
-        <Button onclick={() => appState.navigate('options')}>{i18n.t.menu.options}</Button>
+        <Button onclick={appState.startMatch} text={i18n.t.menu.play} />
+        <Button variant="secondary" onclick={() => appState.navigate('options')} text={i18n.t.menu.options} />
       </div>
       <div class={styles.tabs} role="group" aria-label={i18n.t.menu.captainsLog}>
         <Button
           variant="secondary"
+          dye={tab === 'ranking' ? 'deep' : undefined}
           aria-expanded={tab === 'ranking'}
           aria-controls={tab ? 'captains-log' : undefined}
           onclick={(event) => toggle('ranking', event)}
-        >
-          {i18n.t.menu.ranking}
-        </Button>
+          text={i18n.t.menu.ranking}
+        />
         <Button
           variant="secondary"
+          dye={tab === 'history' ? 'deep' : undefined}
           aria-expanded={tab === 'history'}
           aria-controls={tab ? 'captains-log' : undefined}
           onclick={(event) => toggle('history', event)}
-        >
-          {i18n.t.menu.history}
-        </Button>
+          text={i18n.t.menu.history}
+        />
       </div>
       {#if pending > 0}
         <div class={styles.pending} role="status">
@@ -83,9 +85,7 @@
               ? i18n.t.menu.waitingSyncOne
               : fmt(i18n.t.menu.waitingSyncMany, { count: pending })}
           </span>
-          <button type="button" class={styles.linkButton} onclick={() => outbox.retryAll()}>
-            {i18n.t.menu.retryNow}
-          </button>
+          <Button variant="small" onclick={() => outbox.retryAll()} text={i18n.t.menu.retryNow} />
         </div>
       {/if}
     </div>
@@ -105,9 +105,7 @@
         </p>
       {/if}
       <ControlsGuide />
-      <button type="button" class={styles.labButton} onclick={() => (labOpen = true)}>
-        {i18n.t.menu.networkLab}
-      </button>
+      <Button variant="small" class={styles.labButton} onclick={() => (labOpen = true)} text={i18n.t.menu.networkLab} />
     </div>
   </section>
   {#if tab}

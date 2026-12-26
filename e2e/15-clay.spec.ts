@@ -21,7 +21,7 @@ test.describe('15 · The clay scene', () => {
       const errors = collectConsoleErrors(page);
       await openApp(page, { seed: 7, spawnIntervalSec: 10, query });
       await startMatch(page);
-      await expect(page.locator('canvas')).toHaveAttribute('data-backend', backend);
+      await expect(page.locator('canvas[data-backend]')).toHaveAttribute('data-backend', backend);
       const from = (await state(page)).playerOnScreen;
       await expect.poll(() => woodAt(page, from.x, from.y)).toBeGreaterThan(0.1);
 

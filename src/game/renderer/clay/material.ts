@@ -110,20 +110,27 @@ const LIP = 0.17;
 /** Sheets of blue clay laid over each other like tiles; every few takes somebody nudges them. */
 export function seaMaterial(plain: Texture, printed: Texture) {
   const m = new ClayMaterial({ metalness: 0 });
-  const pose = floor(uTake.div(2)).mod(4).mul(uAlive).mul(Math.PI / 2);
+  const pose = floor(uTake.div(2)).mod(8).mul(uAlive).mul(Math.PI / 4);
 
   const sheet = (at: Node<'vec2'>) => {
-    const wobble = sin(at.x.mul(0.0105)).mul(20).add(sin(at.x.mul(0.026).add(1.3)).mul(9));
+    // Warped along both axes: every sheet is cut by hand, some wide and some narrow, and they never cross.
+    const wobble = sin(at.x.mul(0.0105)).mul(20).add(sin(at.x.mul(0.026).add(1.3)).mul(9))
+      .add(sin(at.x.mul(0.0043).add(at.y.mul(0.011))).mul(22))
+      .add(sin(at.y.mul(0.019).sub(at.x.mul(0.0071)).add(2.1)).mul(13));
     const s = at.y.add(wobble).div(SHEET);
     const row = floor(s);
     const f = fract(s);
-    const slide = at.x.add(sin(pose.add(row.mul(1.9))).mul(3));
-    const swell = sin(slide.mul(0.031).add(row.mul(2.1))).mul(0.5).add(0.5);
-    const back = f.div(1 - LIP).clamp().pow(1.7);
-    const over = f.sub(1 - LIP).div(LIP).clamp();
+    const way = fract(row.mul(0.5)).greaterThan(0.25).select(float(1), float(-1));
+    const slide = at.x.add(sin(pose.add(row.mul(1.9))).mul(5));
+    // The belly of the lip travels: eight poses, then the same again.
+    const swell = sin(slide.mul(0.031).add(row.mul(2.1)).add(pose.mul(way))).mul(0.5).add(0.5);
+    const rolled = sin(at.x.mul(0.013).add(row.mul(3.7))).mul(0.5).add(sin(at.x.mul(0.041).add(row.mul(1.3))).mul(0.28)).mul(0.36).add(1).mul(LIP);
+    const edge = rolled.oneMinus();
+    const back = f.div(edge).clamp().pow(1.7);
+    const over = f.sub(edge).div(rolled).clamp();
     const lip = sqrt(over.mul(over).oneMinus().max(0));
-    const height = f.lessThan(1 - LIP).select(back, lip).mul(swell.mul(5).add(9)).add(sin(pose.add(row)).mul(0.35));
-    return { row, f, swell, height };
+    const height = f.lessThan(edge).select(back, lip).mul(swell.mul(6).add(8)).add(sin(pose.add(row)).mul(0.35));
+    return { row, f, s, swell, height, edge };
   };
 
   const at = uSea.xy.add(positionGeometry.xz.mul(uSea.zw));
@@ -143,16 +150,20 @@ export function seaMaterial(plain: Texture, printed: Texture) {
   // Prints only here and there: everywhere they would be wallpaper.
   const touched = smoothstep(0.05, 0.4, mx_noise_float(vec3(p.div(170), here.row.mul(3.1))));
   const skin = mix(fine, prints, touched);
-  const slope = skin.xy.mul(2).sub(1).mul(1.05).add(wide.xy.mul(2).sub(1).mul(0.8));
+  const slope = skin.xy.mul(2).sub(1).mul(1.05).add(wide.xy.mul(2).sub(1).mul(0.3));
   m.normalNode = transformNormalToView(vec3(dx.negate().add(slope.x), 1, dz.negate().add(slope.y)).normalize());
 
   const tone = fract(here.row.mul(0.381966));
   const deep = mix(vec3(0.010, 0.145, 0.33), vec3(0.018, 0.255, 0.43), tone);
   const pale = vec3(0.24, 0.62, 0.70);
   // The lip is another, paler clay, rolled onto the edge of the sheet.
-  const crest = smoothstep(0.755, 0.80, here.f.add(mx_noise_float(vec3(p.div(26), here.row)).mul(0.02))).mul(here.swell.mul(0.5).add(0.22));
-  const marble = mx_noise_float(vec3(p.div(vec2(90, 26)), here.row));
-  const base = mix(deep, pale, crest).mul(marble.mul(0.1).add(1));
+  const crest = smoothstep(-0.075, -0.03, here.f.sub(here.edge).add(mx_noise_float(vec3(p.div(26), here.row)).mul(0.045))).mul(here.swell.mul(0.5).add(0.26));
+  // Two blues that were kneaded together and rolled out: streaks along the sheet.
+  const marble = mx_noise_float(vec3(p.x.div(120), here.s.mul(3), here.row));
+  // They bend with the edge of the sheet, for that is the way it was rolled.
+  const streak = smoothstep(-0.05, 0.5, mx_noise_float(vec3(p.x.div(210).add(17), here.s.mul(3.4), here.row.mul(1.7))));
+  const kneaded = mix(deep, mix(deep, pale, 0.17), streak);
+  const base = mix(kneaded, pale, crest).mul(marble.mul(0.16).add(1));
   // A sheet lies in the shade of the lip above it.
   // Both sides of the joint fall into the dark: a crease, without jagged pixels where the sheet ends.
   const open = smoothstep(-0.02, 0.17, here.f).mul(smoothstep(0.93, 1, here.f).oneMinus());

@@ -284,7 +284,8 @@ export class BattleRenderer {
     const top = this.view.top + 10 * this.labelScale;
     const bar = Math.max(p.y - this.barLift(ship?.heading ?? 0), top);
     const over = bar - 26 * this.labelScale;
-    this.floaters.spawn(this.kit, text, p.x, over < top ? bar + 30 * this.labelScale : over, tint, { size: size * this.labelScale, target });
+    const under = over < top;
+    this.floaters.spawn(this.kit, text, p.x, under ? bar + 32 * this.labelScale : over, tint, { size: size * this.labelScale, climb: under ? -1 : 1, target });
   }
 
   /** Score counter in stage space; the top right corner while nobody says where it is. */
@@ -399,7 +400,11 @@ export class BattleRenderer {
       frozen = mode === 'live' && this.camera.update(dt);
       this.floaters.update(dt, this.beat);
     }
-    this.studio.shake(this.camera.offset.x, this.camera.offset.y);
+    // Pause: the lamp goes down in three poses, and comes back at once.
+    const { hold } = this.studio.film;
+    hold.value = mode !== 'paused' ? 0 : Math.min(1, hold.value + (this.options.reducedMotion ? 1 : dt * 4));
+    // The camera is moved between two pictures of the film, never during one.
+    if (this.advanced || mode === 'manual') this.studio.shake(this.camera.offset.x, this.camera.offset.y);
     this.studio.film.flash.value = this.camera.flash;
     if (!frozen) {
       if (mode !== 'paused') {
@@ -655,7 +660,7 @@ export class BattleRenderer {
     this.kit.piece(backing)?.put({ ...under, size: s * under.scale, hand: ship.id, boil: 0.2 });
     if (ratio <= 0) return;
     const front = this.over(x - ((1 - ratio) * width * s) / 2, y, SIGN_HEIGHT + 3);
-    this.kit.piece(fill)?.put({ ...front, size: s * front.scale, stretch: [ratio, 1, 1], tint, glow: 0.3, hand: ship.id + 3, boil: 0.15 });
+    this.kit.piece(fill)?.put({ ...front, size: s * front.scale, stretch: [ratio, 1, 1], tint, glow: 0.08, hand: ship.id + 3, boil: 0.15 });
   }
 
   /** Chasers show a "!" above their bar once they are close enough to commit to a ram. Stage coordinates. */
@@ -707,11 +712,11 @@ export class BattleRenderer {
       const march = this.options.reducedMotion ? 0 : (this.beat % 3) * 5;
       for (let d = HULL.bow + 4 + march; d < length; d += 15) {
         const bead = this.over(from.x + Math.cos(angle) * d, from.y + Math.sin(angle) * d, GUN_HEIGHT);
-        this.kit.piece('ball')?.put({ x: bead.x, y: bead.y, z: bead.z, turn: angle, size: 2.9, stretch: [1.7, 0.8, 0.9], tint: CLAY.red, glow: 0.6, boil: 0.1, hand: d });
+        this.kit.piece('ball')?.put({ x: bead.x, y: bead.y, z: bead.z, turn: angle, size: 2.9, stretch: [1.7, 0.8, 0.9], tint: CLAY.red, glow: 0.2, boil: 0.1, hand: d });
       }
       const ready = Math.max(0, e.cooldowns.front) / SHOOTER_WINDUP_SEC;
       const ring = this.over(target.x, target.y, SIGN_HEIGHT - 12);
-      this.kit.piece('reticle')?.put({ x: ring.x, y: ring.y, z: ring.z, turn: e.id + ready, size: ((36 + ready * 28) / RING_RADIUS) * ring.scale, glow: 0.4, boil: 0.2 });
+      this.kit.piece('reticle')?.put({ x: ring.x, y: ring.y, z: ring.z, turn: e.id + ready, size: ((36 + Math.ceil(ready * 7) * 4) / RING_RADIUS) * ring.scale, glow: 0.15, boil: 0.2 });
     }
   }
 

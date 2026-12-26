@@ -110,6 +110,13 @@ Details:
 - `TouchHelm` is a pure state machine without DOM: one finger owns the stick until it lifts, with a dead zone of 18 %; from 45 % of the travel the ship also sails. Cannons use pointer capture, so every finger is tracked on its own. `touch-action: none` prevents browser gestures.
 - Pausing disables input and clears everything held. `syncCovered()` tells the UI which controls hide a living ship, so they can fade.
 
+**Which device is in use** is a different question from what the device can do. `inputMode.ts` (pure, tested) decides it from what really happens, and `inputDevice.ts` feeds it with one set of listeners and writes the answer to `<html data-input="touch | mouse | keyboard | gamepad">`:
+
+- The stick and the cannons are on screen only in `touch` mode. A key, a gamepad button or a mouse hides them; the next finger brings them back at once.
+- Media queries such as `(pointer: coarse)` only make the first guess. They are not trusted alone: touch laptops, virtual machines and phones with a gamepad all report them.
+- `device.fingerFirst` and `device.touchable` are fixed for the visit: they set the size of the plates and keep islands clear of the controls, so a change of hands never moves the sea.
+- `ui/padMenu.ts` lets a gamepad walk through menus and dialogs. Losing the gamepad that steers pauses the match, `keepAwake.ts` keeps the screen lit and `haptics.ts` knocks in the hand when the ship is hit.
+
 ## 8. Persistence (localStorage)
 
 | Key | Content | Written by |

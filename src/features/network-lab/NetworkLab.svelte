@@ -38,7 +38,7 @@
 </script>
 
 {#snippet footer()}
-  <Button onclick={onClose}>{i18n.t.lab.close}</Button>
+  <Button onclick={onClose} text={i18n.t.lab.close} />
 {/snippet}
 
 <Modal title={i18n.t.lab.title} onCancel={onClose} class={styles.lab} {footer}>
@@ -76,15 +76,14 @@
   </label>
   <p role="status" class={styles.notice}>{notice}</p>
   <div class={styles.actions}>
-    <Button variant="secondary" onclick={resetAll}>{i18n.t.lab.resetServer}</Button>
+    <Button variant="secondary" onclick={resetAll} text={i18n.t.lab.resetServer} />
     <Button
       variant="secondary"
       onclick={() => {
         outbox.clear();
         notice = i18n.t.lab.noticeCleared;
       }}
-    >
-      {i18n.t.lab.clearPending}
-    </Button>
+      text={i18n.t.lab.clearPending}
+    />
   </div>
 </Modal>

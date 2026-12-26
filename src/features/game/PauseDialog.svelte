@@ -24,7 +24,9 @@
         ? i18n.t.game.pauseHidden
         : reason === 'orientation'
           ? i18n.t.game.pauseOrientation
-          : i18n.t.game.pauseManual,
+          : reason === 'gamepad'
+            ? i18n.t.game.pauseGamepad
+            : i18n.t.game.pauseManual,
   );
 
   let confirmQuit = $state(false);
@@ -54,16 +56,16 @@
     <div role="group" aria-label={i18n.t.game.confirmLeaveGroup}>
       <p id="pause-reason" class={styles.text}>{i18n.t.game.confirmLeaveText}</p>
       <div class={styles.actions}>
-        <Button onclick={stay} autofocus>{i18n.t.game.stay}</Button>
-        <Button variant="secondary" onclick={onQuit}>{i18n.t.game.leave}</Button>
+        <Button onclick={stay} autofocus text={i18n.t.game.stay} />
+        <Button variant="secondary" onclick={onQuit} text={i18n.t.game.leave} />
       </div>
     </div>
   {:else}
     <p id="pause-reason" class={styles.text}>{reasonText}</p>
     <div class={styles.actions}>
-      <Button class={styles.wide} onclick={onResume} autofocus={!stayed}>{i18n.t.game.resume}</Button>
-      <Button variant="secondary" onclick={onRestart}>{i18n.t.game.restart}</Button>
-      <Button variant="secondary" onclick={() => (confirmQuit = true)} autofocus={stayed}>{i18n.t.game.mainMenu}</Button>
+      <Button class={styles.wide} onclick={onResume} autofocus={!stayed} text={i18n.t.game.resume} />
+      <Button variant="secondary" onclick={onRestart} text={i18n.t.game.restart} />
+      <Button variant="secondary" onclick={() => (confirmQuit = true)} autofocus={stayed} text={i18n.t.game.mainMenu} />
     </div>
   {/if}
 </Modal>

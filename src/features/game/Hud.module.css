@@ -29,9 +29,6 @@
 .health,
 .counter {
   --radius: 18px;
-  --skin: var(--skin-navy);
-  --skin-corner: 34;
-  --skin-repeat: round stretch;
   height: var(--pill);
   display: flex;
   align-items: center;
@@ -46,25 +43,25 @@
   min-width: 0;
   height: 18px;
   border-radius: 9px;
-  background: #1a2440 var(--clay-tex);
-  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
+  border: 1px solid transparent;
+  border-image: var(--skin-hollow-strip) calc(13 * var(--dpr, 1)) fill / 13px / 3px round stretch;
 }
-.healthBar span {
+.fill {
   position: absolute;
   inset: 1px auto 1px 0;
   width: calc(var(--hp) * 100%);
   transition: width 120ms steps(2);
 }
-.healthBar span::after {
+.fill::after {
   content: '';
   position: absolute;
   inset: -6px;
   border: 1px solid transparent;
   border-image: var(--strip, var(--skin-strip-good)) calc(13 * var(--dpr, 1)) fill / 13px / 0 stretch;
 }
-.health[data-tone='warn'] .healthBar span { --strip: var(--skin-strip-warn); }
-.health[data-tone='bad'] .healthBar span { --strip: var(--skin-strip-bad); }
-/* Dark thread around the digits keeps them readable over every health colour. */
+.health[data-tone='warn'] .fill { --strip: var(--skin-strip-warn); }
+.health[data-tone='bad'] .fill { --strip: var(--skin-strip-bad); }
+/* Dark clay under the digits keeps them readable over every health colour. */
 .healthBar b {
   position: absolute;
   inset: 0;
@@ -74,8 +71,6 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  -webkit-text-stroke: 3.5px #16203a;
-  paint-order: stroke fill;
 }
 
 .right { flex: none; display: flex; align-items: center; gap: 7px; }
@@ -89,9 +84,7 @@
   .healthBar { height: 20px; border-radius: 10px; }
   .healthBar b { font-size: 14px; }
 }
-.counter[data-warning] { --skin: var(--skin-red); }
-/* Darker clay for the last seconds: cream on the plain red is only 4:1. */
-.counter[data-warning]::before, .counter[data-warning]::after { filter: brightness(0.76); }
+.counter[data-warning] { --bg: #8e2a22; }
 
 .pause {
   flex: none;
@@ -101,14 +94,21 @@
   border: 0;
   display: grid;
   place-items: center;
-  cursor: pointer;
   pointer-events: auto;
 }
-.pause:disabled { opacity: 0.6; cursor: default; }
+.pause:disabled { --disc: var(--disc-spent); cursor: var(--cursor, default); }
 
-/* A live ship is under the plate: let it show through. */
-.health, .right, .weapons { transition: opacity 120ms linear; }
-.health[data-covered], .right[data-covered], .weapons[data-covered] { opacity: 0.4; }
+/* A live ship is under the plate: the slab is lifted off and only a coil around it stays. */
+.health[data-covered] > :global(.mold), .right[data-covered] :global(.mold) { visibility: hidden; }
+.health[data-covered]::before, .right[data-covered] .counter::before { visibility: hidden; }
+.health[data-covered]::after, .right[data-covered] .counter::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border: 1px solid transparent;
+  border-image: var(--skin-ring-navy) calc(34 * var(--dpr, 1)) fill / 34px / 0 round stretch;
+}
+.right[data-covered] .pause, .weapons[data-covered] .weapon { --disc: var(--disc-ring-brass); }
 
 /* Folded phones: the plates come closer and the heart goes, so the digits of the health keep their room. */
 @media (max-width: 319px) {
@@ -138,11 +138,10 @@
   display: grid;
   place-items: center;
 }
-.weapon[data-ready='false']::before { filter: saturate(0.3) brightness(0.66); }
-.weapon[data-ready='false'] img { opacity: 0.6; }
+.weapon[data-ready='false'] { --disc: var(--disc-spent); }
 
-/* Same query as TOUCH_QUERY in config/readViewport.ts: there the touch buttons show the reload. */
-@media (pointer: coarse), (hover: none) {
+/* While fingers play, the touch buttons show the reload (input/inputDevice.ts writes data-input). */
+:global(:root[data-input='touch']) {
   .weapons { display: none; }
 }
 

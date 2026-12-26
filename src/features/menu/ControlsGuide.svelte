@@ -1,6 +1,8 @@
 <script lang="ts">
   import { i18n } from '../../i18n/index.svelte';
   import { icons } from '../../ui/icons.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import styles from './MainMenu.module.css';
 
   let gamepadConnected = $state(false);
@@ -42,7 +44,7 @@
 
 <section class={styles.controls} aria-labelledby="controls-title">
   <h2 id="controls-title" class={styles.controlsTitle}>
-    <span>{i18n.t.controls.title}</span>
+    <Letters text={i18n.t.controls.title} />
     {#if gamepadConnected}
       <span class={styles.gamepadBadge}>{i18n.t.controls.gamepadConnected}</span>
     {/if}
@@ -52,7 +54,7 @@
       <div class={styles.controlRow}>
         <dt>
           {#each klist as k (k)}
-            <kbd>{k}</kbd>
+            <kbd class="clay" {@attach molded('brass', 'key')}>{k}</kbd>
           {/each}
         </dt>
         <dd>{action}</dd>
@@ -73,9 +75,11 @@
   </dl>
   <p class={`${styles.extraHint} ${styles.mouseOnly}`}>{i18n.t.controls.mouseHint}</p>
   {#if gamepadConnected}
-    <p class={styles.extraHint}>
-      {i18n.t.controls.gamepadMove} · {i18n.t.controls.gamepadBow} · {i18n.t.controls.gamepadBroadsides} · {i18n.t.controls.gamepadPause}
-    </p>
+    <ul class={styles.padOnly}>
+      {#each [i18n.t.controls.gamepadMove, i18n.t.controls.gamepadBow, i18n.t.controls.gamepadBroadsides, i18n.t.controls.gamepadPause] as line (line)}
+        <li>{line}</li>
+      {/each}
+    </ul>
   {/if}
   <p class={`${styles.extraHint} ${styles.touchHint}`}>{i18n.t.controls.touchHint}</p>
 </section>

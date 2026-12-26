@@ -36,7 +36,8 @@ export async function openApp(page: Page, setup: Setup = {}) {
 }
 
 export async function startMatch(page: Page) {
-  await page.getByRole('button', { name: 'Play' }).click();
+  const play = page.getByRole('button', { name: 'Play' });
+  await ((await isTouch(page)) ? play.tap() : play.click()); // a click is a mouse: it would hide the touch controls
   await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
   // From here on, time only moves when the test advances it.
   await page.evaluate(() => window.__PIRATE_BATTLE_TEST__!.setManualClock(true));
@@ -80,8 +81,8 @@ interface TouchState {
 }
 const touchStates = new WeakMap<Page, TouchState>();
 
-/** Same query as the app (TOUCH_QUERY in src/game/config/readViewport.ts). */
-export const isTouch = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse), (hover: none)').matches);
+/** The device of the project, not the mode of the moment: that one follows the last device used (inputMode.ts). */
+export const isTouch = (page: Page) => page.evaluate(() => navigator.maxTouchPoints > 0);
 
 async function touchState(page: Page): Promise<TouchState | null> {
   if (!(await isTouch(page))) return null;
@@ -89,6 +90,11 @@ async function touchState(page: Page): Promise<TouchState | null> {
   if (!t) {
     t = { cdp: await page.context().newCDPSession(page), fingers: new Map(), helmKeys: new Set(), nextId: 1 };
     touchStates.set(page, t);
+  }
+  // A .click() earlier in the test was a mouse: a finger on the open sea brings the controls back.
+  if (await page.evaluate(() => document.querySelector('[data-match]') !== null && document.documentElement.dataset.input !== 'touch')) {
+    const { width, height } = page.viewportSize()!;
+    await page.touchscreen.tap(width / 2, height / 2);
   }
   return t;
 }

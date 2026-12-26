@@ -2,6 +2,8 @@
   import { i18n } from '../../i18n/index.svelte';
   import type { HudState } from '../../game/GameSession';
   import { icons } from '../../ui/icons.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import styles from './Hud.module.css';
 
   const formatClock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -29,7 +31,7 @@
 
 <header class={styles.hud} aria-label={i18n.t.game.matchStatus}>
   <div class={styles.bar}>
-    <div class={`clay ${styles.health}`} data-tone={tone} data-covered={hud.covered.hudLeft || undefined}>
+    <div class={`clay ${styles.health}`} data-tone={tone} data-covered={hud.covered.hudLeft || undefined} {@attach molded('navy', 'plate')}>
       <img src={icons.iconHeart} alt="" width="26" height="26" />
       <div
         class={styles.healthBar}
@@ -39,24 +41,24 @@
         aria-valuemax={hud.maxHp}
         aria-valuenow={hud.hp}
       >
-        {#if ratio > 0}<span style={`--hp: ${ratio}`}></span>{/if}
-        <b data-testid="hud-health">{hud.hp}/{hud.maxHp}</b>
+        {#if ratio > 0}<span class={styles.fill} style={`--hp: ${ratio}`}></span>{/if}
+        <b data-testid="hud-health"><Letters text={`${hud.hp}/${hud.maxHp}`} backed tabular /></b>
       </div>
     </div>
 
     <div class={styles.right} data-covered={hud.covered.hudRight || undefined}>
-      <div class={`clay ${styles.counter}`}>
+      <div class={`clay ${styles.counter}`} {@attach molded('navy', 'plate')}>
         <img src={icons.iconScore} alt="" width="26" height="26" />
         <span class="visually-hidden">{i18n.t.game.score}</span>
         {#key hud.score}
-          <span class={`${styles.value} ${styles.score} ${styles.bump}`} data-testid="hud-score">{hud.score}</span>
+          <span class={`${styles.value} ${styles.score} ${styles.bump}`} data-testid="hud-score"><Letters text={String(hud.score)} tabular /></span>
         {/key}
       </div>
-      <div class={`clay ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined}>
+      <div class={`clay ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined} {@attach molded(hud.remainingSec <= 10 ? 'alarm' : 'navy', 'plate')}>
         <img src={icons.iconTime} alt="" width="26" height="26" />
         <span class="visually-hidden">{i18n.t.game.timeLeft}</span>
         <span class={`${styles.value} ${styles.time}`} data-testid="hud-time">
-          <time datetime={`PT${hud.remainingSec}S`}>{formatClock(hud.remainingSec)}</time>
+          <time datetime={`PT${hud.remainingSec}S`}><Letters text={formatClock(hud.remainingSec)} tabular /></time>
         </span>
       </div>
       <button

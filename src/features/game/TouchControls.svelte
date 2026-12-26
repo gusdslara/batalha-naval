@@ -3,6 +3,7 @@
   import { i18n } from '../../i18n/index.svelte';
   import type { GameSession, HudState } from '../../game/GameSession';
   import type { Control } from '../../game/input/bindings';
+  import { fingersSteer, inputMode } from '../../game/input/inputDevice';
   import { HELM_IDLE, TouchHelm, type HelmView } from '../../game/input/TouchHelm';
   import { icons } from '../../ui/icons.svelte';
   import styles from './TouchControls.module.css';
@@ -49,6 +50,9 @@
     if (!running) untrack(releaseAll);
   });
   $effect(() => releaseAll);
+  $effect(() => inputMode.subscribe(() => {
+    if (!fingersSteer()) releaseAll();
+  }));
 
   function onStickDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
     if (!running) return;

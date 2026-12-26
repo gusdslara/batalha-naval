@@ -3,6 +3,8 @@
   import { i18n, fmt } from '../../i18n/index.svelte';
   import Button from '../../ui/Button.svelte';
   import RecordStatus from '../records/RecordStatus.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import { focusHeading } from '../../ui/focusHeading';
   import { formatDuration } from '../../ui/format';
   import styles from './ResultScreen.module.css';
@@ -12,13 +14,13 @@
 </script>
 
 {#if !record}
-  <section class={`clay ${styles.panel}`}>
+  <section class={`clay slap ${styles.panel}`} {@attach molded('navy', 'panel')}>
     <h1 class={styles.reason} {@attach focusHeading}>{i18n.t.result.noMatch}</h1>
-    <Button onclick={() => appState.navigate('menu')}>{i18n.t.result.mainMenu}</Button>
+    <Button onclick={() => appState.navigate('menu')} text={i18n.t.result.mainMenu} />
   </section>
 {:else}
-  <section class={`clay ${styles.panel}`} aria-labelledby="result-title">
-    <h1 id="result-title" class={styles.title} {@attach focusHeading}>{won ? i18n.t.result.timeUpTitle : i18n.t.result.sunkTitle}</h1>
+  <section class={`clay slap ${styles.panel}`} aria-labelledby="result-title" {@attach molded('navy', 'panel')}>
+    <h1 id="result-title" class={styles.title} {@attach focusHeading}><Letters text={won ? i18n.t.result.timeUpTitle : i18n.t.result.sunkTitle} dye="brass" /></h1>
     <p class={styles.reason}>{won ? i18n.t.result.timeUpReason : i18n.t.result.sunkReason}</p>
     <dl class={styles.stats}>
       <div>
@@ -42,8 +44,8 @@
     </p>
     <RecordStatus matchId={record.matchId} />
     <div class={styles.actions}>
-      <Button onclick={appState.startMatch} autofocus>{i18n.t.result.playAgain}</Button>
-      <Button variant="secondary" onclick={() => appState.navigate('menu')}>{i18n.t.result.mainMenu}</Button>
+      <Button onclick={appState.startMatch} autofocus text={i18n.t.result.playAgain} />
+      <Button variant="secondary" data-back onclick={() => appState.navigate('menu')} text={i18n.t.result.mainMenu} />
     </div>
   </section>
 {/if}

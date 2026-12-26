@@ -5,6 +5,8 @@
   import Hud from './Hud.svelte';
   import PauseDialog from './PauseDialog.svelte';
   import TouchControls from './TouchControls.svelte';
+  import Letters from '../../ui/Letters.svelte';
+  import { molded } from '../../ui/clay/mold';
   import styles from './GameScreen.module.css';
 
   let {
@@ -38,7 +40,7 @@
 {/if}
 {#if hud.phase === 'ended'}
   <div class={styles.endBanner} aria-hidden="true">
-    <span class="clay">{hud.endReason === 'time_up' ? i18n.t.game.endTimeUp : i18n.t.game.endSunk}</span>
+    <span class="clay" {@attach molded('brass')}><Letters text={hud.endReason === 'time_up' ? i18n.t.game.endTimeUp : i18n.t.game.endSunk} dye="ink" stamped /></span>
   </div>
 {/if}
 <p class="visually-hidden" aria-live="polite" aria-atomic="true">

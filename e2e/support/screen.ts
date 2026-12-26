@@ -9,11 +9,11 @@ const SLACK = 0.5;
 
 /** The canvas is the screen: same origin, same size, no matter the shape of the window. */
 export async function expectCanvasFillsScreen(page: Page) {
-  await page.locator('canvas').waitFor(); // it joins the page with its first picture
+  await page.locator('canvas[data-backend]').waitFor(); // it joins the page with its first picture
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const all = document.querySelectorAll('canvas');
+        const all = document.querySelectorAll('canvas[data-backend]');
         const { left, top, right, bottom } = all[0]!.getBoundingClientRect();
         const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
         const { scrollWidth, scrollHeight } = document.documentElement;
@@ -71,7 +71,7 @@ export const CREASES = 0.005;
 
 /** Sea up to the last pixel on every side: no bars, no border, no brown table. */
 export async function expectSeaAtEveryEdge(page: Page) {
-  await page.locator('canvas').waitFor();
+  await page.locator('canvas[data-backend]').waitFor();
   const edges = await readEdges(page);
   expect(edges, JSON.stringify(edges)).toMatchObject({ warm: 0 });
   expect(edges.black).toBeLessThan(CREASES);

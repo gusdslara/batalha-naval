@@ -17,7 +17,7 @@ test.describe('4 · Front and broadside fire, damage, cooldown and score', () =>
     expect(fired).toHaveLength(1);
     await hold(page, 'Space', 400); // reload (0.45 s) completes while held
     expect((await events(page)).filter((e) => e.type === 'fired' && e.kind === 'player')).toHaveLength(2);
-    if (!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) {
+    if (await page.evaluate(() => document.documentElement.dataset.input !== 'touch')) {
       await expect(page.getByRole('listitem', { name: /Bow cannon \(Space\): reloading/ })).toBeVisible();
     }
   });

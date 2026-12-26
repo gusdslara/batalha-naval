@@ -50,8 +50,13 @@
   --fit-w: calc((100vw - var(--safe-left) - var(--safe-right)) / var(--ui));
   --fit-h: calc((100dvh - var(--safe-top) - var(--safe-bottom)) / var(--ui));
 
-  /* The sheet edge is baked into the skin; this is only its shadow on the table. */
-  --lift: 0 5px 5px 3px rgb(8 10 18 / 0.34), 0 13px 24px 3px rgb(8 10 18 / 0.36);
+  /* Shadow of a piece on the table: the lamp of the scene stands at the top left, and the sea colours it. */
+  --lift: 5px 6px 4px 1px rgb(6 26 62 / 0.46), 11px 14px 20px 2px rgb(6 26 62 / 0.3);
+  --lift-low: 2px 3px 3px 1px rgb(6 16 44 / 0.5), 4px 6px 9px 1px rgb(6 16 44 / 0.26);
+  /* Small print is pressed out of the sheet: lit from the top left, dark at the bottom right. */
+  --emboss: -0.5px -0.6px 0 rgb(255 250 235 / 0.3), 0.9px 1.2px 0 rgb(9 14 34 / 0.7), 1.8px 2.6px 2.5px rgb(9 14 34 / 0.35);
+  /* On light clay the letters are dents. */
+  --deboss: 0.6px 0.8px 0 rgb(255 236 180 / 0.55), -0.4px -0.5px 0 rgb(70 40 0 / 0.45);
 
   color-scheme: dark;
 }
@@ -71,14 +76,25 @@ body {
   font-family: var(--font);
   font-weight: 500;
   -webkit-font-smoothing: antialiased;
+  text-shadow: var(--emboss);
   overflow: hidden;
+  /* Nothing here is a document: no text to mark, no picture to drag away. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: var(--cursor, auto);
 }
+input { user-select: text; -webkit-user-select: text; caret-color: var(--clay-brass); }
+::selection { background: var(--clay-brass); color: var(--ink); text-shadow: none; }
+img { -webkit-user-drag: none; }
+button, a, label, select, input[type='range'], input[type='checkbox'], input[type='radio'] { cursor: var(--cursor, pointer); }
 button, input, select { font: inherit; }
 button, a, label, input, select { touch-action: manipulation; }
 /* Headings take focus when a screen opens (see ui/focusHeading.ts); they are not controls. */
 h1:focus, h2:focus { outline: none; }
 
-/* Clay surface: ::after is the baked slab as a nine-slice, ::before the flat colour until it is ready.
+/* Clay surface: a canvas pressed in the exact size of the element (ui/clay/mold.ts) lies under its content;
+   ::before is its shadow, and the flat colour where there is no kiln.
    :where() keeps specificity at zero so component styles (position, radius…) always win. */
 :where(.clay) {
   position: relative;
@@ -89,19 +105,18 @@ h1:focus, h2:focus { outline: none; }
   content: '';
   position: absolute;
   inset: 5px;
-  z-index: -1;
+  z-index: -2;
   border-radius: calc(var(--radius, var(--radius-lg)) - 5px);
   background: var(--bg, var(--clay-navy));
   /* Cast from here, under the slab: no light shows between its uneven edge and the shadow. */
   box-shadow: var(--lift);
 }
-:where(.clay)::after {
-  content: '';
+.mold {
   position: absolute;
-  inset: calc(-1 * var(--lip-out));
   z-index: -1;
-  border: 1px solid transparent;
-  border-image: var(--skin, var(--skin-panel)) calc(var(--skin-corner, 44) * var(--dpr, 1)) fill / calc(var(--skin-corner, 44) * 1px) / 0 var(--skin-repeat, round);
+  inset: calc(-1 * var(--lip-out));
+  width: calc(100% + 2 * var(--lip-out));
+  height: calc(100% + 2 * var(--lip-out));
   pointer-events: none;
 }
 /* Round clay button: one baked disc, any size. */
@@ -113,24 +128,47 @@ h1:focus, h2:focus { outline: none; }
   z-index: -1;
   border-radius: 50%;
   background: var(--disc, var(--disc-brass, var(--clay-brass))) center / 100% 100% no-repeat;
-  filter: drop-shadow(0 3px 3px rgb(8 10 18 / 0.4));
+  filter: drop-shadow(2.5px 3.5px 2.5px rgb(6 26 62 / 0.5));
   pointer-events: none;
 }
 
-/* Form fields. Inputs cannot hold pseudo-elements, so the baked slab goes on their own border. */
+/* Words rolled letter by letter (ui/clay/lettering.ts). The text itself stays for screen readers. */
+.letters { display: inline; }
+.letters-line { text-shadow: none; }
+.letters-line canvas {
+  display: inline-block;
+  max-width: none;
+  /* The box is taller and wider than the letters: shadows and accents must fit. */
+  margin: -0.36em -0.2em -0.22em;
+  vertical-align: -0.22em;
+}
+.letters[data-set] > .letters-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .letters-line, .mold { display: none; }
+  .letters[data-set] > .letters-text { all: unset; }
+}
+
+/* Form fields. Inputs cannot hold other elements, so the hollow goes on their own border. */
 .clay-field {
   appearance: none;
   min-height: 48px;
   padding: 0 10px;
   color: var(--clay-cream);
+  text-shadow: var(--emboss);
   border: 6px solid transparent;
   border-radius: 18px;
-  border-image: var(--skin-deep) calc(34 * var(--dpr, 1)) fill / 34px / 14px round stretch;
-  background: var(--clay-navy-deep) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size) padding-box;
+  border-image: var(--skin-hollow) calc(34 * var(--dpr, 1)) fill / 34px / 14px round stretch;
+  background: none;
 }
 .clay-field[aria-invalid='true'] { outline: 2px solid var(--error); outline-offset: 1px; }
 .clay-field[aria-invalid='true']:focus-visible { outline-width: 4px; }
-select.clay-field { padding-right: 30px; }
 
 .clay-range {
   appearance: none;
@@ -141,24 +179,24 @@ select.clay-field { padding-right: 30px; }
   cursor: pointer;
 }
 .clay-range::-webkit-slider-runnable-track {
-  height: 16px;
-  border-radius: 8px;
-  background: var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size),
-    linear-gradient(90deg, var(--clay-brass) var(--level, 0%), #182848 0);
-  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
+  height: 18px;
+  border-radius: 9px;
+  background:
+    var(--skin-strip-warn) -6px center / calc(var(--level, 0%) + 12px) 26px no-repeat,
+    var(--skin-hollow-strip) center / calc(100% + 6px) 24px no-repeat;
 }
 .clay-range::-moz-range-track {
-  height: 16px;
-  border-radius: 8px;
-  background: var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size),
-    linear-gradient(90deg, var(--clay-brass) var(--level, 0%), #182848 0);
-  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6);
+  height: 18px;
+  border-radius: 9px;
+  background:
+    var(--skin-strip-warn) -6px center / calc(var(--level, 0%) + 12px) 26px no-repeat,
+    var(--skin-hollow-strip) center / calc(100% + 6px) 24px no-repeat;
 }
 .clay-range::-webkit-slider-thumb {
   appearance: none;
   width: 40px;
   height: 40px;
-  margin-top: -12px;
+  margin-top: -11px;
   border: 0;
   border-radius: 50%;
   background: var(--disc-brass, var(--clay-brass)) center / 100% 100% no-repeat;
@@ -175,15 +213,13 @@ select.clay-field { padding-right: 30px; }
 .clay-check {
   appearance: none;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   margin: 0;
   border-radius: 50%;
-  background: #182848 var(--clay-tex);
-  box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.7), 0 0 0 1.5px rgb(243 228 196 / 0.6);
-  cursor: pointer;
+  background: var(--disc-hollow, #182848) center / 116% 116% no-repeat;
 }
-.clay-check:checked { background: var(--disc-brass, var(--clay-brass)) center / 118% 118% no-repeat, #182848; }
+.clay-check:checked { background: var(--disc-brass, var(--clay-brass)) center / 96% 96% no-repeat, var(--disc-hollow, #182848) center / 116% 116% no-repeat; }
 
 /* Scrolls inside a slab, so the slab and the pinned buttons stay still.
    The padding leaves room for focus rings; the mask only fades what is scrolled past. */
@@ -194,8 +230,8 @@ select.clay-field { padding-right: 30px; }
   padding: 14px 10px;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(243 228 196 / 0.55) transparent;
+  /* A film has no scroll bar: the little button at the lower edge says that there is more. */
+  scrollbar-width: none;
   mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent);
 }
 
@@ -212,7 +248,8 @@ select.clay-field { padding-right: 30px; }
   display: block;
   width: 30px;
   height: 30px;
-  margin: -30px auto 0;
+  /* In the corner: in the middle it would sit on a label. */
+  margin: -30px 0 0 auto;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232a1c14' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E") center / 62% no-repeat,
     var(--disc-brass, var(--clay-brass)) center / 100% 100% no-repeat;
@@ -244,9 +281,39 @@ select.clay-field { padding-right: 30px; }
 }
 
 :focus-visible { outline: 3px solid var(--clay-cream); outline-offset: 4px; }
+/* Around clay the focus is a coil that somebody laid there. */
+@media not (forced-colors: active) {
+  .clay[data-molded]:is(:focus-visible, :root[data-input='gamepad'] :focus), .clay-disc:is(:focus-visible, :root[data-input='gamepad'] :focus) { outline: none; }
+  .clay[data-molded]:is(:focus-visible, :root[data-input='gamepad'] :focus)::after {
+    content: '';
+    position: absolute;
+    inset: -21px;
+    border: 1px solid transparent;
+    border-image: var(--skin-ring) calc(34 * var(--dpr, 1)) fill / 34px / 0 round stretch;
+    pointer-events: none;
+  }
+  .clay-disc:is(:focus-visible, :root[data-input='gamepad'] :focus)::after {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    background: var(--disc-ring) center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+}
+
+/* Somebody slaps the sheet onto the table: three poses, no fading. */
+@keyframes slap {
+  0% { scale: 0.84 0.9; rotate: -2.4deg; }
+  34% { scale: 1.04 0.965; rotate: 0.8deg; }
+  67% { scale: 0.99 1.01; rotate: -0.2deg; }
+}
+.slap { animation: slap 0.25s step-end; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
   /* The reload ring is information, not decoration. */
   .reload-ring { animation-duration: var(--reload, 1s) !important; }
 }
+
+/* A pad moves the focus from script, which browsers do not count as visible. */
+:root[data-input='gamepad'] :focus:not(h1, h2, .clay, .clay-disc) { outline: 3px solid var(--clay-cream); outline-offset: 4px; }

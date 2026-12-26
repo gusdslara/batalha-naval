@@ -8,14 +8,13 @@
   flex-direction: column;
   justify-content: center;
   padding: 12px 8px;
-  border-radius: 16px;
-  background: var(--clay-navy-deep) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size);
-  box-shadow: inset 0 2px 5px rgb(4 6 14 / 0.6);
+  border: 1px solid transparent;
+  border-image: var(--skin-hollow) calc(34 * var(--dpr, 1)) fill / 34px / 14px round stretch;
 }
-.stats dt { font-size: var(--step--1); opacity: 0.88; }
+.stats dt { font-size: var(--step--1); }
 .stats dd { margin: 2px 0 0; font-size: var(--step-2); line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stats .ending dd { font-size: 1.125rem; }
-.setup { margin: 0; font-size: var(--step--1); line-height: 1.35; opacity: 0.88; }
+.setup { margin: 0; font-size: var(--step--1); line-height: 1.35; }
 .actions { display: grid; gap: var(--space-3); }
 @media (max-width: 480px) {
   .panel { padding: 20px 22px 18px; gap: 10px; }
@@ -23,6 +22,10 @@
   .stats div { padding-block: 10px; }
   .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
   .stats .ending { grid-column: 1 / -1; }
+}
+/* "Jogar novamente" stays on one line. */
+@media (max-width: 360px) {
+  .actions button { padding-inline: 8px; letter-spacing: 0.01em; }
 }
 /* Short and wide: how it went on the left; saving and what to do next on the right. */
 @media (max-height: 520px) and (min-width: 480px) {

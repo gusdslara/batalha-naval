@@ -54,7 +54,7 @@
   {:else if query.isError}
     <div role="alert" class={styles.state}>
       <p>{message}</p>
-      <Button variant="secondary" onclick={() => void query.refetch()}>{i18n.t.leaderboard.tryAgain}</Button>
+      <Button variant="secondary" onclick={() => void query.refetch()} text={i18n.t.leaderboard.tryAgain} />
     </div>
   {:else if query.data}
     {#if query.data.items.length === 0}
@@ -68,10 +68,10 @@
 <!-- Kept on errors too, so a page that fails to load is not a dead end. -->
 {#if !query.isPending && (totalPages > 1 || query.data)}
   <nav class={styles.pager} aria-label={i18n.t.leaderboard.pagination}>
-    <Button variant="secondary" disabled={shown <= 1} onclick={() => (page = shown - 1)}>{i18n.t.leaderboard.previous}</Button>
+    <Button variant="secondary" disabled={shown <= 1} onclick={() => (page = shown - 1)} text={i18n.t.leaderboard.previous} />
     <span aria-live="polite">
       {fmt(i18n.t.leaderboard.pageOf, { page: shown, total: totalPages })}<span class={styles.updating} data-on={query.isFetching || undefined}>{query.isFetching ? i18n.t.leaderboard.updating : ''}</span>
     </span>
-    <Button variant="secondary" disabled={shown >= totalPages} onclick={() => (page = shown + 1)}>{i18n.t.leaderboard.next}</Button>
+    <Button variant="secondary" disabled={shown >= totalPages} onclick={() => (page = shown + 1)} text={i18n.t.leaderboard.next} />
   </nav>
 {/if}

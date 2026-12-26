@@ -27,14 +27,30 @@
   });
 
   const query = createRankingQuery(() => ({ page, pageSize: PAGE_SIZE, ...config }));
+  /** Turns to the next or the previous setup, round and round. */
+  function turn(by: 1 | -1) {
+    const at = options.findIndex((o) => sameConfig(o, config));
+    config = options[(at + by + options.length) % options.length] ?? config;
+    page = 1;
+  }
+
+  const label = (o: MatchConfig) =>
+    fmt(i18n.t.leaderboard.setupOption, { session: o.sessionTimeSec, spawn: o.spawnIntervalSec }) + (sameConfig(o, mine) ? ` ${i18n.t.leaderboard.yours}` : '');
   const keyOf = (c: MatchConfig) => `${c.sessionTimeSec}/${c.spawnIntervalSec}`;
 </script>
 
+{#snippet step(by: 1 | -1, path: string)}
+  <button type="button" class={`clay-disc ${styles.step}`} tabindex="-1" aria-hidden="true" onclick={() => turn(by)}>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"><path d={path} /></svg>
+  </button>
+{/snippet}
+
 {#snippet filter()}
-  <label class={styles.filter}>
-    <span>{i18n.t.leaderboard.setup}</span>
+  <div class={styles.filter}>
+    <label for="ranking-setup">{i18n.t.leaderboard.setup}</label>
+    <div class={styles.stepper}>
     <select
-      class="clay-field"
+      id="ranking-setup"
       value={keyOf(config)}
       onchange={(event) => {
         config = options.find((o) => keyOf(o) === event.currentTarget.value) ?? config;
@@ -43,11 +59,15 @@
     >
       {#each options as o (keyOf(o))}
         <option value={keyOf(o)}>
-          {fmt(i18n.t.leaderboard.setupOption, { session: o.sessionTimeSec, spawn: o.spawnIntervalSec })}{sameConfig(o, mine) ? ` ${i18n.t.leaderboard.yours}` : ''}
+          {label(o)}
         </option>
       {/each}
     </select>
-  </label>
+    {@render step(-1, 'm14.5 6-6 6 6 6')}
+    <span aria-hidden="true">{label(config)}</span>
+    {@render step(1, 'm9.5 6 6 6-6 6')}
+    </div>
+  </div>
 {/snippet}
 
 {#snippet table(items: RankingEntry[])}

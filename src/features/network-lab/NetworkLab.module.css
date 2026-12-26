@@ -1,5 +1,5 @@
 .lab { width: min(600px, var(--fit-w)); }
-.intro { margin: 0 0 var(--space-3); font-size: var(--step--1); line-height: 1.4; opacity: 0.9; }
+.intro { margin: 0 0 var(--space-3); font-size: var(--step--1); line-height: 1.4; }
 .scenarios { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 0 var(--space-5); }
 .scenarios legend { padding: 0; font-weight: 700; }
 .option { display: flex; gap: var(--space-3); align-items: center; min-height: var(--touch-min); font-size: var(--step--1); line-height: 1.25; cursor: pointer; }

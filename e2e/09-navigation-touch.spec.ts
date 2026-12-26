@@ -36,11 +36,11 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
       await closeLog(page);
       await startMatch(page);
       await advance(page, 1000);
-      await expect(page.locator('canvas')).toHaveCount(1);
+      await expect(page.locator('canvas[data-backend]')).toHaveCount(1);
       await page.getByRole('button', { name: 'Pause game' }).click();
       await page.getByRole('button', { name: 'Restart' }).click();
       await page.waitForFunction(() => (window.__PIRATE_BATTLE_TEST__?.getState()?.tick ?? 99) < 30);
-      await expect(page.locator('canvas')).toHaveCount(1);
+      await expect(page.locator('canvas[data-backend]')).toHaveCount(1);
       await page.getByRole('button', { name: 'Pause game' }).click();
       await page.getByRole('button', { name: 'Main Menu' }).click();
       await page.getByRole('button', { name: 'Leave' }).click();

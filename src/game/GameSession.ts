@@ -3,6 +3,8 @@ import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from
 import type { GameplayConfig } from './config/gameplay';
 import { audio, type LoopHandle } from './audio/AudioEngine';
 import { Store } from './bridge/store';
+import { buzz } from './haptics';
+import { keepAwake } from './keepAwake';
 import { i18n, fmt } from '../i18n/index.svelte';
 import { InputController } from './input/InputController';
 import type { Control } from './input/bindings';
@@ -14,7 +16,7 @@ import { FixedStepLoop } from './simulation/FixedStepLoop';
 import type { GameEvent, InputState, WeaponSlot, World } from './simulation/types';
 import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld, stepWrecks } from './simulation/world';
 
-export type PauseReason = 'manual' | 'focus' | 'hidden' | 'orientation';
+export type PauseReason = 'manual' | 'focus' | 'hidden' | 'orientation' | 'gamepad';
 
 /** Controls that currently have a living ship under them: they turn see-through, but keep working. */
 export interface CoveredControls {
@@ -91,6 +93,7 @@ export class GameSession {
   private endNotified = false;
   private ocean: LoopHandle | null = null;
   private sailing: LoopHandle | null = null;
+  private letSleep: (() => void) | null = null;
   private controls: ControlLayout;
   /** Course from the direction stick, as an angle on screen; null while nobody holds it. */
   private touchCourse: { angle: number; thrust: number } | null = null;
@@ -136,6 +139,8 @@ export class GameSession {
     app.ticker.add(this.onTick);
     window.addEventListener('blur', this.onBlur);
     document.addEventListener('visibilitychange', this.onVisibility);
+    window.addEventListener('gamepaddisconnected', this.onPadLost);
+    this.letSleep = keepAwake();
     this.input.enable();
     this.renderer.render(1, 0, 'paused'); // ships are in place before the canvas is shown
     audio.play('game_start', { pitchJitter: 0 });
@@ -200,6 +205,7 @@ export class GameSession {
           break;
         case 'shipHit':
           audio.play(['ship_wood_hit_1', 'ship_wood_hit_2'], { volume: e.kind === 'player' ? 1 : 0.8 });
+          if (e.kind === 'player') buzz(35);
           break;
         case 'splash':
           audio.play(['cannonball_water_hit_1', 'cannonball_water_hit_2'], { volume: 0.45 });
@@ -213,6 +219,7 @@ export class GameSession {
           break;
         case 'chaserRammed':
           audio.play('ship_collision'); // its explosion comes with 'destroyed'
+          buzz([60, 30, 60]);
           break;
         case 'scored':
           audio.play('score_point', { volume: 0.7 });
@@ -220,6 +227,7 @@ export class GameSession {
           break;
         case 'lowHealth':
           audio.play('health_low', { pitchJitter: 0 });
+          buzz([40, 60, 40]);
           this.store.set({ announcement: i18n.t.game.announceLowHealth });
           break;
         case 'timeWarning':
@@ -300,6 +308,9 @@ export class GameSession {
   /* ------------------------------------------------------------------ pause */
 
   private readonly onBlur = () => this.pause('focus');
+  private readonly onPadLost = () => {
+    if (this.input.padSteers) this.pause('gamepad');
+  };
   private readonly onVisibility = () => {
     if (document.visibilityState === 'hidden') this.pause('hidden');
   };
@@ -345,6 +356,12 @@ export class GameSession {
   setTouchHeading(angle: number | null, thrust: boolean) {
     const active = angle !== null && this.store.getSnapshot().phase === 'running';
     this.touchCourse = active ? { angle, thrust: thrust ? 1 : 0 } : null;
+  }
+
+  /** Fingers took over, or left: other plates cover the sea now. Nothing held on another device is dropped. */
+  refreshControls() {
+    const { width, height } = this.options.app.screen;
+    this.controls = layoutControls(this.options.readView(width, height));
   }
 
   /** Same arena, new place on the canvas. Only a real turn of the field pauses the match. */
@@ -425,6 +442,8 @@ export class GameSession {
     this.destroyed = true;
     this.options.app.ticker.remove(this.onTick);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('gamepaddisconnected', this.onPadLost);
+    this.letSleep?.();
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.input.destroy();
     this.ocean?.stop();

@@ -16,7 +16,7 @@ Ships, islands, sea, HUD and buttons are modelling clay, modelled in the browser
 - **Real clay, not a filter**: a small Rust program compiled to WebAssembly (the *kiln*) models every piece as a 3D mesh with thumb dents and fingerprints. A warm lamp with real shadows lights the table, and a film stage adds lens, grain and flicker. No picture of a ship or island is downloaded.
 - **WebGPU first, WebGL 2 as fallback** from the same scene code. Pixels per frame go down by themselves on machines that cannot keep up.
 - **Imperative renderer** owned outside Svelte; the UI updates only when a displayed value changes, never per frame.
-- **Keyboard, mouse, gamepad and multi-touch**, with a direction stick on touch screens: point where you want to sail.
+- **Keyboard, mouse, gamepad and multi-touch**, with a direction stick on touch screens: point where you want to sail. The touch controls appear only while fingers play; a key, a gamepad or a mouse puts them away.
 - **Four languages**: Portuguese, English, French and Spanish.
 - **Resilient records**: idempotent submissions (`Idempotency-Key = matchId`), persistent outbox with backoff, manual retry, recovery after refresh, abort-signal driven queries.
 - **MSW is the backend everywhere** (dev, Playwright, the published build) with 12 reproducible network scenarios selectable from an in-game **Network Lab**.

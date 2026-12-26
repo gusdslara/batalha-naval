@@ -52,6 +52,6 @@ test.describe('6 · Match end by time and by destruction, freeze and clean resta
     expect(fresh.projectiles).toHaveLength(0);
     expect(fresh.remainingMs).toBeGreaterThan(59_000);
     await expect(page.getByTestId('hud-health')).toHaveText('100/100');
-    await expect(page.locator('canvas')).toHaveCount(1);
+    await expect(page.locator('canvas[data-backend]')).toHaveCount(1);
   });
 });

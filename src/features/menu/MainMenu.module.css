@@ -23,6 +23,9 @@
   .layout[data-log] .panel { display: none; }
 }
 
+/* Somebody turned the lamp away from the menu while another sheet lies on it. */
+.layout[data-lab] .panel { filter: brightness(0.5); }
+
 .brand,
 .commands,
 .extras {
@@ -53,10 +56,10 @@
 
 .tagline {
   margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.2em;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  opacity: 0.88;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -72,14 +75,12 @@
 .tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .tabs [aria-expanded='true'] {
   --bg: var(--clay-navy-deep);
-  --skin: var(--skin-deep);
 }
 
 .lastVoyage {
   margin: 0;
   font-size: var(--step--1);
   line-height: 1.3;
-  opacity: 0.92;
   text-align: center;
 }
 
@@ -91,36 +92,20 @@
   width: 100%;
   font-size: 12px;
   line-height: 1.25;
-  padding: 0 4px 0 14px;
-  border-radius: 14px;
-  background: var(--clay-navy-deep) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size);
-  box-shadow: inset 0 2px 5px rgb(4 6 14 / 0.6);
-  outline: 2px solid var(--clay-brass);
-  outline-offset: -2px;
+  padding: 5px 5px 5px 16px;
+  border: 1px solid transparent;
+  border-image: var(--skin-hollow) calc(34 * var(--dpr, 1)) fill / 34px / 14px round stretch;
 }
-.pending .linkButton { flex: none; }
+.pending button { flex: none; --bg: var(--clay-wood); }
 
-.linkButton,
-.labButton {
-  border: 0;
-  background: none;
-  color: var(--clay-brass);
-  font-weight: 700;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  min-height: var(--touch-min);
-  padding: 0 var(--space-3);
-}
-.labButton { font-size: var(--step--1); color: var(--clay-cream); opacity: 0.88; }
+.labButton { min-height: var(--touch-min); }
 
 .controls { width: 100%; font-size: var(--step--1); line-height: 1.3; }
 .controlsTitle {
   margin: 0 0 6px;
   font-size: var(--step--1);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  opacity: 0.86;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,12 +116,11 @@
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: none;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgb(62 162 104 / 0.28);
-  color: var(--clay-cream);
-  outline: 1px solid rgb(120 220 155 / 0.65);
-  outline-offset: -2px;
+  padding: 3px 9px;
+  color: var(--ink);
+  text-shadow: var(--deboss);
+  border: 1px solid transparent;
+  border-image: var(--skin-strip-good) calc(13 * var(--dpr, 1)) fill / 13px / 6px stretch;
 }
 .controls dl { margin: 0; display: grid; gap: 6px; }
 .controlRow {
@@ -148,8 +132,11 @@
 .controlRow dt { display: flex; gap: var(--space-1); }
 .controlRow dd { margin: 0; }
 
-/* Keys are small brass clay pieces: the button skin at half size. */
+/* Keys are small pieces of brass clay. */
 .controls kbd {
+  --bg: var(--clay-brass);
+  --radius: 9px;
+  --lift: var(--lift-low);
   display: inline-grid;
   place-items: center;
   min-width: 30px;
@@ -157,10 +144,7 @@
   padding: 0 8px;
   font: 700 11px/1 var(--font);
   color: var(--ink);
-  border: 3px solid transparent;
-  border-radius: 9px;
-  border-image: var(--skin-brass) calc(34 * var(--dpr, 1)) fill / 17px / 7px round stretch;
-  background: var(--clay-brass) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size) padding-box;
+  text-shadow: var(--deboss);
 }
 .controlRow dt img {
   background: var(--disc-brass) center / 122% 122%;
@@ -168,12 +152,18 @@
   padding: 3px;
 }
 
-.extraHint { margin: 6px 0 0; opacity: 0.86; font-size: 12px; line-height: 1.35; }
+.extraHint { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
 
-/* One question everywhere: does this device steer with fingers? Same query as TOUCH_QUERY in config/readViewport.ts. */
+/* The guide shows the device in the player's hands (input/inputDevice.ts writes data-input). */
+.padOnly { display: none; margin: 0; padding: 0; list-style: none; gap: 6px; }
+:global(:root[data-input='gamepad']) {
+  .keyboardOnly,
+  .mouseOnly { display: none !important; }
+  .padOnly { display: grid; }
+}
 .touchOnly,
 .touchHint { display: none !important; }
-@media (pointer: coarse), (hover: none) {
+:global(:root[data-input='touch']) {
   .keyboardOnly,
   .mouseOnly { display: none !important; }
   .touchOnly { display: grid !important; }
@@ -188,7 +178,7 @@
 }
 @media (max-height: 700px) {
   .panel, .extras, .commands { gap: 8px; }
-  .touchHint { display: none !important; }
+  :global(:root[data-input]) .touchHint { display: none !important; }
 }
 @media (max-height: 620px) and (max-width: 479px) {
   .panel { padding: 14px 20px 4px; gap: 6px; }

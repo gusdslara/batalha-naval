@@ -7,21 +7,16 @@
   import OutboxSync from '../features/records/OutboxSync.svelte';
   import { audio } from '../game/audio/AudioEngine';
   import { uiScale } from '../game/config/controlLayout';
-  import { TOUCH_QUERY } from '../game/config/readViewport';
+  import { device } from '../game/input/inputDevice';
   import { appState } from './appState.svelte';
   import styles from './App.module.css';
 
   /** Menus, dialogs and the HUD grow with a large window (--ui in ui/theme.css). */
   $effect(() => {
-    const touch = matchMedia(TOUCH_QUERY);
-    const fit = () => document.documentElement.style.setProperty('--ui', String(uiScale(innerWidth, innerHeight, touch.matches)));
+    const fit = () => document.documentElement.style.setProperty('--ui', String(uiScale(innerWidth, innerHeight, device.fingerFirst)));
     fit();
     window.addEventListener('resize', fit);
-    touch.addEventListener('change', fit);
-    return () => {
-      window.removeEventListener('resize', fit);
-      touch.removeEventListener('change', fit);
-    };
+    return () => window.removeEventListener('resize', fit);
   });
 
   $effect(() => {
@@ -54,4 +49,6 @@
       {/if}
     </main>
   {/if}
+  <!-- The corners of the picture are darker, whatever lies there: scene, plates or menus. -->
+  <div class={styles.lens} aria-hidden="true"></div>
 </div>

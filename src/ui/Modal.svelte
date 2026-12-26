@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { molded } from './clay/mold';
+  import Letters from './Letters.svelte';
   import { scrollCue } from './scrollCue';
   import styles from './Modal.module.css';
 
@@ -45,12 +47,13 @@
 
 <dialog
   bind:this={dialogEl}
-  class={`clay ${styles.dialog} ${className}`}
+  class={`clay slap ${styles.dialog} ${className}`}
   aria-labelledby={titleId}
   aria-describedby={describedBy}
   {onkeydown}
+  {@attach molded('navy', 'panel')}
 >
-  <h2 id={titleId} class={styles.title}>{title}</h2>
+  <h2 id={titleId} class={styles.title}><Letters text={title} /></h2>
   <div class="clay-scroll" {@attach scrollCue}>{@render children?.()}</div>
   {#if footer}<div class={styles.footer}>{@render footer()}</div>{/if}
 </dialog>

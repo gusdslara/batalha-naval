@@ -39,6 +39,10 @@ export class InputController {
   private lastPointerType = 'mouse';
   /** Axes of a non-standard gamepad that have been seen at rest, as "pad:axis". */
   private readonly centredAxes = new Set<string>();
+  /** Pad buttons still held from the menu or the pause: the press on Play or Resume must not fire. */
+  private readonly padStale = new Set<number>();
+  /** True while a pad gave the last order: only then its loss stops the match. */
+  padSteers = false;
   private enabled = false;
   private pauseHeldPrev = false;
   private mouseTarget: HTMLElement | null = null;
@@ -61,6 +65,7 @@ export class InputController {
     }
     const control = CODE_TO_CONTROL.get(event.code);
     if (!control) return;
+    this.padSteers = false;
     event.preventDefault(); // stops Space/arrows from scrolling or activating focused buttons
     this.keys.add(control);
     if (!event.repeat) this.tap(control);
@@ -119,6 +124,8 @@ export class InputController {
   enable() {
     if (this.enabled) return;
     this.enabled = true;
+    this.padStale.clear();
+    this.activeGamepad()?.buttons.forEach((b, i) => b.pressed && this.padStale.add(i));
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     this.attachMouseListeners();
@@ -149,6 +156,7 @@ export class InputController {
   setTouch(control: Control, pressed: boolean) {
     if (!this.enabled) return;
     if (pressed) {
+      this.padSteers = false;
       this.touch.add(control);
       this.tap(control);
     } else {
@@ -190,8 +198,9 @@ export class InputController {
     if (!pad) return EMPTY_INPUT;
     const x = this.readAxis(pad, 0);
     const y = this.readAxis(pad, 1);
+    for (const i of this.padStale) if (!pad.buttons[i]?.pressed) this.padStale.delete(i);
     const held = (control: Control) =>
-      GAMEPAD_BINDINGS[control].some((i) => Boolean(pad.buttons[i]?.pressed) || (pad.buttons[i]?.value ?? 0) > TRIGGER_THRESHOLD);
+      GAMEPAD_BINDINGS[control].some((i) => !this.padStale.has(i) && (Boolean(pad.buttons[i]?.pressed) || (pad.buttons[i]?.value ?? 0) > TRIGGER_THRESHOLD));
     return {
       forward: y < -STICK_DEADZONE || held('forward'),
       turnLeft: x < -STICK_DEADZONE || held('turnLeft'),
@@ -206,6 +215,7 @@ export class InputController {
   read(): InputState {
     if (!this.enabled) return EMPTY_INPUT;
     const gp = this.readGamepad();
+    if (gp.forward || gp.turnLeft || gp.turnRight || gp.fireFront || gp.fireLeft || gp.fireRight) this.padSteers = true;
     const held = (c: Control) => this.keys.has(c) || this.touch.has(c) || this.mouse.has(c) || this.tapped.has(c) || gp[c];
     const state: InputState = {
       forward: held('forward'),

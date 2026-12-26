@@ -1,9 +1,9 @@
 .status { display: grid; gap: var(--space-2); justify-items: center; text-align: center; }
 .status p { margin: 0; font-weight: 700; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--clay-cream); vertical-align: middle; }
-.status[data-status='saved'] .dot { background: var(--clay-green); }
-.status[data-status='syncing'] .dot { background: var(--clay-brass); animation: blink 0.66s steps(2) infinite; }
-.status[data-status='pending'] .dot { background: var(--clay-brass); }
-.status[data-status='failed'] .dot { background: var(--clay-red); }
-.detail { display: block; font-weight: 500; font-size: var(--step--1); opacity: 0.85; }
-@keyframes blink { 50% { opacity: 0.2; } }
+.dot { display: inline-block; width: 13px; height: 13px; border-radius: 47% 53% 50% 50%; margin-right: 8px; background: var(--ball, var(--clay-cream)); box-shadow: inset 2px 2px 2px rgb(255 250 230 / 0.45), inset -2px -2px 3px rgb(20 8 0 / 0.4), var(--lift-low); vertical-align: middle; }
+.status[data-status='saved'] .dot { --ball: var(--clay-green); }
+.status[data-status='syncing'] .dot { --ball: var(--clay-brass); animation: squash 0.5s step-end infinite; }
+.status[data-status='pending'] .dot { --ball: var(--clay-brass); }
+.status[data-status='failed'] .dot { --ball: var(--clay-red); }
+.detail { display: block; font-weight: 500; font-size: var(--step--1); }
+@keyframes squash { 0% { scale: 1; } 33% { scale: 1.3 0.7; } 66% { scale: 0.8 1.25; } }

@@ -29,7 +29,7 @@ interface Size { w: number; h: number; r: number }
  * so ships sail up to every edge. The islands keep out of the HUD, the thumbs and the player's way.
  * 1280x720 without touch is the classic layout.
  */
-export function planArena(view: ViewportInfo, controls: ControlLayout = layoutControls(view)): ArenaPlan {
+export function planArena(view: ViewportInfo, controls: ControlLayout = layoutControls({ ...view, touch: view.touchable ?? view.touch })): ArenaPlan {
   const aspect = clamp(view.width / view.height, ASPECT_MIN, ASPECT_MAX);
   const width = Math.round(Math.sqrt(ARENA_AREA * aspect));
   const height = Math.round(ARENA_AREA / width);

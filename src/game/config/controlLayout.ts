@@ -1,7 +1,13 @@
 /** Single source of truth for HUD and touch-control geometry (CSS px). Pure: no DOM. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export interface Rect { x: number; y: number; width: number; height: number }
-export interface ViewportInfo { width: number; height: number; insets: Insets; touch: boolean }
+export interface ViewportInfo { width: number; height: number; insets: Insets;
+  /** Fingers steer now: stick and cannons are on screen. */
+  touch: boolean;
+  /** Fingers may steer at any moment: islands keep clear of the controls. Default: touch. */
+  touchable?: boolean;
+  /** Made for fingers: plates and menus never grow. Default: touch. */
+  fingerFirst?: boolean }
 
 export interface ControlLayout {
   /** Viewport minus the notch, the home indicator and rounded corners. */
@@ -50,7 +56,7 @@ export function layoutControls(v: ViewportInfo): ControlLayout {
   const side = size(0.145, 48, 72, 44);
   const bow = Math.round(side * 1.16);
   const stickSize = size(0.3, 104, 156, 80);
-  const ui = uiScale(v.width, v.height, v.touch);
+  const ui = uiScale(v.width, v.height, v.fingerFirst ?? v.touch);
   const right = safe.x + safe.width;
   const bottom = safe.y + safe.height;
 

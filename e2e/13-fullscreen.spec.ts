@@ -41,9 +41,14 @@ async function expectControlsFit(page: Page, touch: boolean, insets = NO_INSETS)
   if (touch) for (const name of ['helm', 'fireLeft', 'fireFront', 'fireRight']) expect(sizeOf(name)).toBeGreaterThanOrEqual(width < 320 ? 44 : 48);
 }
 
+/** Where the words really are: the sheet of clay under them reaches past the edge of its button on purpose. */
+const LINES = '.letters-line';
+
 /** The menu screens never scroll as a page, and every button lies on the panel, clear of its rounded edge. */
 async function expectMenuFits(page: Page, atLeast = 4) {
   const { width, height } = page.viewportSize()!;
+  // The sheet is slapped onto the table: measure it once it lies still.
+  await page.locator('main section').first().evaluate((e) => Promise.allSettled(e.getAnimations().map((a) => a.finished)));
   const boxes = await pressableBoxes(page);
   expect(boxes.length).toBeGreaterThanOrEqual(atLeast);
   const panel = (await page.locator('main section').first().boundingBox())!;
@@ -51,18 +56,24 @@ async function expectMenuFits(page: Page, atLeast = 4) {
   expectInside(boxes, { x: panel.x + 10, y: panel.y + 4, width: panel.width - 20, height: panel.height - 8 });
   expectApart(boxes);
   // Words may break into two lines, but never leave their button.
-  const spilled = await page.locator('main button').evaluateAll((all) =>
-    all
-      .filter((e) => {
-        const words = document.createRange();
-        words.selectNodeContents(e);
-        const [text, box] = [words.getBoundingClientRect(), e.getBoundingClientRect()];
-        return text.left < box.left + 7 || text.right > box.right - 7 || text.top < box.top || text.bottom > box.bottom;
-      })
-      .map((e) => e.textContent),
+  await expect(page.locator(`main button ${LINES}`).first()).toBeAttached();
+  const spilled = await page.locator('main button').evaluateAll(
+    (all, lines) =>
+      all
+        .filter((e) => {
+          const box = e.getBoundingClientRect();
+          return [...e.querySelectorAll(lines)].some((line) => {
+            const text = line.getBoundingClientRect();
+            return text.left < box.left + 7 || text.right > box.right - 7 || text.top < box.top || text.bottom > box.bottom;
+          });
+        })
+        .map((e) => e.textContent),
+    LINES,
   );
   expect(spilled).toEqual([]);
-  expect(await page.locator('main').evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth])).toEqual([0, 0]);
+  const [down, aside] = await page.locator('main').evaluate((e) => [e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth] as const);
+  expect(down).toBe(0);
+  expect(aside).toBeLessThanOrEqual(2); // the sheet lies a little crooked; the page never moves sideways
 }
 
 /** What a player finds who has played before; `unsent` leaves the record in the outbox. */
@@ -92,7 +103,8 @@ test.describe('13 · The game fills any screen', () => {
         await expectCanvasFillsScreen(page);
         await expectSeaAtEveryEdge(page);
         for (const language of ['PT', 'FR', 'ES', 'EN']) {
-          await page.getByRole('button', { name: language, exact: true }).click();
+          const button = page.getByRole('button', { name: language, exact: true });
+          await (screen.touch ? button.tap() : button.click()); // a mouse would bring the longer keyboard guide
           await expectMenuFits(page);
         }
         await page.getByRole('button', { name: 'Options' }).click();
@@ -222,18 +234,18 @@ test.describe('13 · The game fills any screen', () => {
       expect(errors).toEqual([]);
     });
 
-    test('the cannon badges fade while a ship sails under them', async ({ page }) => {
+    test('the cannon badges turn into rings while a ship sails under them', async ({ page }) => {
       await openApp(page, { seed: 7, spawnIntervalSec: 10 });
       await startMatch(page);
       const badges = page.getByRole('list', { name: 'Cannons' });
-      await expect(badges).toHaveCSS('opacity', '1');
+      await expect(badges).not.toHaveAttribute('data-covered');
       await page.keyboard.down('KeyD');
       for (let i = 0; i < 80 && Math.abs((await state(page)).player.heading - Math.PI / 2) > 0.08; i++) await advance(page, 50);
       await page.keyboard.up('KeyD');
       await page.keyboard.down('KeyW');
       for (let i = 0; i < 40 && !(await state(page)).covered.weapons; i++) await advance(page, 250);
       expect((await state(page)).covered.weapons).toBe(true);
-      await expect(badges).toHaveCSS('opacity', '0.4');
+      await expect(badges).toHaveAttribute('data-covered', 'true');
     });
 
     test('the edge check notices a brown bar four pixels high', async ({ page }) => {
@@ -272,11 +284,12 @@ test.describe('13 · The game fills any screen', () => {
         await expect(page.getByTestId('result-score')).toBeVisible();
         await expectMenuFits(page, 2);
         const again = page.locator('main button').first();
-        expect(await again.evaluate((e) => {
-          const words = document.createRange();
-          words.selectNodeContents(e);
-          return words.getClientRects().length;
-        })).toBe(1); // one line
+        // One line: all words of the label stand at the same height.
+        const drop = await again.locator(`${LINES} canvas`).evaluateAll((words) => {
+          const tops = words.map((w) => w.getBoundingClientRect().top);
+          return Math.max(...tops) - Math.min(...tops);
+        });
+        expect(drop).toBeLessThan(4);
         await context.close();
       }
     }
@@ -292,7 +305,7 @@ test.describe('13 · The game fills any screen', () => {
         // Runs right after the insertion, in the same task, so the drawing buffer is still readable.
         new MutationObserver((changes) => {
           for (const node of changes.flatMap((c) => [...c.addedNodes])) {
-            if (!(node instanceof HTMLCanvasElement)) continue;
+            if (!(node instanceof HTMLCanvasElement) || !node.dataset.backend) continue;
             const g = new OffscreenCanvas(1, 1).getContext('2d')!;
             g.drawImage(node, 4, 4, 1, 1, 0, 0, 1, 1);
             seen.push([...g.getImageData(0, 0, 1, 1).data]);
@@ -303,7 +316,7 @@ test.describe('13 · The game fills any screen', () => {
       await expectCanvasFillsScreen(page);
       await startMatch(page);
       const pixels = await page.evaluate(() => (window as unknown as { __firstPixels: number[][] }).__firstPixels);
-      expect(pixels).toHaveLength(2);
+      expect(pixels.length).toBeGreaterThanOrEqual(2); // menu, loading screen and match
       for (const [r, , b, a] of pixels) {
         expect(a).toBe(255);
         expect(b! - r!).toBeGreaterThan(40);

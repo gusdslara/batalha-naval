@@ -1,4 +1,5 @@
 import { params, TEST_MODE } from '../../bridge/testApi';
+import { device } from '../../input/inputDevice';
 
 export interface Quality {
   name: 'high' | 'medium' | 'low' | 'test';
@@ -30,7 +31,7 @@ const asked = params.get('quality');
 export const quality: Quality = (() => {
   if (asked && asked in TIERS) return TIERS[asked as keyof typeof TIERS];
   if (TEST_MODE) return TIERS.test;
-  const touch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const touch = device.fingerFirst;
   const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory ?? 8;
   if (!touch) return memory <= 4 ? TIERS.medium : TIERS.high;
   return memory <= 3 || !globalThis.navigator?.gpu ? TIERS.low : TIERS.medium;

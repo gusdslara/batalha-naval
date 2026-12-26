@@ -45,6 +45,6 @@
     {/if}
   </p>
   {#if status === 'pending' || status === 'failed'}
-    <Button variant="secondary" onclick={() => outbox.retry(matchId)}>{i18n.t.records.retryNow}</Button>
+    <Button variant="secondary" onclick={() => outbox.retry(matchId)} text={i18n.t.records.retryNow} />
   {/if}
 </div>

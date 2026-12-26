@@ -7,6 +7,7 @@
   import { createMatchConfig } from '../../game/config/gameplay';
   import { readViewport } from '../../game/config/readViewport';
   import { GameSession, type MatchSummary } from '../../game/GameSession';
+  import { inputMode } from '../../game/input/inputDevice';
   import { mountClay } from '../../game/renderer/clayHost';
   import { isReducedMotion } from '../../ui/reducedMotion';
   import Button from '../../ui/Button.svelte';
@@ -60,12 +61,17 @@
         created.start();
         session = created;
         bindTestApi(created);
+        const unwatch = inputMode.subscribe(() => {
+          writeControlVars(readViewport(host.clientWidth, host.clientHeight));
+          created.refreshControls();
+        });
         return {
           resize: (w, h) => {
             writeControlVars(readViewport(w, h));
             created.resize(w, h);
           },
           destroy: () => {
+            unwatch();
             bindTestApi(null);
             created.destroy();
             session = null;
@@ -80,12 +86,12 @@
   });
 </script>
 
-<div bind:this={screenEl} class={styles.screen}>
+<div bind:this={screenEl} data-match class={styles.screen}>
   <div bind:this={hostEl} class={styles.canvasHost}></div>
   {#if failed}
     <div role="alert" class={styles.fatal}>
       <p>{i18n.t.game.webglError}</p>
-      <Button onclick={() => appState.navigate('menu')}>{i18n.t.game.mainMenu}</Button>
+      <Button onclick={() => appState.navigate('menu')} text={i18n.t.game.mainMenu} />
     </div>
   {/if}
   {#if session}
