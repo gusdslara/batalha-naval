@@ -24,8 +24,8 @@ export interface ControlLayout {
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-/** Loose wool and shadow around a control: islands keep clear of it too. */
-const FRINGE = 8;
+/** Uneven edge and shadow around a control: islands keep clear of it too. */
+const LIP = 8;
 
 /**
  * Growth of plates, menus and dialogs on large screens without touch, where the sea and its ships grow
@@ -72,8 +72,8 @@ export function layoutControls(v: ViewportInfo): ControlLayout {
     side,
     bow,
     stickSize,
-    stick: v.touch ? { x: safe.x, y: bottom - pad - stickSize - FRINGE, width: pad + stickSize + FRINGE, height: pad + stickSize + FRINGE } : null,
-    guns: v.touch ? { x: right - pad - gunsWidth - FRINGE, y: bottom - pad - gunsHeight - FRINGE, width: pad + gunsWidth + FRINGE, height: pad + gunsHeight + FRINGE } : null,
+    stick: v.touch ? { x: safe.x, y: bottom - pad - stickSize - LIP, width: pad + stickSize + LIP, height: pad + stickSize + LIP } : null,
+    guns: v.touch ? { x: right - pad - gunsWidth - LIP, y: bottom - pad - gunsHeight - LIP, width: pad + gunsWidth + LIP, height: pad + gunsHeight + LIP } : null,
     // Three discs of 48px, 14px apart and 16px above the edge (Hud.module.css).
     weapons: v.touch ? null : { x: safe.x + safe.width / 2 - 94 * ui, y: bottom - 72 * ui, width: 188 * ui, height: 72 * ui },
   };

@@ -88,7 +88,7 @@
 
 <div class={styles.controls} data-testid="touch-controls">
   <div
-    class={`felt-disc ${styles.joystick}`}
+    class={`clay-disc ${styles.joystick}`}
     role="group"
     data-testid="helm"
     aria-label={i18n.t.controls.helmGroup}
@@ -117,7 +117,7 @@
       />
     {/each}
     <span
-      class={`felt-disc ${styles.knob}`}
+      class={`clay-disc ${styles.knob}`}
       style={`transform: translate(${helmView.knobX}px, ${helmView.knobY}px)`}
       aria-hidden="true"
     ></span>
@@ -127,7 +127,7 @@
     {#each guns as { control, icon, slot, label } (control)}
       <button
         type="button"
-        class={`felt-disc ${styles.button}`}
+        class={`clay-disc ${styles.button}`}
         data-control={control}
         data-ready={hud.weaponsReady[slot]}
         aria-label={label}

@@ -25,7 +25,7 @@ const MEMORY_ONLY = args.has('memory-only');
 const SEEDS = [7, 1, 3, 5, 9, 11, 13, 15];
 /** The 3-minute run uses a sturdier hull (`playerHp`) so the bot always reaches time-up; everything else is stock. */
 const MATCH_HP = 1000;
-const urlFor = (seed: number, hp?: number) => `http://127.0.0.1:${PORT}/?testMode=1&seed=${seed}${hp ? `&playerHp=${hp}` : ''}`;
+const urlFor = (seed: number, hp?: number) => `http://127.0.0.1:${PORT}/?testMode=1&quality=high&seed=${seed}${hp ? `&playerHp=${hp}` : ''}`;
 const MATCH = { sessionTimeSec: 180, spawnIntervalSec: 5 };
 const VIEWPORT = { width: 1600, height: 900 };
 
@@ -90,7 +90,7 @@ async function main() {
   const server = spawn('bunx', ['vite', 'preview', '--outDir', OUT_DIR, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
   try {
     await waitForServer();
-    const browser = await chromium.launch({ headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl'] });
+    const browser = await chromium.launch({ headless: true, args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=Vulkan'] });
     const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     await context.addInitScript((m) => {
       if (!sessionStorage.getItem('__seeded')) {
@@ -360,12 +360,12 @@ ${r.memory.map((c) => `| ${c.cycle} | ${c.jsHeapMB} | ${c.domNodes} | ${c.listen
 | --- | ---: | ---: |
 ${r.retained.top.map((g) => `| \`${g.name}\` | ${g.count} | ${g.bytes} |`).join('\n')}
 
-The \`JSHeapUsedSize\` drift is therefore V8 internal metadata (compiled code, inline caches, feedback vectors) warming up, not retained game objects: sessions, Pixi applications, sprites, listeners and DOM nodes are all released on every exit.
+The \`JSHeapUsedSize\` drift is therefore V8 internal metadata (compiled code, inline caches, feedback vectors) warming up, not retained game objects: sessions, renderers, meshes, listeners and DOM nodes are all released on every exit.
 
 ## Reading the numbers
 
 - The simulation always runs at a fixed 60 Hz; the display frame rate only affects smoothness, never rules.
-- Cycle 0 is the menu before any match; cycle 1 includes one-off caches (baked felt, decoded sounds) that are reused by later matches, so growth is judged between cycles 1 and 5.
+- Cycle 0 is the menu before any match; cycle 1 includes one-off caches (clay models, decoded sounds) that are reused by later matches, so growth is judged between cycles 1 and 5.
 - Limitations: measured in headless Chromium driving the integrated GPU through ANGLE/OpenGL; a visible browser window adds compositor work. Software-rendered environments (CI without GPU) are far slower and are not representative — the E2E suite uses them only for correctness.
 `;
 }

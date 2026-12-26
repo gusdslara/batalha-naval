@@ -48,7 +48,7 @@
     {#each scenarioIds as id (id)}
       <label class={styles.option}>
         <input
-          class="felt-check"
+          class="clay-check"
           type="radio"
           name="scenario"
           value={id}
@@ -62,7 +62,7 @@
   <label class={styles.seed}>
     {i18n.t.lab.latencySeed}
     <input
-      class="felt-field"
+      class="clay-field"
       type="number"
       inputmode="numeric"
       min={0}

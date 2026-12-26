@@ -9,6 +9,7 @@ const SLACK = 0.5;
 
 /** The canvas is the screen: same origin, same size, no matter the shape of the window. */
 export async function expectCanvasFillsScreen(page: Page) {
+  await page.locator('canvas').waitFor(); // it joins the page with its first picture
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -32,7 +33,7 @@ export interface EdgeReport {
   sea: number;
   /** Pixels redder than blue: the old brown table, a black bar's fringe, sand, wood. The sea has none. */
   warm: number;
-  /** Nearly black pixels: empty canvas or letterbox bars. */
+  /** Share of nearly black pixels: empty canvas or letterbox bars. */
   black: number;
 }
 
@@ -58,24 +59,30 @@ export async function readEdges(page: Page, ring = 4): Promise<EdgeReport> {
         }
       }
       report.sea /= report.pixels;
+      report.black /= report.pixels;
       return report;
     },
     { png, ring },
   );
 }
 
-/** Sea up to the last pixel on every side: no bars, no border, none of the old brown table. */
+/** Share of nearly black pixels in the creases between two sheets of sea; the thinnest bar is ten times that. */
+export const CREASES = 0.005;
+
+/** Sea up to the last pixel on every side: no bars, no border, no brown table. */
 export async function expectSeaAtEveryEdge(page: Page) {
+  await page.locator('canvas').waitFor();
   const edges = await readEdges(page);
-  expect(edges, JSON.stringify(edges)).toMatchObject({ warm: 0, black: 0 });
-  // The rest is white embroidery: waves and the foam of an island near the edge.
+  expect(edges, JSON.stringify(edges)).toMatchObject({ warm: 0 });
+  expect(edges.black).toBeLessThan(CREASES);
+  // The rest is pale clay: the lip of a wave and the foam of an island near the edge.
   expect(edges.sea).toBeGreaterThan(0.9);
 }
 
 /** Boxes of the HUD plates and of every control the player can see during a match. */
 export const matchBoxes = (page: Page): Promise<Box[]> =>
   page.evaluate(() => {
-    const plate = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)?.closest('.felt') ?? null;
+    const plate = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)?.closest('.clay') ?? null;
     const parts: Array<[string, Element | null]> = [
       ['health', plate('hud-health')],
       ['score', plate('hud-score')],

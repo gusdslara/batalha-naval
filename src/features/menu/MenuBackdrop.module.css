@@ -1,9 +1,9 @@
 .backdrop {
   position: absolute;
   inset: 0;
-  background-color: var(--felt-ocean);
-  background-image: var(--felt-tex);
-  background-size: var(--felt-tile-size) var(--felt-tile-size);
+  background-color: var(--clay-ocean);
+  background-image: var(--clay-tex);
+  background-size: var(--clay-tile-size) var(--clay-tile-size);
 }
 .scene { position: absolute; inset: 0; animation: appear 0.4s steps(4) both; }
 .scene canvas { display: block; width: 100%; height: 100%; }

@@ -14,14 +14,14 @@
 
 {#snippet weaponBadge(icon: string, label: string, ready: boolean, serial: number, duration: number)}
   <li
-    class={`felt-disc ${styles.weapon}`}
+    class={`clay-disc ${styles.weapon}`}
     data-ready={ready}
     aria-label={`${label}: ${ready ? i18n.t.game.ready : i18n.t.game.reloading}`}
   >
     <img src={icon} alt="" width="26" height="26" />
     {#if !ready}
       {#key serial}
-        <span class="stitch-timer" data-paused={hud.phase !== 'running' || undefined} style={`--reload: ${duration}s`}></span>
+        <span class="reload-ring" data-paused={hud.phase !== 'running' || undefined} style={`--reload: ${duration}s`}></span>
       {/key}
     {/if}
   </li>
@@ -29,7 +29,7 @@
 
 <header class={styles.hud} aria-label={i18n.t.game.matchStatus}>
   <div class={styles.bar}>
-    <div class={`felt ${styles.health}`} data-tone={tone} data-covered={hud.covered.hudLeft || undefined}>
+    <div class={`clay ${styles.health}`} data-tone={tone} data-covered={hud.covered.hudLeft || undefined}>
       <img src={icons.iconHeart} alt="" width="26" height="26" />
       <div
         class={styles.healthBar}
@@ -45,14 +45,14 @@
     </div>
 
     <div class={styles.right} data-covered={hud.covered.hudRight || undefined}>
-      <div class={`felt ${styles.counter}`}>
+      <div class={`clay ${styles.counter}`}>
         <img src={icons.iconScore} alt="" width="26" height="26" />
         <span class="visually-hidden">{i18n.t.game.score}</span>
         {#key hud.score}
           <span class={`${styles.value} ${styles.score} ${styles.bump}`} data-testid="hud-score">{hud.score}</span>
         {/key}
       </div>
-      <div class={`felt ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined}>
+      <div class={`clay ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined}>
         <img src={icons.iconTime} alt="" width="26" height="26" />
         <span class="visually-hidden">{i18n.t.game.timeLeft}</span>
         <span class={`${styles.value} ${styles.time}`} data-testid="hud-time">
@@ -61,7 +61,7 @@
       </div>
       <button
         type="button"
-        class={`felt-disc ${styles.pause}`}
+        class={`clay-disc ${styles.pause}`}
         onclick={onPause}
         aria-label={i18n.t.game.pauseGame}
         disabled={hud.phase !== 'running'}

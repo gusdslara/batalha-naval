@@ -12,12 +12,12 @@
 </script>
 
 {#if !record}
-  <section class={`felt ${styles.panel}`}>
+  <section class={`clay ${styles.panel}`}>
     <h1 class={styles.reason} {@attach focusHeading}>{i18n.t.result.noMatch}</h1>
     <Button onclick={() => appState.navigate('menu')}>{i18n.t.result.mainMenu}</Button>
   </section>
 {:else}
-  <section class={`felt ${styles.panel}`} aria-labelledby="result-title">
+  <section class={`clay ${styles.panel}`} aria-labelledby="result-title">
     <h1 id="result-title" class={styles.title} {@attach focusHeading}>{won ? i18n.t.result.timeUpTitle : i18n.t.result.sunkTitle}</h1>
     <p class={styles.reason}>{won ? i18n.t.result.timeUpReason : i18n.t.result.sunkReason}</p>
     <dl class={styles.stats}>

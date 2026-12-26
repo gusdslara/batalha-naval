@@ -1,0 +1,161 @@
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, PhysicalLightingModel, RepeatWrapping, RGBAFormat, type Node, type Texture } from 'three/webgpu';
+import {
+  attribute, cross, dFdx, dFdy, diffuseColor, float, floor, fract, hash, mix, mx_noise_float, mx_noise_vec3, normalGeometry, normalView, output, positionGeometry, positionViewDirection,
+  sin, smoothstep, sqrt, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+
+/** Edge of the fingerprint tile in texels. */
+export const SKIN_SIZE = 512;
+
+export function skinTexture(pixels: Uint8Array<ArrayBuffer>): Texture {
+  const t = new DataTexture(pixels, SKIN_SIZE, SKIN_SIZE, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Number of the pose on the animator's table: changes 12 times a second. */
+export const uTake = uniform(0);
+/** 1 lets surfaces boil between takes, 0 keeps them still. */
+export const uAlive = uniform(1);
+/** Visible part of the stage plus bleed: left, top, width, height. */
+export const uSea = uniform(vec4(0, 0, 1, 1));
+
+/** Light that creeps around the form, deeper in colour where it does: wax, not plastic. */
+const WRAP = 0.36;
+class ClayLighting extends PhysicalLightingModel {
+  override direct(input: Parameters<PhysicalLightingModel['direct']>[0], builder: Parameters<PhysicalLightingModel['direct']>[1]) {
+    super.direct(input, builder);
+    const facing = normalView.dot(input.lightDirection as Node<'vec3'>);
+    const extra = facing.add(WRAP).div(1 + WRAP).clamp().sub(facing.clamp());
+    const deep = mix(diffuseColor.rgb, diffuseColor.rgb.mul(diffuseColor.rgb).mul(1.6), 0.65);
+    (input.reflectedLight.directDiffuse as Node<'vec3'> & { addAssign: (n: Node) => void }).addAssign(deep.mul(input.lightColor as Node<'vec3'>).mul(extra).mul(1 / Math.PI));
+  }
+}
+
+class ClayMaterial extends MeshPhysicalNodeMaterial {
+  static override get type() {
+    return 'ClayMaterial';
+  }
+  override setupLightingModel() {
+    return new ClayLighting(this.useClearcoat, this.useSheen);
+  }
+}
+
+/** The tile is picked up and put down again between two takes. */
+const jump = vec2(hash(uTake.add(0.5)), hash(uTake.add(9.5))).sub(0.5).mul(0.012).mul(uAlive);
+
+const rotated = (q: Node<'vec4'>, v: Node<'vec3'>) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
+
+/** Surface answers shared by props and sea. */
+function finish(m: ClayMaterial, base: Node<'vec3'>, skin: Node<'vec4'>, open: Node<'float'>, rough: number, glow: Node<'float'>) {
+  const cavity = smoothstep(0.2, 0.62, skin.z);
+  const shaded = base.mul(mix(float(0.8), float(1.04), cavity)).mul(mix(float(0.52), float(1), open));
+  m.colorNode = shaded;
+  m.roughnessNode = float(rough).add(skin.w.sub(0.5).mul(0.5)).clamp(0.3, 0.95);
+  m.aoNode = mix(float(0.65), float(1), cavity).mul(mix(float(0.4), float(1), open));
+  const rim = normalView.dot(positionViewDirection).clamp().oneMinus().pow(2.5);
+  m.emissiveNode = base.mul(base).mul(rim).mul(0.16).add(shaded.mul(glow));
+  // Steep little edges can throw one blinding pixel; clay never shines like that.
+  m.outputNode = vec4(output.rgb.clamp(0, 1.8), output.a);
+}
+
+/**
+ * Every prop of the game wears this one material. Pieces are instances with their own place, turn,
+ * size, tint and hand (see Pieces); what they are made of is painted on the vertices.
+ */
+export function propMaterial(skin: Texture) {
+  const m = new ClayMaterial({ metalness: 0 });
+  const place = attribute<'vec4'>('iPlace', 'vec4');
+  const spin = attribute<'vec4'>('iSpin', 'vec4');
+  const size = attribute<'vec4'>('iSize', 'vec4');
+  const tint = attribute<'vec4'>('iTint', 'vec4');
+  const paint = attribute<'vec4'>('color', 'vec4');
+
+  const form = positionGeometry.mul(size.xyz);
+  const normal = normalGeometry.div(size.xyz).normalize();
+  const hand = place.w.mul(vec3(3.17, 1.91, 2.53));
+  // Fingers never put the clay back exactly as it was.
+  const boil = mx_noise_float(form.div(11).add(hand).add(uTake.mul(vec3(1.7, 2.3, 1.1)))).mul(size.w).mul(uAlive);
+  m.positionNode = rotated(spin, form.add(normal.mul(boil))).add(place.xyz);
+
+  const p = varying(form, 'vClay');
+  const n = varying(normal, 'vClayNormal');
+  const q = varying(spin, 'vClaySpin');
+  const own = varying(vec2(fract(place.w.mul(0.371)), fract(place.w.mul(0.617))), 'vClayHand').add(jump);
+  const above = texture(skin, p.xz.div(150).add(own));
+  const beside = texture(skin, vec2(p.x.add(p.z), p.y).div(150).add(own));
+  const up = smoothstep(0.35, 0.75, n.y.abs());
+  const tile = mix(beside, above, up);
+  const slope = tile.xy.mul(2).sub(1).mul(1.25);
+  const pressed = n.add(mix(vec3(slope.x, slope.y, 0), vec3(slope.x, 0, slope.y), up)).normalize();
+  m.normalNode = transformNormalToView(rotated(q, pressed));
+
+  const marble = mx_noise_float(p.div(30).add(mx_noise_vec3(p.div(52)).mul(1.4)).add(own.x.mul(40)));
+  const base = varying(paint.xyz.mul(tint.xyz), 'vClayTint').mul(marble.mul(0.09).add(1));
+  finish(m, base, tile, varying(paint.w, 'vClayOpen'), 0.6, varying(tint.w, 'vClayGlow'));
+  return m;
+}
+
+/* ------------------------------------------------------------------ sea */
+
+/** Distance between two rolled sheets of sea, and how high their lips stand. */
+const SHEET = 96;
+const LIP = 0.17;
+
+/** Sheets of blue clay laid over each other like tiles; every few takes somebody nudges them. */
+export function seaMaterial(plain: Texture, printed: Texture) {
+  const m = new ClayMaterial({ metalness: 0 });
+  const pose = floor(uTake.div(2)).mod(4).mul(uAlive).mul(Math.PI / 2);
+
+  const sheet = (at: Node<'vec2'>) => {
+    const wobble = sin(at.x.mul(0.0105)).mul(20).add(sin(at.x.mul(0.026).add(1.3)).mul(9));
+    const s = at.y.add(wobble).div(SHEET);
+    const row = floor(s);
+    const f = fract(s);
+    const slide = at.x.add(sin(pose.add(row.mul(1.9))).mul(3));
+    const swell = sin(slide.mul(0.031).add(row.mul(2.1))).mul(0.5).add(0.5);
+    const back = f.div(1 - LIP).clamp().pow(1.7);
+    const over = f.sub(1 - LIP).div(LIP).clamp();
+    const lip = sqrt(over.mul(over).oneMinus().max(0));
+    const height = f.lessThan(1 - LIP).select(back, lip).mul(swell.mul(5).add(9)).add(sin(pose.add(row)).mul(0.35));
+    return { row, f, swell, height };
+  };
+
+  const at = uSea.xy.add(positionGeometry.xz.mul(uSea.zw));
+  m.positionNode = vec3(at.x, sheet(at).height.sub(15), at.y);
+
+  const p = varying(at, 'vSea');
+  const here = sheet(p);
+  const step = 1.4;
+  const dx = sheet(p.add(vec2(step, 0))).height.sub(here.height).div(step).clamp(-0.5, 0.5);
+  const dz = sheet(p.add(vec2(0, step))).height.sub(here.height).div(step).clamp(-1.5, 1.5);
+  const own = vec2(fract(here.row.mul(0.37)), fract(here.row.mul(0.61))).add(jump);
+  // The tile jumps from sheet to sheet: its sharpness must come from the table, not from that jump.
+  const [across, along] = [dFdx(p), dFdy(p)];
+  const fine = texture(plain, p.div(210).add(own)).grad(across.div(210), along.div(210));
+  const wide = texture(plain, p.yx.div(460).add(own.yx)).grad(across.yx.div(460), along.yx.div(460));
+  const prints = texture(printed, p.div(230).add(own)).grad(across.div(230), along.div(230));
+  // Prints only here and there: everywhere they would be wallpaper.
+  const touched = smoothstep(0.05, 0.4, mx_noise_float(vec3(p.div(170), here.row.mul(3.1))));
+  const skin = mix(fine, prints, touched);
+  const slope = skin.xy.mul(2).sub(1).mul(1.05).add(wide.xy.mul(2).sub(1).mul(0.8));
+  m.normalNode = transformNormalToView(vec3(dx.negate().add(slope.x), 1, dz.negate().add(slope.y)).normalize());
+
+  const tone = fract(here.row.mul(0.381966));
+  const deep = mix(vec3(0.010, 0.145, 0.33), vec3(0.018, 0.255, 0.43), tone);
+  const pale = vec3(0.24, 0.62, 0.70);
+  // The lip is another, paler clay, rolled onto the edge of the sheet.
+  const crest = smoothstep(0.755, 0.80, here.f.add(mx_noise_float(vec3(p.div(26), here.row)).mul(0.02))).mul(here.swell.mul(0.5).add(0.22));
+  const marble = mx_noise_float(vec3(p.div(vec2(90, 26)), here.row));
+  const base = mix(deep, pale, crest).mul(marble.mul(0.1).add(1));
+  // A sheet lies in the shade of the lip above it.
+  // Both sides of the joint fall into the dark: a crease, without jagged pixels where the sheet ends.
+  const open = smoothstep(-0.02, 0.17, here.f).mul(smoothstep(0.93, 1, here.f).oneMinus());
+  finish(m, base, skin, open, 0.56, float(0));
+  return m;
+}

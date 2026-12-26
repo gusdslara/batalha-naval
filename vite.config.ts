@@ -15,18 +15,19 @@ export default defineConfig({
       background: true,
     }),
   ],
+  worker: { format: 'es' },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   build: {
     target: 'es2023',
     sourcemap: true,
-    // PixiJS alone is ~450 kB minified (~140 kB gzip); it is split into its own long-cached chunk.
-    chunkSizeWarningLimit: 700,
+    // Three.js is split into its own long-cached chunk; it is the largest file of the game.
+    chunkSizeWarningLimit: 1000,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'pixi', test: /node_modules[\\/](pixi\.js|@pixi)/ },
+            { name: 'three', test: /node_modules[\\/]three[\\/]/ },
             { name: 'svelte', test: /node_modules[\\/](svelte)[\\/]/ },
             { name: 'data', test: /node_modules[\\/](@tanstack|axios)/ },
             { name: 'msw', test: /node_modules[\\/](msw|@mswjs|@bundled-es-modules|headers-polyfill|outvariant|strict-event-emitter|is-node-process|graphql)/ },

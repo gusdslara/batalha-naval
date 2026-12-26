@@ -7,7 +7,7 @@ test.describe('Visual regression', () => {
 
   test('main menu', async ({ page }) => {
     await openApp(page, { seed: 1 });
-    await page.waitForTimeout(4000); // all islands of the backdrop are cut and the scene has faded in
+    await page.waitForTimeout(4000); // all islands of the backdrop are modelled and the scene has faded in
     await expect(page).toHaveScreenshot('menu.png', { animations: 'disabled' });
   });
 

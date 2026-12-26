@@ -58,7 +58,7 @@ describe('field, stage and screen', () => {
     }
   });
 
-  test('toStage is the rotation Pixi applies to the field', () => {
+  test('toStage is the rotation the renderer applies to the field', () => {
     for (const turn of TURNS) {
       const a = fieldRotation(turn);
       const p = toStage(arena, turn, 500, 200);

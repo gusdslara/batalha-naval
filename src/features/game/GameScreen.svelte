@@ -2,10 +2,10 @@
   import { untrack } from 'svelte';
   import { appState } from '../../app/appState.svelte';
   import { i18n, fmt } from '../../i18n/index.svelte';
-  import { loadGameAssets, type GameAssets } from '../../game/assets/loadGameAssets';
+  import { loadGameAssets } from '../../game/assets/loadGameAssets';
   import { audio, GAME_SOUNDS } from '../../game/audio/AudioEngine';
   import Button from '../../ui/Button.svelte';
-  import { feltReady } from '../../ui/felt/skins';
+  import { clayReady } from '../../ui/clay/skins';
   import Battle from './Battle.svelte';
   import styles from './GameScreen.module.css';
 
@@ -14,24 +14,18 @@
   let loadState = $state.raw<LoadState>({ status: 'loading', progress: 0 });
   let attempt = $state(0);
 
-  /** Keeps the felt between baking and the first match; from then on the renderer holds the kit it draws with. */
-  let assets: GameAssets | null = null;
-  const handOver = () => assets?.release();
-
-  /** Cuts the felt for this screen. */
+  /** Models the clay for this screen. */
   function load() {
     let active = true;
     loadState = { status: 'loading', progress: 0 };
     audio.preload(GAME_SOUNDS);
-    const kit = loadGameAssets((progress) => {
+    const models = loadGameAssets((progress) => {
       if (active) loadState = { status: 'loading', progress };
     });
-    // feltReady never rejects: a skin that fails falls back to its flat colour.
-    Promise.all([kit, feltReady()])
-      .then(([loaded]) => {
-        if (!active) return loaded.release();
-        assets = loaded;
-        loadState = { status: 'ready' };
+    // clayReady never rejects: a skin that fails falls back to its flat colour.
+    Promise.all([models, clayReady()])
+      .then(() => {
+        if (active) loadState = { status: 'ready' };
       })
       .catch((error: unknown) => {
         console.warn('Asset loading failed', error);
@@ -39,7 +33,6 @@
       });
     return () => {
       active = false;
-      handOver();
     };
   }
 
@@ -51,11 +44,11 @@
 
 {#if loadState.status === 'ready'}
   {#key appState.matchNonce}
-    <Battle onStarted={handOver} />
+    <Battle />
   {/key}
 {:else}
   <div class={styles.loading}>
-    <section class={`felt ${styles.loadingPanel}`} aria-labelledby="loading-title">
+    <section class={`clay ${styles.loadingPanel}`} aria-labelledby="loading-title">
       <h1 id="loading-title" class={styles.loadingTitle}>
         {loadState.status === 'error' ? i18n.t.game.errorTitle : i18n.t.game.loadingTitle}
       </h1>

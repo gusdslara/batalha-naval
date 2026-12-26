@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Pirate Battle is put together and why. The guiding rule: **the game runs in plain TypeScript, PixiJS draws it, Svelte frames it** — each layer only talks to the next through narrow, explicit interfaces.
+This document explains how Pirate Battle is put together and why. The guiding rule: **the game runs in plain TypeScript, Three.js draws it, Svelte frames it** — each layer only talks to the next through narrow, explicit interfaces.
 
 ```mermaid
 flowchart LR
@@ -10,11 +10,11 @@ flowchart LR
     Config["GameplayConfig snapshot"] --> Session
     subgraph Session["GameSession (one match)"]
       Loop["FixedStepLoop\n60 Hz accumulator"] --> World["World / stepWorld()\npure TS, seeded PRNG"]
-      World -- "GameEvent[]" --> Renderer["BattleRenderer\nPixiJS, imperative"]
+      World -- "GameEvent[]" --> Renderer["BattleRenderer\nThree.js on WebGPU, imperative"]
       World -- "GameEvent[]" --> Audio["AudioEngine\nWeb Audio"]
       World -- "discrete changes" --> Store["Store&lt;HudState&gt;"]
     end
-    Kit["FeltKit\ntextures baked on 2D canvas"] --> Renderer
+    Kit["ClayKit\nmeshes modelled by Rust/WASM in workers"] --> Renderer
     Store -- subscribe --> UI["Svelte UI\nHUD · dialogs · menus"]
     UI -- "recordMatch()" --> Outbox["Outbox\n(localStorage)"]
     Outbox --> Mutation["TanStack mutation\nAxios + Idempotency-Key"]
@@ -28,13 +28,13 @@ flowchart LR
 
 | Layer | Folder | Knows about | Never touches |
 | --- | --- | --- | --- |
-| Screen geometry | `src/game/config` (`arena.ts`, `controlLayout.ts`) | viewport size, safe-area insets, touch or not | DOM, PixiJS, Svelte |
-| Rules | `src/game/simulation` | config, input snapshot | DOM, PixiJS, Svelte, time |
+| Screen geometry | `src/game/config` (`arena.ts`, `controlLayout.ts`) | viewport size, safe-area insets, touch or not | DOM, Three.js, Svelte |
+| Rules | `src/game/simulation` | config, input snapshot | DOM, Three.js, Svelte, time |
 | Match orchestration | `src/game/GameSession.ts` | simulation, renderer, input, audio, store | Svelte components |
-| Rendering | `src/game/renderer` | World (read-only), felt textures | rules, UI state |
+| Rendering | `src/game/renderer` | World (read-only), clay models | rules, UI state |
 | Input | `src/game/input` | DOM keyboard and mouse events, Gamepad API, touch commands | rules |
-| Felt | `src/ui/felt`, `src/game/renderer/felt` | 2D canvas | rules, per-frame data |
-| UI | `src/features`, `src/ui`, `src/app` | Store snapshots, commands (`pause`, `resume`, `setTouchControl`) | Pixi objects, per-frame data |
+| Clay | `kiln`, `src/clay`, `src/ui/clay`, `src/game/renderer/clay` | shapes, light, materials | rules |
+| UI | `src/features`, `src/ui`, `src/app` | Store snapshots, commands (`pause`, `resume`, `setTouchControl`) | Three.js objects, per-frame data |
 | Data | `src/api`, `src/mocks`, `src/features/records` | contracts | gameplay |
 
 ## 2. Any screen: arena, controls and turning
@@ -44,18 +44,18 @@ The sea has to reach all four edges of any screen, and nothing important may hid
 1. **`layoutControls(view)`** is the only source of HUD and touch-control geometry. It returns the safe rectangle, the areas of the HUD groups, stick and cannons, and their sizes. `controlVars()` hands the sizes to the stylesheets as `--ctl-*` variables, so CSS and arena can never disagree. All safe-area insets go through the `--safe-*` variables of `theme.css`. Below 320 px (folded phones) the controls shrink under their usual minimums. On large windows without touch `uiScale()` lets plates, menus and dialogs grow up to 1.8 times, along with the sea; the stylesheets use it as `zoom: var(--ui)`.
 2. **`planArena(view)`** gives the arena the aspect ratio of the **whole** screen (1:3.6 to 3.6:1), notch included, so ships sail up to every edge; only the HUD and the controls stay in the safe area. It always has the same **area** (1280 × 720 units), so enemy density and scores stay comparable. The four islands keep clear of the HUD, the thumbs and the player's first course north. 1280 × 720 without touch gives the classic layout.
 3. The plan is made **once, when the match starts**, and frozen in the match config. It is a rule of that match: changing it in combat would move islands and limits under the ships.
-4. **`placeArena()`** (`renderer/stage.ts`) fits that arena into the screen of the moment. The sea is always drawn over the whole canvas, also outside the arena. Where the arena limit lies well inside the screen (a resized window), a sewn rope marks it.
+4. **`placeArena()`** (`renderer/stage.ts`) fits that arena into the screen of the moment. The sea is always drawn over the whole canvas, also outside the arena. Where the arena limit lies well inside the screen (a resized window), a clay rope marks it.
 
 **Turning the device.** When a quarter turn makes the arena clearly larger (15 %), the *field* is drawn turned by 90°. The arena stays the same and still fills the screen. Three spaces keep this simple: *field* (simulation), *stage* (origin at the arena centre, axes along the screen) and *canvas* (CSS pixels). Sea, islands, bars and text live in stage space and stay upright; ships, shots and effects live in the turned field. The simulation never knows. The direction stick gives an angle on *screen*, which `screenToFieldAngle()` converts on every step, so pointing right always sails right. The match pauses with the reason `orientation`, because the player has to find the controls again. Resizing a desktop window only re-places the arena.
 
-## 3. Svelte and PixiJS
+## 3. Svelte and Three.js
 
-- **One owner per Pixi application**: `mountPixiApp(host, setup, onError)` (`renderer/pixiHost.ts`) creates the `Application`, appends its canvas and wires a `ResizeObserver`. It returns the teardown function, which is exactly what an `$effect` expects.
-- **Safe teardown**: `app.init()` is async. If the component is gone before it settles, the instance is destroyed at once and `setup` never runs. If building the scene fails half-way, the renderer releases the shared felt kit before it reports the error.
-- **Sizing and density**: the canvas always has the size of its host, the full viewport. It is added to the page only after its first picture is drawn, because an undrawn canvas is black. Its resolution follows `devicePixelRatio`, capped at 2 and at 3 million pixels, so large dense screens lose sharpness before they lose frames. A resize draws at once instead of showing an empty frame, and the clear colour is the colour of the sea.
+- **One studio, one scene at a time**: `mountClay(host, setup, onError)` (`renderer/clayHost.ts`) opens the shared `Studio` once, puts its canvas into the host and wires a `ResizeObserver`. It returns the teardown function, which is exactly what an `$effect` expects.
+- **Safe teardown**: opening the studio is async. If the component is gone before it settles, `setup` never runs. Teardown takes the canvas out of the page and keeps the studio for the next scene; a lost graphics device disposes of it and the next scene opens a new one.
+- **Sizing and density**: the canvas always has the size of its host, the full viewport. It is added to the page only after its first picture is drawn, because an undrawn canvas is black, and only after its shaders are compiled. Its resolution follows `devicePixelRatio`, capped by the quality tier (at most 2, and 3 million pixels), so large dense screens lose sharpness before they lose frames. A resize draws at once instead of showing an empty frame, and the clear colour is the colour of the sea.
 - **No per-frame UI updates**: the simulation pushes to `Store<HudState>` only when a displayed value changes (score, whole seconds, HP, weapon ready, phase, covered controls). The reload rings are CSS animations keyed by a "fire serial".
 - **Screen state** lives in one runes class (`app/appState.svelte.ts`); translations in another (`i18n/index.svelte.ts`).
-- **Menus** use the same renderer at 12 fps as a living backdrop, with the arena plan of the next match. So its islands and textures are normally ready before the player presses *Play*.
+- **Menus** use the same renderer at 12 fps as a living backdrop, with the arena plan of the next match. So its islands and models are normally ready before the player presses *Play*.
 
 ## 4. Simulation loop
 
@@ -75,23 +75,26 @@ The sea has to reach all four edges of any screen, and nothing important may hid
 - **Projectile vs ship**: segment–circle intersection on the swept path; the earliest contact (ship or island) wins. A projectile applies damage **once** (`alive = false` immediately) and is removed; it also expires by lifetime (splash) or leaves the arena.
 - **Ship vs ship**: Chaser contact = explosion (damage to the player, no score); Shooter/player and enemy/enemy contacts are separated.
 - **Chaser**: steers at the player with look-ahead avoidance (probe point in front; island normals and arena edges bend the desired heading). For the last stretch of a ram with a clear way it ignores shores.
-- **Shooter**: approaches until `preferredRange`, slows down and keeps its bow on the player. The last 0.6 s of its reload (`SHOOTER_WINDUP_SEC`) is the aim: it only runs while the player is in `attackRange`, roughly ahead (`aimTolerance`) and in line of sight. The renderer shows it as a red thread and a tightening reticle, so no shot comes without a warning.
+- **Shooter**: approaches until `preferredRange`, slows down and keeps its bow on the player. The last 0.6 s of its reload (`SHOOTER_WINDUP_SEC`) is the aim: it only runs while the player is in `attackRange`, roughly ahead (`aimTolerance`) and in line of sight. The renderer shows it as a red line of pellets and a tightening reticle, so no shot comes without a warning.
 - **Stuck enemies** (`navigation.ts`): local steering can come to rest behind an island. An enemy that makes no headway takes a detour along corner waypoints around the islands, computed once per arena, until its way is clear again.
 - **Spawner**: first spawn after 1.5 s, then every *spawn time*. The first two spawns are Chaser then Shooter (both types guaranteed early), later ones are weighted. Positions are sampled near the arena rim, rejected if closer than 380 u to the player, overlapping an island or another ship; if no safe point exists the spawner retries next step. At most 8 enemies alive.
 - **Scoring**: only `destroyEnemy(…, byPlayer = true)` increments the score, and only on the alive → destroyed transition, so wrecks can't be scored twice and rams never score.
 
 ## 6. Rendering and resources
 
-- **Felt is made, not filtered.** `src/ui/felt` holds the craft: a seeded tile of wool fibres (`fibres.ts`), hand-cut outlines (`shapes.ts`), and `Collage` (`collage.ts`). `Collage` turns a shape into a dyed sheet with fuzzy rim, visible thickness and shadow, and sews on it. It uses only the 2D canvas API. There are no shaders and no filters at runtime, so a frame costs sprites only.
-- **`FeltKit`** (`renderer/felt/FeltKit.ts`) bakes every texture of the game at the density of the screen: sea sheets and seams, islands, ships in three damage stages plus wreck, effects, markers, bars and digits. It works in short slices: slowly behind the menu, faster behind the loading screen. The menu backdrop and the match **share one kit**, and the last kit is kept for the next scene. A clearly different density (a window moved to another monitor) bakes a new kit in the background and swaps it in when it is complete.
-- **`loadGameAssets`** makes sure that everything for the coming match is baked, the islands of its arena included, and reports progress. Nothing is downloaded for it but the font. After a failure *Try again* continues with the pieces that are missing.
-- **UI skins** (`ui/felt/skins.ts`): panels, buttons, icons and the title come from the same craft and are handed to CSS as `border-image` and background images. Without them the flat felt colours of `theme.css` remain.
-- **Scene graph**: `viewport → world → sea · islands · limit · field (foam · shadows · ships · shots · particles)`, then `overlay` with aim threads and health bars, and damage numbers on top of it; the camera does not shake these two.
-- **Stop-motion**: poses are interpolated on every display frame. Details move on a 12 fps beat: loose fibres change between takes, and pieces sit slightly differently. One lamp at the top left lights everything, also when the field is turned. `prefers-reduced-motion` removes the boil, jitter, shake and flashes.
-- **Damage stages**: ship textures switch at > 66 %, > 33 %, > 0 % HP and to the charred wreck at 0. Stage 1 and above smokes, stage 2 burns. Wrecks sink for 1.6 s with no collisions.
-- **Pooling**: particles (400 at most, 200 for foam) and projectile sprites are pooled; ship views are created per ship id and destroyed with it. Textures belong to the kit, so `app.destroy(…, { texture: false })` leaves them for the next scene.
-- **Teardown** (`GameSession.destroy`): remove ticker callback, window/document listeners, input listeners, audio loops, renderer objects; the host then disconnects the `ResizeObserver` and destroys the Pixi app.
-- **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` pools felt digits for damage numbers and a "+1" that flies to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
+- **The kiln** (`kiln/`, Rust → `src/clay/kiln.wasm`, 100 KB) models everything. A recipe (`src/clay/shape.ts`) lists soft shapes: balls, coils, slabs, hulls. The kiln joins them as signed distances, adds hand-made unevenness, and extracts a mesh (surface nets) with colour and contact shade on its vertices. It also bakes the seamless fingerprint tile and lit 2D reliefs for the interface. It has no dependencies and no `wasm-bindgen`: numbers in, buffers out.
+- **`ClayKit`** (`renderer/clay/ClayKit.ts`) holds one instanced mesh per model. Up to three workers model them (`KilnPool`) while the menu is open. There is one kit, one renderer and one canvas for the whole visit, so nothing is modelled or compiled twice. Meshes are sharp at any density: resizing bakes nothing.
+- **`loadGameAssets`** makes sure that every model of the coming match is ready, the islands of its arena included, and reports progress. After a failure *Try again* continues with the pieces that are missing.
+- **`Studio`** is the set: a camera straight above with a long lens (24°), one warm lamp with a shadow map, a soft sky, and the sea, a grid whose vertex shader rolls out overlapping sheets. All props share **one material** (TSL, compiled to WGSL or GLSL): wrapped light, a print tile projected from above and from the side, marbling. `film.ts` adds shallow focus, flicker, gate weave, grade, vignette and grain.
+- **WebGPU or WebGL 2**: `Studio.open` asks for a GPU adapter and falls back to WebGL 2 with the same scene. `renderer.updateFrame()` runs before every picture, because Three.js draws a scene pass only once per frame and a resize or a scene change can need two.
+- **Quality** (`quality.ts`): three tiers chosen from pointer type and memory, plus `test` for software rendering. `clayHost.ts` watches the pace of a match and gives up pixels, never poses.
+- **UI skins** (`ui/clay`): panels, buttons, icons and the title are pressed by the same kiln under the same lamp, and handed to CSS as `border-image` and background images. Prints and lumps repeat with the middle slice, so edges join. Without them the flat colours of `theme.css` remain.
+- **Drawing is immediate**: every frame `BattleRenderer` puts all pieces again (`kit.begin()`, `piece.put(…)`, `kit.end()`). There is no scene graph to keep in step with the simulation. Signs, bars and numbers are pieces held above the table and corrected for perspective (`Studio.over`).
+- **Stop-motion**: the picture runs on every display frame and ships move smoothly, because the player steers them. The clay itself is animated on twos: 12 times a second surfaces boil, prints shift, particles jump. `prefers-reduced-motion` removes boil, shake and flashes.
+- **Damage stages**: ship models switch at > 66 %, > 33 %, > 0 % HP and to the charred wreck at 0. Stage 1 and above smokes, stage 2 burns. Wrecks sink for 1.6 s with no collisions.
+- **Pooling**: particles (400 at most, 200 for foam) are pooled; every model has a fixed number of instances, so a match allocates no GPU memory. Models belong to the kit and stay for the next scene.
+- **Teardown** (`GameSession.destroy`): remove ticker callback, window/document listeners, input listeners, audio loops, renderer objects; the host then disconnects the `ResizeObserver` and takes the canvas out of the page.
+- **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` lays out clay digits for damage numbers and a "+1" that flies to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
 - **Manual clock and presentation time**: under the test clock, `advance(ms)` ages particles and labels by the simulated time but settles the camera and holds the 12 fps beat, so screenshots stay deterministic. Presentation timers (the 2.4 s end banner before the result screen) also run on the session clock (`GameSession.after`), not on `setTimeout`, so tests are free of real-time races.
 
 ## 7. Input
@@ -190,8 +193,8 @@ Balancing was tuned with the same bot policy running headless thousands of steps
 
 - Ranking/history are client-side mocks by design (per brief); "other players" are fixtures.
 - Audio starts after the first user gesture (browser policy).
-- Headless CI without a GPU renders WebGL in software: correct but slow, so the E2E suite uses a frozen clock and generous timeouts; performance numbers come from the GPU profile, not from CI.
+- Headless CI without a GPU renders WebGPU in software (SwiftShader): correct but slow, so the E2E suite uses a frozen clock and generous timeouts; performance numbers come from the GPU profile, not from CI.
 - A match keeps the arena of the screen it started on. After a turn or a large resize it is re-placed, not re-planned, so islands may then lie under the HUD or a control until the next match.
 - A gamepad sails, fires and pauses, but does not move through menus and dialogs; these need a keyboard, mouse or finger.
 - Collision shapes are simple: ships are circles, islands rounded rectangles. The beach is drawn up to 28 units inside its collider, so a hull that touches it lies over the shallows, but the tip of a bow can still cross the sand.
-- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) predates the felt renderer and has to be measured again on a machine with a GPU.
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) predates the clay renderer and has to be measured again on a machine with a GPU. The clay renderer has not been measured on phones or tried in Safari yet.

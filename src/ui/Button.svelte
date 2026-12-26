@@ -16,7 +16,7 @@
 
 <button
   {type}
-  class={['felt', styles.button, styles[variant], className].filter(Boolean).join(' ')}
+  class={['clay', styles.button, styles[variant], className].filter(Boolean).join(' ')}
   {...rest}
 >
   {@render children?.()}

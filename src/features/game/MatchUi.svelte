@@ -38,7 +38,7 @@
 {/if}
 {#if hud.phase === 'ended'}
   <div class={styles.endBanner} aria-hidden="true">
-    <span class="felt">{hud.endReason === 'time_up' ? i18n.t.game.endTimeUp : i18n.t.game.endSunk}</span>
+    <span class="clay">{hud.endReason === 'time_up' ? i18n.t.game.endTimeUp : i18n.t.game.endSunk}</span>
   </div>
 {/if}
 <p class="visually-hidden" aria-live="polite" aria-atomic="true">

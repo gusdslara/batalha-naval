@@ -467,7 +467,7 @@ export function stepWrecks(world: World, dt = STEP_SEC): void {
   world.enemies = world.enemies.filter((e) => e.alive || e.sinkingFor < world.config.wreckLifetime);
 }
 
-/** Advances the world by exactly one fixed step. Pure TypeScript: no DOM, no PixiJS. */
+/** Advances the world by exactly one fixed step. Pure TypeScript: no DOM, no renderer. */
 export function stepWorld(world: World, input: InputState): void {
   if (world.phase !== 'running') return;
   const dt = STEP_SEC;

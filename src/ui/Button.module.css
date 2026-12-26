@@ -1,14 +1,13 @@
 .button {
   --radius: var(--radius-md);
   --skin-corner: 34;
-  /* Short sides show one whole stitch instead of a squeezed row. */
-  --skin-repeat: round repeat;
+  --skin-repeat: round stretch;
   border: 0;
   background: none;
   cursor: pointer;
   width: 100%;
   min-height: 56px;
-  /* Clears the running stitch (6px in) and the rounded corners. */
+  /* Clears the rounded edge. */
   padding: 4px 20px;
   font-weight: 700;
   line-height: 1.1;
@@ -19,11 +18,12 @@
 @media (hover: hover) {
   .button:hover:not(:disabled) { animation: wiggle 0.34s steps(2) 1; }
 }
-.button:active:not(:disabled) { translate: 0 3px; box-shadow: 0 2px 3px rgb(8 10 18 / 0.35); }
+/* Pressed clay gives way: it gets wider and lower. */
+.button:active:not(:disabled) { translate: 0 3px; scale: 1.012 0.95; --lift: 0 3px 3px 3px rgb(8 10 18 / 0.35); }
 .button:disabled { cursor: not-allowed; opacity: 0.55; }
 
-.primary { --bg: var(--felt-brass); --skin: var(--skin-brass); color: var(--ink); font-size: var(--step-1); }
-.secondary { --bg: var(--felt-wood); --skin: var(--skin-wood); color: var(--felt-cream); font-size: var(--step--1); min-height: 48px; padding: 4px 14px; letter-spacing: 0.04em; }
+.primary { --bg: var(--clay-brass); --skin: var(--skin-brass); color: var(--ink); font-size: var(--step-1); }
+.secondary { --bg: var(--clay-wood); --skin: var(--skin-wood); color: var(--clay-cream); font-size: var(--step--1); min-height: 48px; padding: 4px 14px; letter-spacing: 0.04em; }
 
 @media (max-height: 420px) {
   .primary { min-height: 48px; }

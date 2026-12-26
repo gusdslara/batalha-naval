@@ -45,12 +45,12 @@
 
 <dialog
   bind:this={dialogEl}
-  class={`felt ${styles.dialog} ${className}`}
+  class={`clay ${styles.dialog} ${className}`}
   aria-labelledby={titleId}
   aria-describedby={describedBy}
   {onkeydown}
 >
   <h2 id={titleId} class={styles.title}>{title}</h2>
-  <div class="felt-scroll" {@attach scrollCue}>{@render children?.()}</div>
+  <div class="clay-scroll" {@attach scrollCue}>{@render children?.()}</div>
   {#if footer}<div class={styles.footer}>{@render footer()}</div>{/if}
 </dialog>

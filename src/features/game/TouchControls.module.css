@@ -99,13 +99,13 @@
 }
 .button img { width: 52%; height: 52%; }
 .button:active { translate: 0 3px; }
-/* Reloading: the cloth dims, the thread ring (.reload) keeps its colour and shows how long is left. */
+/* Reloading: the clay dims, the ring of pellets (.reload) keeps its colour and shows how long is left. */
 .button[data-ready='false']::before { filter: saturate(0.3) brightness(0.66); }
 .button[data-ready='false'] img { opacity: 0.6; }
 .button:disabled { opacity: 0.5; }
 
 /* Reload ring for a button: set --reload to the cooldown in seconds (drawing in ui/theme.css). */
-.reload { composes: stitch-timer from global; }
+.reload { composes: reload-ring from global; }
 
 /* A live ship is under the control: let it show through. The hit area does not change. */
 .joystick,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { layoutControls } from '../src/game/config/controlLayout';
 import { advance, collectConsoleErrors, openApp, openLog, pointHelm, releaseHelm, startMatch, state } from './support/game';
-import { expectApart, expectCanvasFillsScreen, expectInside, expectSeaAtEveryEdge, matchBoxes, pressableBoxes, readEdges } from './support/screen';
+import { CREASES, expectApart, expectCanvasFillsScreen, expectInside, expectSeaAtEveryEdge, matchBoxes, pressableBoxes, readEdges } from './support/screen';
 
 /**
  * The promise of the game on every screen: the sea reaches all four edges, whatever the aspect ratio,
@@ -41,7 +41,7 @@ async function expectControlsFit(page: Page, touch: boolean, insets = NO_INSETS)
   if (touch) for (const name of ['helm', 'fireLeft', 'fireFront', 'fireRight']) expect(sizeOf(name)).toBeGreaterThanOrEqual(width < 320 ? 44 : 48);
 }
 
-/** The menu screens never scroll as a page, and every button lies on the panel, clear of its stitches. */
+/** The menu screens never scroll as a page, and every button lies on the panel, clear of its rounded edge. */
 async function expectMenuFits(page: Page, atLeast = 4) {
   const { width, height } = page.viewportSize()!;
   const boxes = await pressableBoxes(page);
@@ -213,7 +213,7 @@ test.describe('13 · The game fills any screen', () => {
         await advance(page, 100);
         await expectControlsFit(page, false);
         const edges = await readEdges(page);
-        expect(edges.black).toBe(0);
+        expect(edges.black).toBeLessThan(CREASES);
         expect(edges.sea).toBeGreaterThan(0.9);
         const s = await state(page);
         expect(s.phase).toBe('running');

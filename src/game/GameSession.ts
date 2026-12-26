@@ -1,4 +1,3 @@
-import type { Application, Ticker } from 'pixi.js';
 import type { EndReason, MatchConfig } from '../api/contracts';
 import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './config/controlLayout';
 import type { GameplayConfig } from './config/gameplay';
@@ -8,7 +7,9 @@ import { i18n, fmt } from '../i18n/index.svelte';
 import { InputController } from './input/InputController';
 import type { Control } from './input/bindings';
 import { BattleRenderer } from './renderer/BattleRenderer';
+import type { ClayApp } from './renderer/clayHost';
 import { screenToFieldAngle, turnDirection } from './renderer/stage';
+import type { Ticker } from './renderer/Ticker';
 import { FixedStepLoop } from './simulation/FixedStepLoop';
 import type { GameEvent, InputState, WeaponSlot, World } from './simulation/types';
 import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld, stepWrecks } from './simulation/world';
@@ -51,7 +52,7 @@ export interface MatchSummary {
 }
 
 export interface SessionOptions {
-  app: Application;
+  app: ClayApp;
   config: GameplayConfig;
   seed: number;
   reducedMotion: boolean;
@@ -377,7 +378,7 @@ export class GameSession {
     if (ended) for (let i = done; i < steps; i++) this.step();
     this.renderer.render(1, (ended ? steps : done) * STEP_MS, 'manual');
     if (this.store.getSnapshot().phase === 'running') this.syncCovered();
-    this.options.app.render();
+    this.options.app.ticker.redraw();
     this.runTimers(ms);
     return done;
   }

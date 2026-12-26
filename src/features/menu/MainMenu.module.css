@@ -10,7 +10,7 @@
 .panel {
   zoom: var(--ui);
   width: min(440px, 100%);
-  /* The blanket stitch reaches 9px into the panel: content starts well inside it. */
+  /* The rounded edge reaches 13px into the panel: content starts well inside it. */
   padding: 20px 26px 12px;
   display: flex;
   flex-direction: column;
@@ -71,7 +71,7 @@
 }
 .tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .tabs [aria-expanded='true'] {
-  --bg: var(--felt-navy-deep);
+  --bg: var(--clay-navy-deep);
   --skin: var(--skin-deep);
 }
 
@@ -93,10 +93,10 @@
   line-height: 1.25;
   padding: 0 4px 0 14px;
   border-radius: 14px;
-  background: var(--felt-navy-deep) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size);
+  background: var(--clay-navy-deep) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size);
   box-shadow: inset 0 2px 5px rgb(4 6 14 / 0.6);
-  outline: 1.5px dashed var(--felt-brass);
-  outline-offset: -4px;
+  outline: 2px solid var(--clay-brass);
+  outline-offset: -2px;
 }
 .pending .linkButton { flex: none; }
 
@@ -104,15 +104,15 @@
 .labButton {
   border: 0;
   background: none;
-  color: var(--felt-brass);
+  color: var(--clay-brass);
   font-weight: 700;
   cursor: pointer;
-  text-decoration: underline dashed;
+  text-decoration: underline;
   text-underline-offset: 4px;
   min-height: var(--touch-min);
   padding: 0 var(--space-3);
 }
-.labButton { font-size: var(--step--1); color: var(--felt-cream); opacity: 0.88; }
+.labButton { font-size: var(--step--1); color: var(--clay-cream); opacity: 0.88; }
 
 .controls { width: 100%; font-size: var(--step--1); line-height: 1.3; }
 .controlsTitle {
@@ -134,8 +134,8 @@
   padding: 3px 8px;
   border-radius: 999px;
   background: rgb(62 162 104 / 0.28);
-  color: var(--felt-cream);
-  outline: 1px dashed rgb(120 220 155 / 0.65);
+  color: var(--clay-cream);
+  outline: 1px solid rgb(120 220 155 / 0.65);
   outline-offset: -2px;
 }
 .controls dl { margin: 0; display: grid; gap: 6px; }
@@ -148,7 +148,7 @@
 .controlRow dt { display: flex; gap: var(--space-1); }
 .controlRow dd { margin: 0; }
 
-/* Keys are small brass felt pieces: the button skin at half size, stitches included. */
+/* Keys are small brass clay pieces: the button skin at half size. */
 .controls kbd {
   display: inline-grid;
   place-items: center;
@@ -159,8 +159,8 @@
   color: var(--ink);
   border: 3px solid transparent;
   border-radius: 9px;
-  border-image: var(--skin-brass) calc(34 * var(--dpr, 1)) / 17px / 7px round;
-  background: var(--felt-brass) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size) padding-box;
+  border-image: var(--skin-brass) calc(34 * var(--dpr, 1)) fill / 17px / 7px round stretch;
+  background: var(--clay-brass) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size) padding-box;
 }
 .controlRow dt img {
   background: var(--disc-brass) center / 122% 122%;

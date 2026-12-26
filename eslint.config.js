@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 import svelteConfig from './svelte.config.js';
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-e2e', 'public/mockServiceWorker.js', 'design', 'playwright-report', 'test-results'] },
+  { ignores: ['dist', 'dist-e2e', 'public/mockServiceWorker.js', 'design', 'kiln/target', 'playwright-report', 'test-results'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.ts', '**/*.svelte'],

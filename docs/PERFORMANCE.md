@@ -1,6 +1,6 @@
 # Performance report
 
-> **Out of date.** These numbers were measured before the renderer changed to baked felt textures and the
+> **Out of date.** These numbers were measured before the renderer changed to a 3D clay scene on WebGPU and the
 > full-screen arena. They describe the earlier version. Run `bun run profile` on a machine with a GPU to
 > replace this file.
 

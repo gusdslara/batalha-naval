@@ -1,4 +1,4 @@
-/** HUD and control icons from the provided UI pack, re-cut in felt after startup (see ui/felt/skins.ts). */
+/** HUD and control icons from the provided UI pack, pressed out of clay after startup (see ui/clay/skins.ts). */
 import title from '../../assets/png/default/ui/menu/title_pirate_battle.png';
 import iconHeart from '../../assets/png/default/ui/hud/icon_heart.png';
 import iconScore from '../../assets/png/default/ui/hud/icon_score.png';
@@ -11,7 +11,7 @@ import iconFireFront from '../../assets/png/default/ui/controls/icon_fire_front.
 import iconFireLeft from '../../assets/png/default/ui/controls/icon_fire_left.png';
 import iconFireRight from '../../assets/png/default/ui/controls/icon_fire_right.png';
 
-/** Original art: the stencil for the felt version, and the fallback if baking fails. */
+/** Original art: the stencil for the clay version, and the fallback if baking fails. */
 export const packArt = {
   title,
   iconHeart,
@@ -28,8 +28,8 @@ export const packArt = {
 export type ArtName = keyof typeof packArt;
 export type IconName = Exclude<ArtName, 'title'>;
 
-/** One transparent pixel: keeps the layout still for the moment before the felt art is ready. */
+/** One transparent pixel: keeps the layout still for the moment before the clay art is ready. */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-/** Reactive: each entry is swapped in as soon as its felt version is baked. */
+/** Reactive: each entry is swapped in as soon as its clay version is baked. */
 export const icons = $state(Object.fromEntries(Object.keys(packArt).map((name) => [name, BLANK])) as Record<ArtName, string>);

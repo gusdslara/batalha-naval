@@ -4,7 +4,7 @@
   import styles from './LanguageSwitcher.module.css';
 </script>
 
-<div class={`felt ${styles.switcher}`} role="group" aria-label={i18n.t.meta.languageLabel}>
+<div class={`clay ${styles.switcher}`} role="group" aria-label={i18n.t.meta.languageLabel}>
   {#each LOCALE_OPTIONS as opt (opt.code)}
     <button
       type="button"

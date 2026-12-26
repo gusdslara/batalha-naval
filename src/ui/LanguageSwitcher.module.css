@@ -1,8 +1,8 @@
 .switcher {
-  --bg: var(--felt-navy-deep);
+  --bg: var(--clay-navy-deep);
   --skin: var(--skin-deep);
   --skin-corner: 34;
-  --skin-repeat: round repeat;
+  --skin-repeat: round stretch;
   --radius: 18px;
   --lift: none;
   display: inline-flex;
@@ -18,18 +18,18 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--felt-cream);
+  color: var(--clay-cream);
   font: 700 13px/1 var(--font);
   letter-spacing: 0.04em;
   cursor: pointer;
 }
-.lang:hover { text-decoration: underline dashed; text-underline-offset: 5px; }
+.lang:hover { text-decoration: underline; text-underline-offset: 5px; }
 
-/* The language in use sits on a stitched felt button. */
+/* The language in use sits on a clay button. */
 .lang[data-active] {
-  background: var(--disc-brass, var(--felt-brass)) center / 100% 100% no-repeat;
+  background: var(--disc-brass, var(--clay-brass)) center / 100% 100% no-repeat;
   color: var(--ink);
   text-decoration: none;
 }
 
-.lang:focus-visible { outline: 2px solid var(--felt-cream); outline-offset: -1px; }
+.lang:focus-visible { outline: 2px solid var(--clay-cream); outline-offset: -1px; }

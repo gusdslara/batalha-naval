@@ -1,16 +1,6 @@
 /** Stop-motion beat: visuals are presented at 12 fps ("on twos") while the simulation runs at a fixed 60 Hz. */
 export const PRESENT_FPS = 12;
 
-/**
- * Shared studio-lamp lighting model for the tabletop: every shadow and sheet edge agrees on it.
- * Directions are in screen space; the lamp does not move when the field is drawn turned.
- */
-export const STAGE_LIGHT = {
-  /** Shadow cast ratios per unit of lift (away from the lamp, which stands at the top left). */
-  shadowX: 0.65,
-  shadowY: 0.92,
-} as const;
-
 /** Quarter turns of the drawn field: 0 upright, 1 clockwise, -1 counter-clockwise. */
 export type Turn = 0 | 1 | -1;
 

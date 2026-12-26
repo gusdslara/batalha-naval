@@ -47,7 +47,7 @@
   });
 </script>
 
-<div class={`felt-scroll ${styles.scroll}`}>
+<div class={`clay-scroll ${styles.scroll}`}>
   {@render before?.()}
   {#if query.isPending}
     <p class={styles.state} role="status">{loading}</p>

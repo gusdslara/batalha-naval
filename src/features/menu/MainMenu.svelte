@@ -43,7 +43,7 @@
 
 <!-- On narrow or short screens the open log takes the place of the menu (MainMenu.module.css). -->
 <div class={styles.layout} data-log={tab ? '' : undefined}>
-  <section class={`felt ${styles.panel}`} aria-labelledby="menu-title">
+  <section class={`clay ${styles.panel}`} aria-labelledby="menu-title">
     <div class={styles.brand}>
       <h1 id="menu-title" class={styles.title} {@attach focusHeading}>
         <img src={icons.title} alt="Pirate Battle" width="384" height="128" />

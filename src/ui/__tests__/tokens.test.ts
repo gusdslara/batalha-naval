@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Glob } from 'bun';
 
 /** Written from script while the app runs, so no stylesheet defines them. */
-const RUNTIME = [/^--felt-tex$/, /^--(skin|disc)-/, /^--dpr$/, /^--ctl-/];
+const RUNTIME = [/^--clay-tex$/, /^--(skin|disc)-/, /^--dpr$/, /^--ctl-/];
 
 describe('CSS tokens', () => {
   test('every var() without a fallback refers to a property that exists', async () => {

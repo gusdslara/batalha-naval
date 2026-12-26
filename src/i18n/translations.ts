@@ -202,7 +202,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
   pt: {
     meta: {
       title: 'Batalha Naval',
-      description: 'Batalha Naval — jogo de batalha naval em estilo feltro stop-motion.',
+      description: 'Batalha Naval — jogo de batalha naval em massinha de modelar, estilo stop-motion.',
       languageLabel: 'Idioma',
     },
     menu: {
@@ -276,7 +276,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       loadingErrorMessage: 'Não foi possível preparar os navios e as ilhas. Tente novamente.',
       tryAgain: 'Tentar novamente',
       mainMenu: 'Menu Principal',
-      webglError: 'Seu navegador não conseguiu iniciar o renderizador (WebGL necessário).',
+      webglError: 'Seu navegador não conseguiu iniciar o renderizador (WebGPU ou WebGL 2 necessário).',
       matchStatus: 'Status da partida',
       health: 'Vida',
       score: 'Pontos',
@@ -400,7 +400,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
   en: {
     meta: {
       title: 'Batalha Naval',
-      description: 'Batalha Naval — a top-down naval shooter in a felt stop-motion style.',
+      description: 'Batalha Naval — a top-down naval shooter in stop-motion clay.',
       languageLabel: 'Language',
     },
     menu: {
@@ -474,7 +474,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       loadingErrorMessage: 'The ships and islands could not be made ready. Please try again.',
       tryAgain: 'Try again',
       mainMenu: 'Main Menu',
-      webglError: 'Your browser could not start the renderer (WebGL is required).',
+      webglError: 'Your browser could not start the renderer (WebGPU or WebGL 2 is required).',
       matchStatus: 'Match status',
       health: 'Health',
       score: 'Score',
@@ -598,7 +598,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
   fr: {
     meta: {
       title: 'Batalha Naval',
-      description: 'Batalha Naval — jeu de combat naval en feutre façon stop-motion.',
+      description: 'Batalha Naval — jeu de combat naval en pâte à modeler, façon stop-motion.',
       languageLabel: 'Langue',
     },
     menu: {
@@ -672,7 +672,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       loadingErrorMessage: 'Les navires et les îles n’ont pas pu être préparés. Réessayez.',
       tryAgain: 'Réessayer',
       mainMenu: 'Menu Principal',
-      webglError: 'Votre navigateur n’a pas pu lancer le rendu (WebGL requis).',
+      webglError: 'Votre navigateur n’a pas pu lancer le rendu (WebGPU ou WebGL 2 requis).',
       matchStatus: 'État de la partie',
       health: 'Santé',
       score: 'Score',
@@ -796,7 +796,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
   es: {
     meta: {
       title: 'Batalha Naval',
-      description: 'Batalha Naval — juego de batalla naval en fieltro estilo stop-motion.',
+      description: 'Batalha Naval — juego de batalla naval en plastilina estilo stop-motion.',
       languageLabel: 'Idioma',
     },
     menu: {
@@ -870,7 +870,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       loadingErrorMessage: 'No se pudieron preparar los barcos y las islas. Inténtalo de nuevo.',
       tryAgain: 'Reintentar',
       mainMenu: 'Menú Principal',
-      webglError: 'Tu navegador no pudo iniciar el renderizador (se requiere WebGL).',
+      webglError: 'Tu navegador no pudo iniciar el renderizador (se requiere WebGPU o WebGL 2).',
       matchStatus: 'Estado de la partida',
       health: 'Salud',
       score: 'Puntos',

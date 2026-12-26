@@ -2,28 +2,29 @@ import { expect, test, type Page } from '@playwright/test';
 import { openApp } from './support/game';
 
 /**
- * No picture is downloaded for a match: its ships and islands are cut from felt on 2D canvases. A device
- * that cannot give out another canvas (low memory) is therefore the failure to survive.
+ * No picture is downloaded for a match: its ships and islands are modelled by WebAssembly in workers.
+ * Workers that stop answering (low memory) are therefore the failure to survive.
  */
-async function breakFelt(page: Page) {
-  await page.addInitScript(() => {
-    const flags = window as unknown as { __feltBroken: boolean };
-    flags.__feltBroken = true;
-    let seaShown = false;
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
-      // The menu's own skins are cut before the sea appears; from then on every new piece fails.
-      seaShown ||= document.querySelector('canvas') !== null;
-      if (flags.__feltBroken && type === '2d' && seaShown) throw new Error('No canvas left (test)');
-      return Reflect.apply(original, this, [type, ...rest]);
+async function breakKiln(page: Page, slowReplies = false) {
+  await page.addInitScript((slow) => {
+    const flags = window as unknown as { __kilnBroken: boolean };
+    flags.__kilnBroken = true;
+    let jobs = 0;
+    const original = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      // The first jobs are the surface of the clay, which the menu needs; then every new piece fails.
+      if (flags.__kilnBroken && ++jobs > 6) throw new Error('The kiln is cold (test)');
+      // A piece that was already in the kiln comes out long after another one has failed.
+      if (slow && jobs > 3) return void setTimeout(() => Reflect.apply(original, this, args), 4000);
+      return Reflect.apply(original, this, args);
     } as typeof original;
-  });
+  }, slowReplies);
 }
-const mendFelt = (page: Page) => page.evaluate(() => void ((window as unknown as { __feltBroken: boolean }).__feltBroken = false));
+const mendKiln = (page: Page) => page.evaluate(() => void ((window as unknown as { __kilnBroken: boolean }).__kilnBroken = false));
 
-test.describe('2 · Preparing the felt, failure and retry', () => {
+test.describe('2 · Modelling the clay, failure and retry', () => {
   test('reports a failure, shows progress and recovers with Try again', async ({ page }) => {
-    await breakFelt(page);
+    await breakKiln(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Play' }).click();
     await expect(page.getByRole('alert')).toContainText('could not be made ready');
@@ -34,7 +35,7 @@ test.describe('2 · Preparing the felt, failure and retry', () => {
     await secondFailure;
     await expect(page.getByRole('alert')).toBeVisible();
 
-    await mendFelt(page);
+    await mendKiln(page);
     // Watched from inside the page: on a fast machine the bar is gone before a test could look twice.
     await page.evaluate(() => {
       const seen: number[] = [];
@@ -47,19 +48,28 @@ test.describe('2 · Preparing the felt, failure and retry', () => {
     await page.getByRole('button', { name: 'Try again' }).click();
     await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
     const progress = await page.evaluate(() => (window as unknown as { __progress: number[] }).__progress);
-    expect(progress.filter((p) => p > 0 && p < 100).length, 'the bar moves while the felt is cut').toBeGreaterThan(2);
+    expect(progress.filter((p) => p > 0 && p < 100).length, 'the bar moves while the clay is modelled').toBeGreaterThan(2);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     await expect(page.getByTestId('hud-score')).toHaveText('0');
     await expect(page.locator('canvas')).toHaveCount(1);
   });
 
   test('a failure can be abandoned back to the menu', async ({ page }) => {
-    await breakFelt(page);
+    await breakKiln(page);
     await openApp(page);
     await page.getByRole('button', { name: 'Play' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.getByRole('button', { name: 'Main Menu' }).click();
     await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  });
+
+  test('a piece that comes out late does not hide the failure', async ({ page }) => {
+    await breakKiln(page, true);
+    await openApp(page);
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.waitForTimeout(5000);
+    await expect(page.getByRole('alert')).toBeVisible();
   });
 
   test('a match downloads no pictures of ships or islands', async ({ page }) => {

@@ -1,9 +1,9 @@
 .status { display: grid; gap: var(--space-2); justify-items: center; text-align: center; }
 .status p { margin: 0; font-weight: 700; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--felt-cream); vertical-align: middle; }
-.status[data-status='saved'] .dot { background: var(--felt-green); }
-.status[data-status='syncing'] .dot { background: var(--felt-brass); animation: blink 0.66s steps(2) infinite; }
-.status[data-status='pending'] .dot { background: var(--felt-brass); }
-.status[data-status='failed'] .dot { background: var(--felt-red); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--clay-cream); vertical-align: middle; }
+.status[data-status='saved'] .dot { background: var(--clay-green); }
+.status[data-status='syncing'] .dot { background: var(--clay-brass); animation: blink 0.66s steps(2) infinite; }
+.status[data-status='pending'] .dot { background: var(--clay-brass); }
+.status[data-status='failed'] .dot { background: var(--clay-red); }
 .detail { display: block; font-weight: 500; font-size: var(--step--1); opacity: 0.85; }
 @keyframes blink { 50% { opacity: 0.2; } }

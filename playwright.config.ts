@@ -5,12 +5,22 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 /** The tests never touch dist/: that folder may be on air (see .claude/launch.json). */
 const OUT_DIR = 'dist-e2e';
 
+/** WebGPU without a graphics card: the same renderer players get, drawn by SwiftShader. */
+const SOFTWARE_WEBGPU = [
+  '--enable-unsafe-webgpu',
+  '--use-webgpu-adapter=swiftshader',
+  '--use-angle=swiftshader',
+  '--enable-features=Vulkan',
+  '--use-vulkan=swiftshader',
+  '--disable-vulkan-surface',
+];
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // WebGL runs on a software rasterizer in headless Chromium; cap parallelism to keep timings honest.
+  // The scene runs on a software rasterizer in headless Chromium; cap parallelism to keep timings honest.
   workers: 2,
   reporter: [['html', { open: 'never' }], ['list']],
   use: {
@@ -18,6 +28,7 @@ export default defineConfig({
     locale: 'en-US',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    launchOptions: { args: SOFTWARE_WEBGPU },
   },
   timeout: 120_000,
   expect: { timeout: 15_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },

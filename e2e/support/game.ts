@@ -11,6 +11,8 @@ export interface Setup {
   spawnIntervalSec?: number;
   scenario?: ScenarioId;
   playerName?: string;
+  /** More of the address, such as `renderer=webgl`. */
+  query?: string;
 }
 
 type GameState = NonNullable<ReturnType<NonNullable<Window['__PIRATE_BATTLE_TEST__']>['getState']>>;
@@ -29,7 +31,7 @@ export async function openApp(page: Page, setup: Setup = {}) {
     if (s.scenario) localStorage.setItem('pirate-battle:network-lab:v1', JSON.stringify({ scenario: s.scenario, seed: 7 }));
     if (s.playerName) localStorage.setItem('pirate-battle:player:v1', JSON.stringify({ playerId: 'e2e-player', playerName: s.playerName }));
   }, setup);
-  await page.goto(`/?testMode=1&manualClock=1&seed=${setup.seed ?? 1}`);
+  await page.goto(`/?testMode=1&manualClock=1&seed=${setup.seed ?? 1}${setup.query ? `&${setup.query}` : ''}`);
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
 }
 

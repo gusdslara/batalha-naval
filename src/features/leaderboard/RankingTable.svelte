@@ -34,7 +34,7 @@
   <label class={styles.filter}>
     <span>{i18n.t.leaderboard.setup}</span>
     <select
-      class="felt-field"
+      class="clay-field"
       value={keyOf(config)}
       onchange={(event) => {
         config = options.find((o) => keyOf(o) === event.currentTarget.value) ?? config;

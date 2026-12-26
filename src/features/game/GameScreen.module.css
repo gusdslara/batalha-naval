@@ -2,7 +2,7 @@
 .screen, .loading {
   position: absolute;
   inset: 0;
-  background: var(--felt-ocean) var(--felt-tex) 0 0 / var(--felt-tile-size) var(--felt-tile-size);
+  background: var(--clay-ocean) var(--clay-tex) 0 0 / var(--clay-tile-size) var(--clay-tile-size);
 }
 .screen { touch-action: none; }
 .canvasHost { position: absolute; inset: 0; overflow: hidden; }
@@ -17,8 +17,8 @@
 .loadingPanel { zoom: var(--ui); width: min(420px, 100%); padding: var(--space-8) 30px 30px; text-align: center; display: grid; gap: var(--space-3); }
 .loadingTitle { margin: 0; font-size: var(--step-2); text-transform: uppercase; letter-spacing: 0.06em; }
 .loadingText { margin: 0; font-variant-numeric: tabular-nums; }
-.progress { height: 18px; border-radius: 9px; background: #1a2440 var(--felt-tex); overflow: hidden; box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6); }
-.progress span { display: block; height: 100%; background: var(--felt-brass) var(--felt-tex); transition: width 160ms steps(3); }
+.progress { height: 18px; border-radius: 9px; background: #1a2440 var(--clay-tex); overflow: hidden; box-shadow: inset 0 2px 3px rgb(4 6 14 / 0.6); }
+.progress span { display: block; height: 100%; background: var(--clay-brass) var(--clay-tex); transition: width 160ms steps(3); }
 .loadingError { display: grid; gap: var(--space-3); }
 .loadingError p { margin: 0; }
 
@@ -28,8 +28,9 @@
 .endBanner { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .endBanner span {
   zoom: var(--ui);
-  --bg: var(--felt-brass);
+  --bg: var(--clay-brass);
   --skin: var(--skin-brass);
+  --skin-repeat: round stretch;
   --skin-corner: 34;
   --radius: 18px;
   padding: 18px 42px;

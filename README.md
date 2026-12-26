@@ -1,7 +1,7 @@
-# Pirate Battle: a naval shooter made of felt
+# Pirate Battle: a naval shooter made of clay
 
-A top-down naval shooter built with **Svelte 5, TypeScript (strict), PixiJS 8, TanStack Query 6, Axios, MSW and Playwright**.
-Ships, islands, sea, HUD and buttons are pieces of felt, cut and sewn in the browser when the game loads and moved like stop-motion props at 12 fps, while the simulation runs at a fixed 60 Hz. The sea fills the whole screen in any aspect ratio, portrait or landscape.
+A top-down naval shooter built with **Svelte 5, TypeScript (strict), Three.js (WebGPU), Rust/WebAssembly, TanStack Query 6, Axios, MSW and Playwright**.
+Ships, islands, sea, HUD and buttons are modelling clay, modelled in the browser when the game loads and filmed like a stop-motion set: poses change 12 times a second, fingerprints move between takes, while the simulation runs at a fixed 60 Hz. The sea fills the whole screen in any aspect ratio, portrait or landscape.
 
 > **Live demo:** _URL added after deployment_ · **Challenge brief:** [docs/CHALLENGE.md](docs/CHALLENGE.md) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Performance:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
@@ -13,8 +13,9 @@ Ships, islands, sea, HUD and buttons are pieces of felt, cut and sewn in the bro
 
 - **Every screen is the board**: the arena is planned from the shape of the screen when a match starts. Its area is always the same (1280 × 720 units), so the difficulty stays comparable, and there are no bars or borders. Turning a phone during a match turns the field with it.
 - **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step): identical results on 60/120/144 Hz screens and in tests.
-- **Real felt, not a filter**: every piece is baked once on a 2D canvas, with wool fibres, fuzzy cut edges, sheet thickness, shadows and thread, at the pixel density of the screen. During a match the GPU only draws sprites.
-- **Imperative PixiJS renderer** owned outside Svelte; the UI updates only when a displayed value changes, never per frame.
+- **Real clay, not a filter**: a small Rust program compiled to WebAssembly (the *kiln*) models every piece as a 3D mesh with thumb dents and fingerprints. A warm lamp with real shadows lights the table, and a film stage adds lens, grain and flicker. No picture of a ship or island is downloaded.
+- **WebGPU first, WebGL 2 as fallback** from the same scene code. Pixels per frame go down by themselves on machines that cannot keep up.
+- **Imperative renderer** owned outside Svelte; the UI updates only when a displayed value changes, never per frame.
 - **Keyboard, mouse, gamepad and multi-touch**, with a direction stick on touch screens: point where you want to sail.
 - **Four languages**: Portuguese, English, French and Spanish.
 - **Resilient records**: idempotent submissions (`Idempotency-Key = matchId`), persistent outbox with backoff, manual retry, recovery after refresh, abort-signal driven queries.
@@ -67,7 +68,7 @@ None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, ad
 | Pause / resume | `P` / `Esc` | HUD button | `Start` | HUD button |
 
 - Steering and firing work at the same time (keys and multi-touch). Game keys are only captured while a match is running; menus, dialogs and form fields keep normal keyboard behaviour.
-- Each enemy sunk by your cannons scores **1 point**. A **Chaser** that rams you explodes and damages you but **never scores**. **Shooters** close in and fire when you are within range (a red thread telegraphs the next shot).
+- Each enemy sunk by your cannons scores **1 point**. A **Chaser** that rams you explodes and damages you but **never scores**. **Shooters** close in and fire when you are within range (a red line of pellets telegraphs the next shot).
 - The match ends when the timer reaches zero or your hull does. Leaving or refreshing during combat abandons the match: it is **not** recorded.
 - The game pauses automatically when the window loses focus, the tab is hidden, or the device is turned. Resuming always needs an action (button, `P`/`Esc` or `Start`), and nothing that happened while paused is simulated.
 - Phones and tablets play in **portrait and landscape**. After a turn the same match goes on with the field drawn turned, still filling the screen; the next match gets an arena of the new shape. Resizing a desktop window does not pause.
@@ -119,6 +120,12 @@ Select a scenario in **Main menu → Network Lab** (persisted across refreshes),
 4. **Unavailable at match end, recovered later** — choose `offline-on-submit`, finish a match, refresh the page: the menu shows *1 match waiting to sync*. You can keep playing. Switch to `success` (or click *Retry now*) and the record appears in both tabs.
 5. **Game unaffected** — with `network-error` the game, options and combat work normally; only the two tabs show errors.
 
+## The kiln (Rust)
+
+`src/clay/kiln.wasm` is committed, so Rust is only needed to change it: install the `wasm32-unknown-unknown` target and run `kiln/build.sh`, which tests, builds and copies it. `bun scripts/icons.ts` models the app icons again.
+
+Two address parameters help to compare: `?quality=high|medium|low` and `?renderer=webgl`.
+
 ## Tests
 
 ```bash
@@ -129,9 +136,10 @@ bun run test:unit
 bun run test:e2e
 ```
 
-- **Unit** (`src/**/__tests__`, 419 tests): simulation rules and frame-rate independence, enemy courses around the islands, arena plans and control layouts for many screen shapes, input (keyboard, mouse, gamepad, direction stick), turned-field geometry, audio, ranking order, outbox transitions, translations and colour contrast.
+- **Unit** (`src/**/__tests__`, 425 tests): simulation rules and frame-rate independence, enemy courses around the islands, arena plans and control layouts for many screen shapes, input (keyboard, mouse, gamepad, direction stick), turned-field geometry, the clay models, audio, ranking order, outbox transitions, translations and colour contrast.
 - **E2E** (`e2e/`): the 12 flows required by the brief, one file per flow (`01-options` … `12-resilience`).
   - `13-fullscreen.spec.ts` proves that the game fills the screen at 280 × 653, 360 × 640, 390 × 844, 480 × 320, 640 × 360, 844 × 390, 820 × 1180, 900 × 900, 1920 × 1080 and 2100 × 900. The canvas covers the viewport, the painted pixels at all four edges are sea, HUD and controls are on screen without overlapping, and turning the device in a match keeps all of that. It also covers a notch, window resizing, the menu and the result screen in the four languages, and that no canvas is shown before it is drawn.
+  - `15-clay.spec.ts` plays with WebGPU and with the WebGL 2 fallback and reads the picture: the ship is drawn where the simulation says it is.
   - `visual.spec.ts` compares menu, arena and result with the baselines in `e2e/visual.spec.ts-snapshots/`.
 - Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, visuals). A few device-specific checks run on one kind of project only.
 - Each test gets a fresh browser context (isolated storage and service worker). Gameplay tests open `/?testMode=1&manualClock=1&seed=N`: the seed fixes spawns and the clock only advances when the test asks, through `window.__PIRATE_BATTLE_TEST__` ([src/game/bridge/testApi.ts](src/game/bridge/testApi.ts)). That API can read state and advance time; it can never move ships, damage or spawn — tests press the real controls.
@@ -139,7 +147,7 @@ bun run test:e2e
 
 ## Performance
 
-[docs/PERFORMANCE.md](docs/PERFORMANCE.md) holds the last measurement: 60 FPS on an integrated GPU at 1600 × 900. **It was taken before the felt look and the full-screen arena described here**, so it is not evidence for the current version. Run `bun run profile` on a machine with a GPU to renew it.
+[docs/PERFORMANCE.md](docs/PERFORMANCE.md) holds the last measurement: 60 FPS on an integrated GPU at 1600 × 900. **It was taken with an earlier 2D renderer**, so it is not evidence for the current version. Run `bun run profile` on a machine with a GPU to renew it.
 
 ## Deploy
 
@@ -152,16 +160,16 @@ The output is a static site (`dist/`) including `mockServiceWorker.js`, so the m
 
 ```text
 src/
-  main.ts         Starts MSW, cuts the felt skins of the menu, mounts the app
+  main.ts         Starts MSW, models the clay skins of the menu, mounts the app
   api/            Contracts, Axios instance, endpoints, TanStack Query options and client
   app/            App shell, screen state (runes), player profile
   assets/         Typed manifest of the sounds (Vite-fingerprinted URLs)
   game/
     config/       Gameplay numbers, player options, arena planner, control layout
     simulation/   Pure TS: world step, collisions, AI, navigation, spawner, PRNG, fixed-step loop
-    renderer/     PixiJS: host, BattleRenderer, stage geometry, particles, camera
-      felt/       FeltKit: ships, islands, sea, effects and markers baked to textures
-    assets/       Prepares the felt of a match, with progress and retry
+    renderer/     Three.js: host, BattleRenderer, stage geometry, particles, camera
+      clay/       Studio (lamp, camera, sea), film stage, materials, models and the kit that holds them
+    assets/       Models the clay of a match, with progress and retry
     input/        Keyboard, mouse, gamepad and direction stick → InputState
     audio/        Web Audio engine (WAVs, buses, loops)
     bridge/       Store for the UI and the E2E test API
@@ -169,10 +177,12 @@ src/
   features/       menu, options, game (HUD, pause, touch), result, leaderboard, records (outbox), network-lab
   i18n/           Translations (pt, en, fr, es) and the language store
   mocks/          MSW handlers, persistent mock DB + fixtures, scenarios
+  clay/           The only caller of the kiln: recipes for models, loading the WebAssembly
   ui/             Theme tokens, Button, Modal, icons, formatters
-    felt/         Wool fibres, cutting and sewing on 2D canvas, skins for panels and buttons
+    clay/         Panels, buttons, icons and title as lit clay
+kiln/             Rust crate: shapes → meshes, fingerprints, reliefs for the interface
 e2e/              Playwright flows, support helpers (bot, touch, screen), visual baselines
-scripts/          profile.ts (performance + memory evidence)
+scripts/          profile.ts (performance + memory evidence), icons.ts (app icons)
 docs/             CHALLENGE.md, PERFORMANCE.md (+ raw JSON), screenshots
 design/           felt-prototype: an early art-direction study (not part of the build)
 ```

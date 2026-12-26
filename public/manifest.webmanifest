@@ -2,13 +2,13 @@
   "id": "./",
   "name": "Batalha Naval",
   "short_name": "Batalha Naval",
-  "description": "Combate naval visto de cima, em feltro, para jogar no toque ou no teclado.",
+  "description": "Combate naval visto de cima, em massinha de modelar, para jogar no toque ou no teclado.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "background_color": "#3aa3c2",
-  "theme_color": "#3aa3c2",
+  "background_color": "#2f8db4",
+  "theme_color": "#2f8db4",
   "categories": [
     "games"
   ],

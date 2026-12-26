@@ -2,7 +2,7 @@
   import { planArena } from '../../game/config/arena';
   import { readViewport } from '../../game/config/readViewport';
   import { BattleRenderer } from '../../game/renderer/BattleRenderer';
-  import { mountPixiApp } from '../../game/renderer/pixiHost';
+  import { mountClay } from '../../game/renderer/clayHost';
   import { PRESENT_FPS } from '../../game/renderer/stage';
   import { isReducedMotion } from '../../ui/reducedMotion';
   import styles from './MenuBackdrop.module.css';
@@ -16,9 +16,9 @@
   $effect(() => {
     const host = sceneEl;
     if (!host) return;
-    // The same plan as the next match: its islands are cut while the player reads the menu.
+    // The same plan as the next match: its islands are modelled while the player reads the menu.
     const plan = (width: number, height: number) => planArena(readViewport(width, height));
-    return mountPixiApp(
+    return mountClay(
       host,
       (app) => {
         const { width, height } = app.screen;
@@ -51,7 +51,7 @@
           },
         };
       },
-      // The menu works without WebGL: plain felt stays behind it, and the match reports the problem.
+      // The menu works without a GPU: plain blue clay stays behind it, and the match reports the problem.
       (error) => console.warn('The menu backdrop could not start.', error),
     );
   });

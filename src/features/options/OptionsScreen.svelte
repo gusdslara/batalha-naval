@@ -72,19 +72,19 @@
   }
 </script>
 
-<section class={`felt ${styles.panel}`} aria-labelledby="options-title">
+<section class={`clay ${styles.panel}`} aria-labelledby="options-title">
   <div class={styles.head}>
     <h1 id="options-title" class={styles.heading} {@attach focusHeading}>{i18n.t.options.title}</h1>
     <LanguageSwitcher />
   </div>
   <form bind:this={formEl} novalidate onsubmit={submit} class={styles.form}>
-    <div class="felt-scroll" {@attach scrollCue}>
+    <div class="clay-scroll" {@attach scrollCue}>
       <div class={styles.grid}>
         <div class={styles.field}>
           <label for={sessionId}>{i18n.t.options.sessionTime}</label>
           <input
             id={sessionId}
-            class="felt-field"
+            class="clay-field"
             type="number"
             inputmode="decimal"
             min={SETTINGS_LIMITS.sessionTimeSec.min}
@@ -106,7 +106,7 @@
           <label for={spawnId}>{i18n.t.options.spawnInterval}</label>
           <input
             id={spawnId}
-            class="felt-field"
+            class="clay-field"
             type="number"
             inputmode="decimal"
             min={SETTINGS_LIMITS.spawnIntervalSec.min}
@@ -128,7 +128,7 @@
           <label for={nameId}>{i18n.t.options.captainName}</label>
           <input
             id={nameId}
-            class="felt-field"
+            class="clay-field"
             type="text"
             autocomplete="nickname"
             maxlength={NAME_LIMITS.max + 4}
@@ -155,7 +155,7 @@
               min="0"
               max="1"
               step="0.05"
-              class="felt-range"
+              class="clay-range"
               style={`--level: ${sound.master * 100}%`}
               value={sound.master}
               aria-valuetext={`${Math.round(sound.master * 100)}%`}
@@ -170,7 +170,7 @@
               min="0"
               max="1"
               step="0.05"
-              class="felt-range"
+              class="clay-range"
               style={`--level: ${sound.sfx * 100}%`}
               value={sound.sfx}
               aria-valuetext={`${Math.round(sound.sfx * 100)}%`}
@@ -185,7 +185,7 @@
               min="0"
               max="1"
               step="0.05"
-              class="felt-range"
+              class="clay-range"
               style={`--level: ${sound.ambience * 100}%`}
               value={sound.ambience}
               aria-valuetext={`${Math.round(sound.ambience * 100)}%`}
@@ -194,7 +194,7 @@
           </div>
           <label class={styles.check}>
             <input
-              class="felt-check"
+              class="clay-check"
               type="checkbox"
               checked={sound.muted}
               onchange={(e) => changeSound({ muted: (e.currentTarget as HTMLInputElement).checked })}

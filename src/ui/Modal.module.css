@@ -1,4 +1,4 @@
-/* The dialog itself never scrolls: its felt is painted on pseudo-elements that would scroll away.
+/* The dialog itself never scrolls: its clay is painted on pseudo-elements that would scroll away.
    Only .body scrolls; the title and the footer stay in view. */
 .dialog {
   --radius: var(--radius-lg);
@@ -12,7 +12,7 @@
   max-width: none;
   max-height: var(--fit-h);
   overflow: visible;
-  color: var(--felt-cream);
+  color: var(--clay-cream);
   background: none;
 }
 .dialog[open] { display: flex; flex-direction: column; }
