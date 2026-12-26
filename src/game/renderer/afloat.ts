@@ -1,9 +1,9 @@
 import { CRATE, RING_RADIUS } from './clay/models';
 import { HULL } from './clay/ships';
 import type { CrateKind, GameplayConfig } from '../config/gameplay';
+import { shotHeight } from '../simulation/terrain';
 import type { GameEvent, Pickup, Projectile, Shell, World } from '../simulation/types';
 import type { Feedback } from './feedback';
-import { GUN_HEIGHT } from './fleet';
 import { CLAY } from './palette';
 import { PRESENT_FPS } from './stage';
 import { jitter, type Table } from './table';
@@ -17,7 +17,8 @@ interface Arrival {
 const ARRIVE_SECONDS = 0.33;
 /** A bomb rises by this share of its way. */
 const ARC = 0.42;
-const FORT_GUN_HEIGHT = 80;
+/** The crater of a volcano. */
+const CRATER_HEIGHT = 140;
 
 /** Everything on the water and in the air that is not a ship: shots, bombs, barrels, coins, crates and chests. */
 export class Afloat {
@@ -121,11 +122,11 @@ export class Afloat {
     const place = this.shots.get(shot.id);
     if (!place || !shows(place.x, place.y, 60)) return;
     // The simulation starts a shot inside the hull; it shows once it is out of the muzzle.
-    const { flown, height } = muzzleOf(shot, world);
+    const flown = shot.flown - barrelOf(shot, world);
     if (flown < 0) return;
     const angle = Math.atan2(shot.vy, shot.vx);
-    // The last stretch goes down to the water.
-    const h = 5 + (height - 5) * Math.min(1, shot.ttl / (height > GUN_HEIGHT ? 0.6 : 0.16));
+    // As high as the rules have it: that is what it clears, and what it hits.
+    const h = shotHeight(shot.from, shot.flown, shot.reach) + 2;
     const mine = shot.owner === 'player';
     const hot = mine && shot.burn !== undefined;
     const long = still ? 1.1 : 1.38;
@@ -143,25 +144,22 @@ export class Afloat {
 export function flight(shell: Shell) {
   const t = Math.min(1, 1 - shell.left / shell.flightSec);
   const [dx, dy] = [shell.x - shell.fromX, shell.y - shell.fromY];
-  const from = shell.source === 'volcano' ? 100 : 40;
+  const from = shell.source === 'volcano' ? CRATER_HEIGHT : 40;
   const top = Math.max(70, Math.min(260, Math.hypot(dx, dy) * ARC));
   return { x: shell.fromX + dx * t, y: shell.fromY + dy * t, h: from * (1 - t) + top * 4 * t * (1 - t) + 6 };
 }
 
-/** How far a shot is out of the muzzle it left (negative while it is still inside the hull), and how high that was. */
-function muzzleOf(shot: Projectile, world: World): { flown: number; height: number } {
+/** How long the barrel of a shot is: the way it flies before it shows. */
+function barrelOf(shot: Projectile, world: World): number {
   const { config } = world;
-  const gone = (weapon: { projectileSpeed: number; projectileLifetime: number }) => (weapon.projectileLifetime - shot.ttl) * weapon.projectileSpeed;
   if (shot.weapon !== 'enemy') {
-    const { radius, front, broadside } = config.player;
-    return shot.weapon === 'front'
-      ? { flown: gone(front) - (HULL.player.bow - radius - 6), height: GUN_HEIGHT }
-      : { flown: gone(broadside) - (HULL.player.side - radius * 0.7), height: GUN_HEIGHT };
+    const { radius } = config.player;
+    return shot.weapon === 'front' ? HULL.player.bow - radius - 6 : HULL.player.side - radius * 0.7;
   }
-  if (shot.ownerId < 0) return { flown: gone(config.fort.weapon) - 50, height: FORT_GUN_HEIGHT };
+  if (shot.ownerId < 0) return 50;
   const kind = kindOf(shot, world);
-  const { radius, weapon } = config[kind];
-  return { flown: gone(weapon) - (kind === 'shooter' ? HULL.shooter.bow - radius - 6 : HULL[kind].side - radius * 0.7), height: GUN_HEIGHT };
+  const { radius } = config[kind];
+  return kind === 'shooter' ? HULL.shooter.bow - radius - 6 : HULL[kind].side - radius * 0.7;
 }
 
 /** The ship may be gone already: its shots still tell it by their pace. */

@@ -11,8 +11,6 @@ const STONE = [0x9d9a9a, 0xb2aea9, 0x888790] as const;
 export const RING_RADIUS = 30;
 export const PLAYER_RING_RADIUS = 58;
 
-/** Radius the volcano's cone is modelled for, and the size of the island under it. */
-export const VOLCANO_ISLAND = 270;
 /** Height of the gun over the yard of a fort. */
 export const FORT_TOP = 62;
 

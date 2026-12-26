@@ -55,11 +55,13 @@ describe('mock server', () => {
 
   test('scores made under older rules stay in the history, out of the ranking', () => {
     insertMatch(record({ matchId: 'old', playerId: 'me', score: 14, rulesVersion: undefined }));
+    insertMatch(record({ matchId: 'second', playerId: 'me', score: 1400, rulesVersion: 2 }));
     insertMatch(record({ matchId: 'new', playerId: 'me', score: 900 }));
     const config = { sessionTimeSec: 90, spawnIntervalSec: 2.5 };
     expect(queryRanking(config, 1, 10).items.map((e) => e.matchId)).toEqual(['new']);
     expect(queryRanking(config, 1, 10, 1).items.map((e) => e.matchId)).toEqual(['old']);
-    expect(queryHistory('me', 1, 10).totalItems).toBe(2);
+    expect(queryRanking(config, 1, 10, 2).items.map((e) => e.matchId)).toEqual(['second']);
+    expect(queryHistory('me', 1, 10).totalItems).toBe(3);
   });
 
   test('the made-up captains have scores a match can reach', () => {
@@ -77,6 +79,8 @@ describe('what the server refuses', () => {
   test('a record that adds up is taken, and one of the old rules is left alone', () => {
     expect(faultOf(honest)).toBeNull();
     expect(faultOf({ ...honest, score: 21, rulesVersion: undefined, stats: undefined })).toBeNull();
+    // Version 2 had more ships and other prices: its scores are not held against the ones of today.
+    expect(faultOf({ ...honest, score: 48_000, rulesVersion: 2 })).toBeNull();
   });
 
   test('records that contradict themselves are not', () => {

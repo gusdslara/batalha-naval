@@ -64,6 +64,12 @@ function snapshot(session: GameSession) {
     ability: { cooldown: round(w.ability.cooldown), left: round(w.ability.left) },
     pickups: w.pickups.map((p) => ({ id: p.id, kind: p.kind, x: round(p.x), y: round(p.y) })),
     sites: w.sites.map((s) => ({ kind: s.kind, island: s.island, hp: s.hp })),
+    /** What shots have done to each island: holes in the ground, and the stage of everything that no longer stands whole. */
+    land: w.land.map((l) => ({
+      kind: w.config.arena.islands[l.island]!.kind ?? 'mesa',
+      craters: l.craters.length,
+      broken: l.things.filter((t) => t.stage > 0).map((t) => ({ type: t.type, stage: t.stage, x: round(t.x), y: round(t.y) })),
+    })),
     kills: { ...w.kills },
     endReason: w.endReason,
     player: ship(w.player),

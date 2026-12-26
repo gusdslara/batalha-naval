@@ -17,6 +17,8 @@ export function knockOf(e: GameEvent, player: { x: number; y: number }): number 
     case 'choiceOpened': return 20;
     case 'explosion': return felt(e) ? 25 : null;
     case 'fortDestroyed': return 40;
+    case 'aground': return e.kind === 'player' ? 20 : null;
+    case 'thingBroken': return e.last && e.height > 40 && felt(e) ? 25 : null;
     case 'bossDefeated': return 120;
     case 'warning': return e.what === 'boss' ? [60, 80, 60] : null;
     case 'objectiveDone': return 20;

@@ -1,3 +1,4 @@
+import type { Clay } from '../config/islandKinds';
 import type { GameEvent, World } from '../simulation/types';
 import type { PlayOptions } from './AudioEngine';
 
@@ -11,7 +12,18 @@ const WOOD = ['ship_wood_hit_1', 'ship_wood_hit_2'] as const;
 const DROPS = ['cannonball_water_hit_1', 'cannonball_water_hit_2'] as const;
 const BLASTS = ['ship_explosion_1', 'ship_explosion_2'] as const;
 
-/** The sea is nine screens large: what happens far from the ship is faint, then silent. */
+/** What a ball sounds like in each clay. */
+const STRUCK: Record<Clay, Cue> = {
+  sand: { name: 'cannonball_water_hit_2', pitch: 0.55, volume: 0.4 },
+  turf: { name: 'ship_collision', pitch: 0.6, volume: 0.4 },
+  rock: { name: 'ship_collision', pitch: 1.1, volume: 0.45 },
+  stone: { name: 'ship_collision', pitch: 1.3, volume: 0.45 },
+  wood: { name: WOOD, pitch: 1.2, volume: 0.5 },
+  leaf: { name: 'ship_wood_hit_2', pitch: 1.7, volume: 0.35 },
+  cloth: { name: 'ship_wood_hit_2', pitch: 1.4, volume: 0.35 },
+};
+
+/** The sea is fourteen screens large: what happens far from the ship is faint, then silent. */
 const NEAR = 480;
 const SILENT = 1300;
 /** Coins picked up within this time of each other climb the scale. */
@@ -66,7 +78,17 @@ export class BattleSounds {
       case 'splash':
         return this.at(e, { name: DROPS, volume: 0.45 });
       case 'islandImpact':
-        return this.at(e, { name: 'ship_collision', volume: 0.35 });
+        return this.at(e, STRUCK[e.clay]);
+      case 'thingBroken':
+        if (!e.last) return this.at(e, { ...STRUCK[e.clay], volume: 0.6 });
+        if (e.height < 20) return [];
+        return e.clay === 'rock' || e.clay === 'stone'
+          ? this.at(e, { name: 'ship_explosion_2', pitch: 0.6, volume: 0.7 })
+          : [...this.at(e, { name: 'ship_wood_hit_1', pitch: 0.7, volume: 0.8 }), ...this.at(e, { name: 'ship_wood_hit_2', pitch: 0.9, volume: 0.5, after: 0.12 })];
+      case 'plundered':
+        return e.loot === 'coins' ? [] : [{ name: 'score_point', pitch: 1.3, volume: 0.5, after: 0.15 }];
+      case 'aground':
+        return this.at(e, { name: 'ship_collision', pitch: 0.5, volume: e.kind === 'player' ? 0.5 : 0.25 });
       case 'destroyed':
         return [...this.at(e, { name: BLASTS }), ...this.at(e, { name: 'ship_sinking', volume: 0.45 })];
       case 'chaserRammed':

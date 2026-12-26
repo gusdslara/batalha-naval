@@ -41,7 +41,27 @@ pub struct Stencil {
     pub d: Vec<f32>,
 }
 
+/// What an operation may read besides its own numbers.
+#[derive(Default)]
+pub struct Outlines {
+    /// Outline of a letter.
+    pub glyph: Stencil,
+    /// Sheets of an island: signed distances in units, spread over the piece from edge to edge.
+    pub sheets: Vec<Stencil>,
+}
+
 impl Stencil {
+    /// Distance on a field that holds units, stretched over `2 hx` by `2 hz`.
+    fn over(&self, x: f32, z: f32, hx: f32, hz: f32) -> f32 {
+        if self.w < 2 || self.h < 2 {
+            return 1.0e3;
+        }
+        let (cx, cz) = (x.clamp(-hx, hx), z.clamp(-hz, hz));
+        let u = (cx + hx) / (2.0 * hx) * (self.w - 1) as f32;
+        let v = (cz + hz) / (2.0 * hz) * (self.h - 1) as f32;
+        self.at(u, v) + (x - cx).hypot(z - cz)
+    }
+
     fn at(&self, u: f32, v: f32) -> f32 {
         if self.w < 2 || self.h < 2 {
             return 1.0e3;
@@ -170,7 +190,12 @@ impl Op {
         }
     }
 
-    pub fn distance(&self, m: V3, stencil: &Stencil) -> f32 {
+    /// Sheets are cut out of a larger island: only they follow the clip of the model.
+    pub fn is_sheet(&self) -> bool {
+        self.kind == 9
+    }
+
+    pub fn distance(&self, m: V3, outlines: &Outlines) -> f32 {
         let q = sub(m, self.pos);
         let l = [
             dot(self.rot[0], q),
@@ -219,7 +244,16 @@ impl Op {
             ),
             7 => hull(l[0], l[2], a, c).hypot(l[1]) - b,
             // d = field cells per unit.
-            8 => extrude(stencil.at((l[0] + a) * d, (l[2] + c) * d) / d, l[1], b, e),
+            8 => extrude(
+                outlines.glyph.at((l[0] + a) * d, (l[2] + c) * d) / d,
+                l[1],
+                b,
+                e,
+            ),
+            // e = which sheet, f = how much wider than its outline.
+            9 => outlines.sheets.get(e as usize).map_or(1.0e3, |sheet| {
+                extrude(sheet.over(l[0], l[2], a, c) - f, l[1], b, d)
+            }),
             _ => 1.0e3,
         }
     }
@@ -231,7 +265,7 @@ impl Op {
 }
 
 /// The clay of a set of pieces at a point, before lumps.
-pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, stencil: &Stencil) -> f32 {
+pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines) -> f32 {
     let mut d = 1.0e3_f32;
     for op in ops {
         match op.mode {
@@ -239,7 +273,7 @@ pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, stencil: &Stencil) ->
                 if op.at_least(m) > d + op.k {
                     continue;
                 }
-                let s = op.distance(m, stencil);
+                let s = op.distance(m, outlines);
                 let h = if op.k > 0.0 {
                     (op.k - (d - s).abs()).max(0.0) / op.k
                 } else {
@@ -251,7 +285,7 @@ pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, stencil: &Stencil) ->
                 if op.at_least(m) > op.k - d {
                     continue;
                 }
-                let s = -op.distance(m, stencil);
+                let s = -op.distance(m, outlines);
                 let h = if op.k > 0.0 {
                     (op.k - (d - s).abs()).max(0.0) / op.k
                 } else {
@@ -266,11 +300,11 @@ pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, stencil: &Stencil) ->
 }
 
 /// Which clay shows at a surface point: seams between pieces stay crisp.
-pub fn color<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, stencil: &Stencil, seed: u32) -> V3 {
+pub fn color<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines, seed: u32) -> V3 {
     let mut nearest = 1.0e3_f32;
     let mut out = [1.0, 1.0, 1.0];
     for op in ops {
-        let s = op.distance(m, stencil);
+        let s = op.distance(m, outlines);
         match op.mode {
             Mode::Add => {
                 if s < nearest {

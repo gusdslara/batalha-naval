@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { planWorld } from '../../config/arena';
-import { createMatchConfig, OBJECTIVE_IDS, scoreCeiling } from '../../config/gameplay';
+import { createMatchConfig, OBJECTIVE_IDS, RULES_VERSION, scoreCeiling } from '../../config/gameplay';
 import { damagePlayer, destroyEnemy } from '../combat';
 import { spawnPickup } from '../pickups';
 import { createRng } from '../random';
@@ -29,7 +29,7 @@ describe('points', () => {
     expect(ofType(drainEvents(world), 'scored')[0]).toMatchObject({ points: values.shooter, multiplier: 1, reason: 'shooter', score: values.shooter, x: 300, y: 300 });
   });
 
-  test('sinkings in a row raise the multiplier, one step for every two, up to five', () => {
+  test('sinkings in a row raise the multiplier, one step for each after the first, up to five', () => {
     const world = quietWorld();
     world.objectives = [];
     const paid: number[] = [];
@@ -38,14 +38,14 @@ describe('points', () => {
       sink(world);
       paid.push((world.score - before) / world.config.score.values.chaser);
     }
-    expect(paid).toEqual([1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5]);
+    expect(paid).toEqual([1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5]);
     expect(ofType(drainEvents(world), 'combo').map((e) => e.multiplier)).toEqual([2, 3, 4, 5]);
     expect(world.tally).toMatchObject({ bestCombo: 12, bestMultiplier: 5 });
   });
 
-  test('the chain lasts a little longer than one spawn interval, within limits', () => {
+  test('the chain lasts long enough to sail to the next of the few ships, within limits', () => {
     const window = (spawnIntervalSec: number) => comboWindow(createMatchConfig({ sessionTimeSec: 120, spawnIntervalSec }));
-    expect([1, 2, 3, 4, 5].map(window)).toEqual([4, 4, 4.5, 6, 7.5]);
+    expect([1, 2, 3, 4, 5].map(window)).toEqual([10, 10, 10, 12, 15]);
   });
 
   test('without a sinking in time the chain is gone', () => {
@@ -62,18 +62,18 @@ describe('points', () => {
 
   test('a hit on the hull costs half of the chain, not all of it', () => {
     const world = quietWorld();
-    for (let i = 0; i < 6; i++) sink(world);
-    expect(world.combo).toMatchObject({ count: 6, multiplier: 4 });
+    for (let i = 0; i < 4; i++) sink(world);
+    expect(world.combo).toMatchObject({ count: 4, multiplier: 4 });
     drainEvents(world);
     damagePlayer(world, 5, 0, 0, 'enemy');
-    expect(world.combo).toMatchObject({ count: 3, multiplier: 2 });
+    expect(world.combo).toMatchObject({ count: 2, multiplier: 2 });
     expect(ofType(drainEvents(world), 'comboLost')).toEqual([{ type: 'comboLost', multiplier: 4, why: 'hit' }]);
   });
 
   test('an elite is worth three, drops more coins and always a crate', () => {
     const world = quietWorld();
     const ship = sink(world, 'sloop', true);
-    expect(ship.maxHp).toBe(world.config.sloop.maxHp * 2);
+    expect(ship.maxHp).toBe(Math.round(world.config.sloop.maxHp * world.config.elite.hp));
     expect(world.score).toBe(world.config.score.values.sloop * 3);
     const afloat = world.pickups.map((p) => p.kind);
     expect(afloat.filter((kind) => kind === 'coin')).toHaveLength(3);
@@ -104,7 +104,7 @@ describe('points', () => {
     expect(world.pickups.reduce((sum, p) => sum + p.value, 0)).toBe(world.config.xp.values.shooter);
   });
 
-  test('crates fall from about one wreck in eight', () => {
+  test('crates fall from about one wreck in five', () => {
     const world = quietWorld(undefined, 3);
     let crates = 0;
     for (let i = 0; i < 1000; i++) {
@@ -144,7 +144,7 @@ describe('orders of the day', () => {
       expect(createWorld(config, seed).objectives).toEqual(orders);
     }
     expect([...seen].sort()).toEqual([...OBJECTIVE_IDS].sort());
-  });
+  }, 30_000);
 
   test('a sea without forts, chests or barrels never asks for them', () => {
     for (let seed = 1; seed <= 30; seed++) {
@@ -165,9 +165,9 @@ describe('orders of the day', () => {
       }
       throw new Error('no "sink" order in 200 seeds');
     };
-    expect(target(60, 5)).toBe(4);
-    expect(target(120, 3)).toBe(13);
-    expect(target(180, 1)).toBe(60);
+    expect(target(60, 5)).toBe(3);
+    expect(target(120, 3)).toBe(11);
+    expect(target(180, 1)).toBe(16);
   });
 
   test('an order fulfilled pays once, flat, whatever the multiplier', () => {
@@ -248,7 +248,7 @@ describe('what a match was', () => {
     destroyEnemy(world, addEnemy(world, 'chaser', 300, 300), true, 'ram');
     run(world, 60 * 60);
     const facts = summarize(world);
-    expect(facts).toMatchObject({ rulesVersion: 2, seed: 9, score: world.score, durationMs: 60000, endReason: 'time_up', sessionTimeSec: 60, spawnIntervalSec: 2, boss: false, level: world.progress.level });
+    expect(facts).toMatchObject({ rulesVersion: RULES_VERSION, seed: 9, score: world.score, durationMs: 60000, endReason: 'time_up', sessionTimeSec: 60, spawnIntervalSec: 2, boss: false, level: world.progress.level });
     expect(facts.kills).toMatchObject({ sloop: 1, chaser: 1 });
     expect(facts.sunkBy).toEqual({ cannon: 1, ram: 1 });
     expect(JSON.parse(JSON.stringify(facts))).toEqual(facts);

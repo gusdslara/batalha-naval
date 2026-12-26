@@ -1,4 +1,4 @@
-import { toLinear, type ClayMesh, type Kiln } from './kiln';
+import { toLinear, type ClayMesh, type Cut, type Kiln } from './kiln';
 
 export type Vec3 = readonly [number, number, number];
 type Quat = readonly [number, number, number, number];
@@ -12,7 +12,7 @@ export interface Place {
 }
 
 /** Same numbers as in kiln/src/shape.rs. */
-const KIND = { ball: 0, box: 1, coil: 2, slab: 3, loop: 4, star: 5, hull: 6, gunwale: 7, glyph: 8 } as const;
+const KIND = { ball: 0, box: 1, coil: 2, slab: 3, loop: 4, star: 5, hull: 6, gunwale: 7, glyph: 8, sheet: 9 } as const;
 const MODE = { add: 0, carve: 1, stain: 2 } as const;
 
 const axis = (x: number, y: number, z: number, degrees: number): Quat => {
@@ -35,7 +35,7 @@ const quat = ([x, y, z]: Vec3): Quat => times(axis(0, 1, 0, y), times(axis(0, 0,
 function thickness(kind: number, p: readonly number[]): number {
   if (kind === KIND.coil) return Math.min(p[1]!, p[2]!);
   if (kind === KIND.star) return p[3]!;
-  if (kind === KIND.loop || kind === KIND.gunwale || kind === KIND.glyph) return p[1]!;
+  if (kind === KIND.loop || kind === KIND.gunwale || kind === KIND.glyph || kind === KIND.sheet) return p[1]!;
   return Math.min(p[0]!, p[1]!, p[2]!);
 }
 
@@ -164,6 +164,11 @@ export class Model {
     return this.op(KIND.glyph, [half[0], half[1], half[2], density, edge], color, place);
   }
 
+  /** One of the outlines of the `Cut`, spread over a rectangle of these half sizes and `grow` wider than it was drawn. */
+  sheet(index: number, half: Vec3, edge: number, grow: number, color: number, place: Place = {}) {
+    return this.op(KIND.sheet, [...half, edge, index, grow], color, place);
+  }
+
   /** The finished recipe, ready for a kiln here or in a worker. */
   recipe() {
     this.close();
@@ -171,8 +176,8 @@ export class Model {
     return { parts: this.parts as readonly number[], ops: this.ops as readonly number[] };
   }
 
-  bake(kiln: Kiln, seed: number, floor = -6): ClayMesh {
+  bake(kiln: Kiln, seed: number, floor = -6, cut?: Cut): ClayMesh {
     const { parts, ops } = this.recipe();
-    return kiln.model(parts, ops, floor, seed);
+    return kiln.model(parts, ops, floor, seed, cut);
   }
 }

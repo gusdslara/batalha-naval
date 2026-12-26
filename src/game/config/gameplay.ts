@@ -1,4 +1,5 @@
 import type { ArenaPlan } from './arena';
+import type { IslandKind } from './islandKinds';
 import type { GameSettings } from './settings';
 
 /**
@@ -6,8 +7,8 @@ import type { GameSettings } from './settings';
  * Units: world units (1 unit = 1 px of the classic 1280×720 arena), seconds, radians.
  */
 
-/** Bumped whenever scores stop being comparable with older matches. 1: one point per enemy. 2: points, combo, powers. */
-export const RULES_VERSION = 2;
+/** Bumped whenever scores stop being comparable with older matches. 1: one point per enemy. 2: points, combo, powers. 3: fewer and heavier ships, islands with heights that shots pass over or break. */
+export const RULES_VERSION = 3;
 
 export interface WeaponConfig {
   damage: number;
@@ -44,26 +45,28 @@ export interface ShipHullConfig {
   turnRate: number;
   /** Fraction of turnRate available when stopped (ships turn slowly without way on). */
   turnAtRest: number;
+  /** Circle that shots and other hulls meet. */
   radius: number;
+  /** From the middle to both ends: the part that must stay off the beach. Without them the hull is its circle. */
+  bow?: number;
+  stern?: number;
 }
-
-export type IslandLook = 'grass' | 'sand' | 'rock';
-/** What an island does. 'plain' is cover only. */
-export type IslandKind = 'plain' | 'fort' | 'port' | 'volcano';
 
 export interface IslandConfig {
   id: string;
-  /** Collider: rounded rectangle in world units, given by the corner it has before it is turned. */
+  /** The box it was drawn in, by the corner that box has before it is turned. Its outline is somewhere inside. */
   x: number;
   y: number;
   width: number;
   height: number;
-  cornerRadius: number;
-  look: IslandLook;
-  /** Radians about its centre; collider and model turn together. Default 0. */
-  rotation?: number;
-  /** Default 'plain'. */
+  /** What it is (see islandKinds.ts). Default 'mesa': a bare table of rock that fills its box. */
   kind?: IslandKind;
+  /** Together with kind and size, all there is to know about its shape and what stands on it. */
+  seed?: number;
+  /** Radians about its centre; outline, heights and picture turn together. Default 0. */
+  rotation?: number;
+  /** Only for a mesa: how round its corners are. */
+  cornerRadius?: number;
   /** Ports only: the middle of the harbour water, where a ship is repaired. */
   harbour?: { x: number; y: number };
 }
@@ -289,7 +292,8 @@ export interface GameplayConfig {
     minDistanceFromPlayer: number;
     /** Where enemies appear when the sea is large enough: beyond the corner of every allowed view. */
     ring: { min: number; max: number };
-    maxAlive: number;
+    /** Most ships afloat at once, by seconds played (the galleon comes on top). A full sea sends the next one an interval after a sinking. */
+    afloat: Array<{ fromSec: number; ships: number }>;
     /** First spawn happens after this delay (seconds). */
     initialDelay: number;
     /** An enemy left this far behind for leashSec sails away; another one takes its place. */
@@ -316,6 +320,12 @@ export interface GameplayConfig {
     mercyRatio: number;
     mercyEverySec: number;
   };
+  land: {
+    /** Coins hidden in a hut, a boulder or a tree. */
+    coins: number;
+    /** Damage of a bomb or a barrel to what stands on the land beside it. */
+    blast: number;
+  };
   /** Seconds a sinking wreck stays visible before removal (no collisions meanwhile). */
   wreckLifetime: number;
   /** Health ratio under which the low-health warning is raised. */
@@ -329,38 +339,28 @@ export const ARENA_HEIGHT = 720;
 
 /** The generated sea (see worldgen.ts). The same for every screen: only the framing differs. */
 export const WORLD_GEN = {
-  /** Nine screens of sea: 2880² = 9 × 1280 × 720. Square, so upright and lying screens get the same deal. */
-  size: 2880,
+  /** Fourteen screens of sea, square, so upright and lying screens get the same deal. */
+  size: 3600,
   margin: 8,
   /** No shore this close to the start, and none beside the first run north. */
-  homeRadius: 300,
+  homeRadius: 250,
   laneLength: 420,
   /** Water between two shores, and between a shore and the limit: two hulls pass each other. */
-  channel: 132,
-  edge: 120,
-  /** One island at most per cell of this size, in this share of the cells. */
-  cell: 480,
-  fill: 0.66,
-  /** Distance from the start, in units. The near port is the one a beginner finds. */
-  port: { near: [560, 760], far: [820, 1040] },
-  fort: [980, 1240],
-  volcano: [920, 1200],
-  barrels: { clusters: 7, perCluster: [2, 4], apart: 34, fromStart: 340, shore: 64, betweenClusters: 380 },
+  channel: 150,
+  edge: 130,
+  /** Distance of the middle of an island from the start, in units. The near port is the one a beginner finds. */
+  port: { near: [640, 860], far: [1050, 1400] },
+  fort: [1080, 1480],
+  volcano: [1080, 1450],
+  /** The islands that do something come first; then one each of these, in a shuffled order, until the sea is full. */
+  scenic: ['crescent', 'atoll', 'twins', 'cliffs', 'jungle', 'skull', 'wreck', 'ruins', 'arches'],
+  /** How many of them a sea gets, and how many sandbanks fill the gaps. */
+  scenicCount: 7,
+  cays: 3,
+  /** One of the scenic islands lies this close to the start, so the first minute has something to look at. */
+  firstSight: [560, 760],
+  barrels: { clusters: 7, perCluster: [2, 4], apart: 34, fromStart: 340, shore: 64, betweenClusters: 420 },
   chests: { count: 3, fromStart: 820, shore: 80, apart: 700 },
-  /** Ordinary islands: how often each shape comes, and its sizes (width, height, corner as a share of the short side). */
-  shapes: [
-    { look: 'rock', weight: 0.3, width: [72, 118], height: [72, 118], corner: 0.5 },
-    { look: 'sand', weight: 0.28, width: [140, 190], height: [110, 150], corner: 0.36 },
-    { look: 'grass', weight: 0.26, width: [210, 300], height: [170, 240], corner: 0.28 },
-    { look: 'sand', weight: 0.08, width: [330, 440], height: [120, 160], corner: 0.42 },
-    { look: 'grass', weight: 0.08, width: [330, 440], height: [130, 170], corner: 0.4 },
-  ],
-  /** The islands that do something are sculpted for it. */
-  landmarks: {
-    fort: { look: 'sand', width: [190, 230], height: [170, 200], corner: 0.32 },
-    port: { look: 'grass', width: [250, 300], height: [200, 240], corner: 0.27 },
-    volcano: { look: 'rock', width: [250, 290], height: [250, 290], corner: 0.5 },
-  },
   /** Water between a port's beach and the middle of its harbour. */
   harbourOffshore: 78,
 } as const;
@@ -374,10 +374,10 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     height: ARENA_HEIGHT,
     margin: 8,
     islands: [
-      { id: 'north-west', x: 150, y: 96, width: 236, height: 208, cornerRadius: 56, look: 'grass' },
-      { id: 'south-east', x: 868, y: 418, width: 236, height: 208, cornerRadius: 56, look: 'grass' },
-      { id: 'east-cay', x: 980, y: 118, width: 150, height: 128, cornerRadius: 44, look: 'sand' },
-      { id: 'south-west-cay', x: 210, y: 500, width: 150, height: 128, cornerRadius: 44, look: 'sand' },
+      { id: 'north-west', kind: 'cliffs', seed: 10, x: 150, y: 96, width: 236, height: 208 },
+      { id: 'south-east', kind: 'crescent', seed: 10, x: 868, y: 418, width: 236, height: 208 },
+      { id: 'east-cay', kind: 'cay', seed: 8, x: 980, y: 118, width: 150, height: 128 },
+      { id: 'south-west-cay', kind: 'cay', seed: 14, x: 210, y: 500, width: 150, height: 128 },
     ],
   },
   player: {
@@ -388,60 +388,70 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     turnRate: 2.4,
     turnAtRest: 0.45,
     radius: 22,
+    bow: 56,
+    stern: 48,
     spawn: { x: 640, y: 380, heading: -Math.PI / 2 },
     front: { damage: 20, projectileSpeed: 560, projectileLifetime: 0.85, cooldown: 0.45 },
     broadside: { damage: 15, projectileSpeed: 480, projectileLifetime: 0.65, cooldown: 1.4, count: 3, spacing: 16 },
-    dash: { speedFactor: 2.2, duration: 0.5, cooldown: 5, turnFactor: 0.5, ramDamage: 45, brake: 420 },
+    dash: { speedFactor: 2.2, duration: 0.5, cooldown: 5, turnFactor: 0.5, ramDamage: 60, brake: 420 },
     pickupRadius: 90,
     aimAssist: { bowCone: 0.2, bowNudge: 0.1, sideCone: 0.3, sideNudge: 0.12 },
   },
   chaser: {
-    maxHp: 40,
+    maxHp: 60,
     maxSpeed: 118,
     acceleration: 110,
     drag: 80,
     turnRate: 2.0,
     turnAtRest: 0.5,
     radius: 20,
-    collisionDamage: 20,
+    bow: 56,
+    stern: 48,
+    collisionDamage: 28,
     charge: { range: 190, speedFactor: 1.3, turnFactor: 0.5, duration: 1.4, rest: 1.3, restSpeedFactor: 0.45, blastRadius: 70, blastDamage: 30 },
   },
   shooter: {
-    maxHp: 60,
+    maxHp: 100,
     maxSpeed: 92,
     acceleration: 80,
     drag: 70,
     turnRate: 1.7,
     turnAtRest: 0.5,
     radius: 22,
-    weapon: { damage: 8, projectileSpeed: 360, projectileLifetime: 1.1, cooldown: 2.1 },
+    bow: 56,
+    stern: 48,
+    weapon: { damage: 14, projectileSpeed: 360, projectileLifetime: 1.1, cooldown: 2.1 },
     attackRange: 360,
     preferredRange: 250,
     aimTolerance: 0.3,
   },
   sloop: {
-    maxHp: 50,
+    maxHp: 80,
     maxSpeed: 132,
     acceleration: 120,
     drag: 80,
     turnRate: 2.1,
     turnAtRest: 0.5,
     radius: 20,
-    weapon: { damage: 7, projectileSpeed: 380, projectileLifetime: 0.8, cooldown: 2.8, count: 2, spacing: 16 },
+    bow: 46,
+    stern: 40,
+    weapon: { damage: 9, projectileSpeed: 380, projectileLifetime: 0.8, cooldown: 2.6, count: 3, spacing: 16 },
     attackRange: 280,
     orbitRange: 210,
     aimTolerance: 0.3,
     windup: 0.5,
   },
   mortar: {
-    maxHp: 55,
+    maxHp: 90,
     maxSpeed: 80,
     acceleration: 70,
     drag: 70,
     turnRate: 1.5,
     turnAtRest: 0.5,
     radius: 22,
-    shell: { damage: 15, flightSec: 1.5, radius: 64 },
+    bow: 46,
+    stern: 44,
+    shell: { damage: 20, flightSec: 1.5, radius: 64 },
     cooldown: 4.6,
     minRange: 190,
     maxRange: 560,
@@ -449,13 +459,15 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     lead: 0.6,
   },
   galleon: {
-    maxHp: 380,
+    maxHp: 540,
     maxSpeed: 78,
     acceleration: 60,
     drag: 60,
     turnRate: 1.2,
     turnAtRest: 0.5,
     radius: 34,
+    bow: 80,
+    stern: 74,
     weapon: { damage: 7, projectileSpeed: 360, projectileLifetime: 1.0, cooldown: 3.4, count: 4, spacing: 15 },
     attackRange: 340,
     orbitRange: 250,
@@ -467,7 +479,7 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     volleyCooldown: 8,
     volleyRange: 620,
   },
-  elite: { hp: 2, radius: 1.18, damage: 1.25, score: 3, coins: 6 },
+  elite: { hp: 1.8, radius: 1.18, damage: 1.25, score: 3, coins: 10 },
   fort: {
     maxHp: 160,
     weapon: { damage: 12, projectileSpeed: 320, projectileLifetime: 1.5, cooldown: 2.8 },
@@ -476,13 +488,13 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
   },
   port: { radius: 130, repairPerSec: 10, stock: 60, maxSpeedRatio: 0.5 },
   volcano: { period: 16, first: 9, warningSec: 1.5, bombs: 5, aimed: 2, range: 520, shell: { damage: 16, flightSec: 1.8, radius: 70 } },
-  barrel: { radius: 14, blastRadius: 90, damage: 40, playerDamage: 15, chainDelay: 0.15, armDelay: 0.5, trailLife: 12, maxTrail: 6 },
+  barrel: { radius: 14, blastRadius: 90, damage: 60, playerDamage: 15, chainDelay: 0.15, armDelay: 0.5, trailLife: 12, maxTrail: 6 },
   pickups: {
     coinTtl: 14,
     crateTtl: 18,
     chestTtl: 40,
     pullSpeed: 300,
-    crateChance: 0.12,
+    crateChance: 0.2,
     crateWeights: { repair: 3, rapid: 3, shield: 2, magnet: 2 },
     repairBias: 3,
     repair: 25,
@@ -494,7 +506,7 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
   xp: {
     base: 4,
     perLevel: 3,
-    values: { chaser: 2, shooter: 3, sloop: 3, mortar: 4, galleon: 20 },
+    values: { chaser: 3, shooter: 5, sloop: 5, mortar: 6, galleon: 22 },
     healOnLevel: 10,
     choiceLockSteps: 24,
   },
@@ -514,11 +526,11 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     bounty: { score: 50 },
   },
   score: {
-    values: { chaser: 10, shooter: 15, sloop: 20, mortar: 20, galleon: 150 },
-    fort: 60,
-    chest: 25,
+    values: { chaser: 15, shooter: 25, sloop: 35, mortar: 35, galleon: 220 },
+    fort: 100,
+    chest: 40,
     objective: 100,
-    combo: { min: 4, max: 9, perInterval: 1.5, perStep: 2, maxMultiplier: 5 },
+    combo: { min: 10, max: 18, perInterval: 3, perStep: 1, maxMultiplier: 5 },
   },
   spawn: {
     tiers: [
@@ -529,16 +541,20 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     openingSequence: ['chaser', 'shooter'],
     minDistanceFromPlayer: 380,
     ring: { min: 860, max: 1020 },
-    maxAlive: 8,
+    afloat: [
+      { fromSec: 0, ships: 2 },
+      { fromSec: 25, ships: 3 },
+      { fromSec: 75, ships: 4 },
+    ],
     initialDelay: 1.5,
     leash: 1500,
     leashSec: 6,
   },
   director: {
-    cycle: [1, 1, 1, 1, 1, 2, 0, 1],
+    cycle: [1, 0, 1, 0, 1, 2, 0, 0],
     escalateSec: 90,
-    lateCycle: [1, 2, 1, 1, 2, 2, 0, 1],
-    eliteFromSec: 70,
+    lateCycle: [1, 0, 1, 2, 0, 1, 2, 0],
+    eliteFromSec: 40,
     eliteWarningSec: 2,
     bossAt: 0.6,
     bossWarningSec: 4,
@@ -547,6 +563,7 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     mercyRatio: 0.35,
     mercyEverySec: 18,
   },
+  land: { coins: 4, blast: 45 },
   wreckLifetime: 1.6,
   lowHealthRatio: 0.3,
   timeWarningSec: 10,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../settings';
-import { roundedRectSdf } from '../../simulation/collision';
+import { shoreDistance } from '../../simulation/collision';
 import { EMPTY_INPUT } from '../../simulation/types';
 import { createWorld, drainEvents, stepWorld } from '../../simulation/world';
 import { ARENA_AREA, ASPECT_MAX, ASPECT_MIN, LANE_CLEARANCE, planArena } from '../arena';
@@ -51,7 +51,7 @@ describe.each(VIEWPORTS.map(([name, view]) => ({ name, view })))('$name', ({ vie
     const { x, y, heading } = plan.playerSpawn;
     expect(heading).toBe(-Math.PI / 2);
     for (const island of plan.islands) {
-      expect(roundedRectSdf(x, y, island).d).toBeGreaterThanOrEqual(110);
+      expect(shoreDistance(x, y, island)).toBeGreaterThanOrEqual(110);
       const beside = island.x > x ? island.x - x : x - (island.x + island.width);
       if (island.y < y + HULL) expect(beside - HULL).toBeGreaterThanOrEqual(LANE_CLEARANCE);
     }
@@ -116,6 +116,9 @@ test('enemies arrive on time and far enough away in the narrowest arenas', () =>
   expect(views).toHaveLength(4);
   for (const [, view] of views) {
     const config = createMatchConfig(DEFAULT_SETTINGS, { arena: planArena(view), playerMaxHp: 100000 });
+    // One ship every beat and room for all: this is about finding a place, not about the rhythm.
+    config.director.cycle = config.director.lateCycle = [1];
+    config.spawn.afloat = [{ fromSec: 0, ships: 8 }];
     for (let seed = 1; seed <= 50; seed++) {
       const world = createWorld(config, seed);
       let due = world.nextSpawnTick;

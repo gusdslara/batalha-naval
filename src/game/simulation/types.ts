@@ -1,6 +1,8 @@
 import type { EndReason } from '../../api/contracts';
 import type { ChoiceId, CrateKind, EnemyKind, GameplayConfig, ObjectiveId, PickupKind, ShipHullConfig, UpgradeId } from '../config/gameplay';
+import type { Clay, ThingType } from '../config/islandKinds';
 import type { Rng } from './random';
+import type { Land } from './terrain';
 
 export type { ChoiceId, CrateKind, EnemyKind, ObjectiveId, PickupKind, UpgradeId };
 export type ShipKind = 'player' | EnemyKind;
@@ -47,6 +49,9 @@ export interface Ship {
   burn?: { left: number; dps: number; next: number };
   /** Seconds spent too far behind the player (see spawn.leash). */
   astern?: number;
+  /** How far the keel is in the shallows, 0 to 1, and the step from which running aground is told again. */
+  shoal?: number;
+  agroundTick?: number;
 }
 
 export interface Projectile {
@@ -64,6 +69,10 @@ export interface Projectile {
   damage: number;
   /** Hot shot: damage per second of the fire it starts. */
   burn?: number;
+  /** Height of the muzzle, the way flown so far and the way it can fly: together the height of the ball (shotHeight). */
+  from: number;
+  flown: number;
+  reach: number;
   /** Remaining lifetime in seconds. */
   ttl: number;
   alive: boolean;
@@ -178,7 +187,12 @@ export type GameEvent =
   | { type: 'fired'; shipId: number; kind: ShipKind | 'fort'; weapon: WeaponSlot | 'enemy'; x: number; y: number; angle: number; /** Enemy shots: distance to the player when fired. */ range?: number }
   | { type: 'shipHit'; shipId: number; kind: ShipKind; x: number; y: number; damage: number; hp: number; cause: DamageCause }
   | { type: 'splash'; x: number; y: number }
-  | { type: 'islandImpact'; x: number; y: number }
+  | { type: 'islandImpact'; x: number; y: number; /** Over the water. */ height: number; clay: Clay; island: number; thing: ThingType | null; /** Its number among the things of the island, or -1. */ thingId: number }
+  /** Something on an island goes to its next stage; `last` is rubble. `angle`: the way the blow went. */
+  | { type: 'thingBroken'; island: number; thing: number; kind: ThingType; x: number; y: number; height: number; clay: Clay; stage: number; last: boolean; angle: number }
+  /** Something hidden in a thing was washed out to (x, y). */
+  | { type: 'plundered'; loot: 'coins' | 'crate' | 'chest'; x: number; y: number }
+  | { type: 'aground'; shipId: number; kind: ShipKind; x: number; y: number; speed: number }
   | { type: 'destroyed'; shipId: number; kind: ShipKind; x: number; y: number; byPlayer: boolean; cause: DamageCause; elite: boolean }
   | { type: 'chaserRammed'; shipId: number; x: number; y: number; damage: number }
   | { type: 'spawned'; shipId: number; kind: EnemyKind; x: number; y: number; elite: boolean }
@@ -252,6 +266,9 @@ export interface Build {
 export interface Tally {
   elites: number;
   forts: number;
+  /** Things on islands the player has broken, and prizes that were hidden in them. */
+  broken: number;
+  plunder: number;
   chests: number;
   coins: number;
   bestCombo: number;
@@ -288,6 +305,8 @@ export interface World {
   barrels: Barrel[];
   pickups: Pickup[];
   sites: Site[];
+  /** The islands as they are now, damage included; same order as config.arena.islands. See terrain.ts. */
+  land: Land[];
   nextId: number;
   /** Step at which the next spawn is attempted (integer steps: no float drift). */
   nextSpawnTick: number;

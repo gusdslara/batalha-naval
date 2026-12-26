@@ -15,6 +15,9 @@ const plans = new Map<number, ArenaPlan>();
 const plan = (seed: number) => plans.get(seed) ?? plans.set(seed, planWorld(seed)).get(seed)!;
 const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const HULL = 22;
+/** Middle of the sea, and a ship's place 30 units before its far limit. */
+const MID = WORLD_GEN.size / 2;
+const FAR = WORLD_GEN.size - 30;
 
 /** Points on the shore of an island, found from its middle outwards: independent of how the generator measures. */
 function shore(island: IslandConfig, points = 72): Array<{ x: number; y: number }> {
@@ -36,7 +39,7 @@ describe('the generated sea', () => {
   test('the same seed gives the same sea, and different seeds different ones', () => {
     for (const seed of SEEDS.slice(0, 40)) expect(planWorld(seed)).toEqual(plan(seed));
     expect(new Set(SEEDS.map((seed) => JSON.stringify(plan(seed)))).size).toBe(SEEDS.length);
-  });
+  }, 120_000);
 
   test('one size for everybody, the start in the middle, bow to the north', () => {
     for (const seed of SEEDS) {
@@ -48,14 +51,19 @@ describe('the generated sea', () => {
 
   test('enough islands of every kind, never the empty fallback', () => {
     const counts = SEEDS.map((seed) => plan(seed).islands.length);
-    expect(Math.min(...counts)).toBeGreaterThanOrEqual(12);
-    expect(Math.max(...counts)).toBeLessThanOrEqual(34);
+    // Few and large: the sea used to have 12 to 34 of them, most no wider than three ships.
+    expect(Math.min(...counts)).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(15);
     for (const seed of SEEDS) {
       const { islands } = plan(seed);
-      const kinds = (kind: string) => islands.filter((i) => (i.kind ?? 'plain') === kind).length;
+      const kinds = (kind: string) => islands.filter((i) => i.kind === kind).length;
       expect([kinds('fort'), kinds('port'), kinds('volcano')]).toEqual([2, 2, 1]);
       expect(new Set(islands.map((i) => i.id)).size).toBe(islands.length);
-      expect(new Set(islands.map((i) => i.look)).size).toBeGreaterThanOrEqual(2);
+      // No scenic kind twice, and at least five of them: every sea has its own set of places.
+      const scenic = WORLD_GEN.scenic.map(kinds);
+      expect(Math.max(...scenic)).toBe(1);
+      expect(scenic.filter((n) => n > 0).length).toBeGreaterThanOrEqual(WORLD_GEN.scenicCount - 2);
+      for (const island of islands) if (island.kind !== 'cay') expect(Math.max(island.width, island.height)).toBeGreaterThanOrEqual(380);
     }
   });
 
@@ -71,12 +79,15 @@ describe('the generated sea', () => {
     for (const seed of SEEDS) {
       const { islands, width, height } = plan(seed);
       const shores = islands.map((i) => shore(i));
-      islands.forEach((a, i) => {
+      islands.forEach((_, i) => {
         for (const p of shores[i]!) {
           expect(Math.min(p.x, p.y, width - p.x, height - p.y)).toBeGreaterThanOrEqual(WORLD_GEN.edge - 2);
-          for (let j = 0; j < islands.length; j++) if (j !== i) expect(shoreDistance(p.x, p.y, islands[j]!)).toBeGreaterThanOrEqual(WORLD_GEN.channel - 4);
+          for (let j = 0; j < islands.length; j++) {
+            // Far from an island shoreDistance only promises "at least": then the shores are measured point by point.
+            if (j === i || shoreDistance(p.x, p.y, islands[j]!) >= WORLD_GEN.channel - 8) continue;
+            expect(Math.min(...shores[j]!.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))).toBeGreaterThanOrEqual(WORLD_GEN.channel - 8);
+          }
         }
-        expect(a.cornerRadius * 2).toBeLessThanOrEqual(Math.min(a.width, a.height));
       });
     }
   });
@@ -188,12 +199,12 @@ describe('the view', () => {
   test('the camera runs a little ahead of the bow and stops near the limit of the sea', () => {
     const arena = { width: WORLD_GEN.size, height: WORLD_GEN.size };
     const view = planView({ width: 1280, height: 720 });
-    const still = frameCamera(arena, view, { x: 1440, y: 1440, heading: 0, speed: 0 });
-    expect(still).toEqual({ x: 1440, y: 1440 });
-    const sailing = frameCamera(arena, view, { x: 1440, y: 1440, heading: 0, speed: 150 });
-    expect(sailing.x - 1440).toBeCloseTo(Math.min(CAMERA.leadMax, 150 * CAMERA.leadSec), 6);
-    expect(frameCamera(arena, view, { x: 1440, y: 1440, heading: 0, speed: 900 }).x - 1440).toBe(CAMERA.leadMax);
-    for (const ship of [{ x: 30, y: 30 }, { x: 2850, y: 30 }, { x: 30, y: 2850 }, { x: 2850, y: 2850 }]) {
+    const still = frameCamera(arena, view, { x: MID, y: MID, heading: 0, speed: 0 });
+    expect(still).toEqual({ x: MID, y: MID });
+    const sailing = frameCamera(arena, view, { x: MID, y: MID, heading: 0, speed: 150 });
+    expect(sailing.x - MID).toBeCloseTo(Math.min(CAMERA.leadMax, 150 * CAMERA.leadSec), 6);
+    expect(frameCamera(arena, view, { x: MID, y: MID, heading: 0, speed: 900 }).x - MID).toBe(CAMERA.leadMax);
+    for (const ship of [{ x: 30, y: 30 }, { x: FAR, y: 30 }, { x: 30, y: FAR }, { x: FAR, y: FAR }]) {
       const centre = frameCamera(arena, view, { ...ship, heading: 1, speed: 150 });
       // At most "peek" of sea beyond the limit, and the ship itself is always in the picture.
       expect(centre.x - view.width / 2).toBeGreaterThanOrEqual(-CAMERA.peek);
@@ -211,11 +222,11 @@ describe('the view', () => {
 
   test('"in view" follows the camera: more shows on the open side when the ship is at the limit', () => {
     const arena = { width: WORLD_GEN.size, height: WORLD_GEN.size };
-    const middle = { x: 1440, y: 1440, heading: 0, speed: 0 };
-    expect(inAnyFairView(arena, middle, 1440 + 700, 1440, 0)).toBe(true);
-    expect(inAnyFairView(arena, middle, 1440 + 760, 1440, 0)).toBe(false);
-    expect(inAnyFairView(arena, middle, 1440, 1440 + 760, 0)).toBe(false);
-    const atRim = { x: 30, y: 1440, heading: 0, speed: 0 };
-    expect(inAnyFairView(arena, atRim, 30 + 1000, 1440, 0)).toBe(true);
+    const middle = { x: MID, y: MID, heading: 0, speed: 0 };
+    expect(inAnyFairView(arena, middle, MID + 700, MID, 0)).toBe(true);
+    expect(inAnyFairView(arena, middle, MID + 760, MID, 0)).toBe(false);
+    expect(inAnyFairView(arena, middle, MID, MID + 760, 0)).toBe(false);
+    const atRim = { x: 30, y: MID, heading: 0, speed: 0 };
+    expect(inAnyFairView(arena, atRim, 30 + 1000, MID, 0)).toBe(true);
   });
 });

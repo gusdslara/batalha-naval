@@ -16,7 +16,7 @@ export function sea(islands: IslandConfig[] = [], props: PropConfig[] = [], size
 export const island = (id: string, cx: number, cy: number, patch: Partial<IslandConfig> = {}): IslandConfig => {
   const width = patch.width ?? 200;
   const height = patch.height ?? 180;
-  return { id, x: cx - width / 2, y: cy - height / 2, width, height, cornerRadius: 50, look: 'sand', ...patch };
+  return { id, x: cx - width / 2, y: cy - height / 2, width, height, cornerRadius: 50, ...patch };
 };
 
 /** A world where nothing arrives by itself: no waves and no galleon. */

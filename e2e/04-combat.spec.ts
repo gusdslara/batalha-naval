@@ -73,10 +73,10 @@ test.describe('4 · Front and broadside fire, damage, cooldown and score', () =>
       await advance(page, 400);
     }
     s = await state(page);
-    expect(s.score).toBe(10); // what a chaser is worth, first of its chain
-    await expect(page.getByTestId('hud-score')).toHaveText('10');
+    expect(s.score).toBe(15); // what a chaser is worth, first of its chain
+    await expect(page.getByTestId('hud-score')).toHaveText('15');
     await advance(page, 2000);
-    expect((await state(page)).score).toBe(10); // a wreck can't be scored twice
+    expect((await state(page)).score).toBe(15); // a wreck can't be scored twice
     const destroyed = (await events(page)).filter((e) => e.type === 'destroyed' && e.shipId === enemy.id);
     expect(destroyed).toHaveLength(1);
     expect(destroyed[0]!.byPlayer).toBe(true);

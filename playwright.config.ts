@@ -37,7 +37,7 @@ export default defineConfig({
     // The full-screen spec opens its own screens, so one project is enough for it.
     { name: 'mobile-chromium', use: { ...devices['Pixel 7 landscape'] }, testIgnore: /13-fullscreen/ },
     // Portrait is a first-class way to play: every flow that sails, fires or pauses runs there too.
-    { name: 'mobile-portrait', use: { ...devices['Pixel 7'] }, testMatch: /(03|04|07|09|visual).*\.spec\.ts/ },
+    { name: 'mobile-portrait', use: { ...devices['Pixel 7'] }, testMatch: /(03|04|07|09|17|visual).*\.spec\.ts/ },
   ],
   webServer: {
     // Tests run against the optimised build, exactly like the published deploy (MSW included).

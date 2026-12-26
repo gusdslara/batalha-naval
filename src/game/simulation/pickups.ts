@@ -24,14 +24,14 @@ export function spawnPickup(world: World, kind: PickupKind, x: number, y: number
 }
 
 /** Experience as coins around a wreck: three at most, so a big prize is a few fat coins and not a carpet. */
-export function dropCoins(world: World, x: number, y: number, xp: number) {
+export function dropCoins(world: World, x: number, y: number, xp: number, fromX = x, fromY = y) {
   const coins = Math.min(3, xp);
   const turn = world.rng() * Math.PI * 2;
   for (let i = 0; i < coins; i++) {
     const value = Math.floor(xp / coins) + (i < xp % coins ? 1 : 0);
     const angle = turn + (i * Math.PI * 2) / coins;
     const far = coins === 1 ? 0 : SCATTER;
-    spawnPickup(world, 'coin', x + Math.cos(angle) * far, y + Math.sin(angle) * far, value, x, y);
+    spawnPickup(world, 'coin', x + Math.cos(angle) * far, y + Math.sin(angle) * far, value, fromX, fromY);
   }
   // Too many afloat: the oldest coins are poured into the newest, so nothing earned is lost.
   const afloat = world.pickups.filter((p) => p.kind === 'coin' && p.ttl > 0);
@@ -43,7 +43,7 @@ export function dropCoins(world: World, x: number, y: number, xp: number) {
 }
 
 /** A crate of the weighted kinds; a hull below half makes the repair crate likelier. */
-export function dropCrate(world: World, x: number, y: number): Pickup {
+export function dropCrate(world: World, x: number, y: number, fromX = x, fromY = y): Pickup {
   const { crateWeights, repairBias } = world.config.pickups;
   const hurt = world.player.hp < world.player.maxHp / 2;
   const kinds = Object.keys(crateWeights) as CrateKind[];
@@ -55,7 +55,7 @@ export function dropCrate(world: World, x: number, y: number): Pickup {
     roll -= weight(kind);
     if (roll < 0) break;
   }
-  return spawnPickup(world, picked, x, y);
+  return spawnPickup(world, picked, x, y, 0, fromX, fromY);
 }
 
 function take(world: World, pickup: Pickup) {

@@ -1,4 +1,6 @@
 import { expect, type CDPSession, type Page } from '@playwright/test';
+import type { IslandConfig } from '../../src/game/config/gameplay';
+import { shoreDistance } from '../../src/game/simulation/collision';
 import { decide, wrap, type BotKeys } from './bot';
 
 export type ScenarioId =
@@ -269,15 +271,8 @@ export async function chooseScenario(page: Page, scenario: ScenarioId) {
   await expect(lab).toBeHidden();
 }
 
-/** Signed distance to a rounded-rect island (same maths as the simulation). */
-export function islandDistance(px: number, py: number, r: { x: number; y: number; width: number; height: number; cornerRadius: number; rotation?: number }) {
-  const hw = r.width / 2 - r.cornerRadius;
-  const hh = r.height / 2 - r.cornerRadius;
-  const [dx, dy, turn] = [px - (r.x + r.width / 2), py - (r.y + r.height / 2), r.rotation ?? 0];
-  const qx = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn)) - hw;
-  const qy = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn)) - hh;
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r.cornerRadius;
-}
+/** Signed distance to the outline of an island, coves included. */
+export const islandDistance = (px: number, py: number, island: IslandConfig) => shoreDistance(px, py, island);
 
 /** Ends a match quickly by letting enemies sink an idle player (60 s session, 1 s spawns). */
 export async function sinkIdle(page: Page) {

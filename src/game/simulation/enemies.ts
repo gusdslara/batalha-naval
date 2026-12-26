@@ -1,11 +1,11 @@
 import type { BroadsiderConfig, ShellConfig, ShipHullConfig } from '../config/gameplay';
 import { inEveryFairView, isOpenSea } from '../config/arena';
 import { STEP_SEC } from './clock';
-import { segmentHitsIsland } from './collision';
 import { spawnProjectile } from './combat';
 import { angleTo, clamp, dist2, wrapAngle } from './math';
 import { hasClearCourse, nextWaypoint } from './navigation';
 import { steer, steerTowards } from './ships';
+import { clearShot } from './terrain';
 import type { Shell, Ship, World } from './types';
 
 /**
@@ -92,6 +92,10 @@ const strength = (world: World, ship: Ship) => (ship.elite ? world.config.elite.
 
 /* ------------------------------------------------------------------ chaser */
 
+/** Water, not land, over the bow for as far as the run goes: a ram may miss, but it does not start against a shore. */
+const openAhead = (world: World, ship: Ship, distance: number) =>
+  hasClearCourse(ship.x, ship.y, ship.x + Math.cos(ship.heading) * distance * 0.7, ship.y + Math.sin(ship.heading) * distance * 0.7, world.config.arena.islands);
+
 function updateChaser(world: World, ship: Ship, dt: number) {
   const cfg = world.config.chaser;
   const { charge } = cfg;
@@ -118,7 +122,7 @@ function updateChaser(world: World, ship: Ship, dt: number) {
   }
   const distance = Math.sqrt(dist2(ship.x, ship.y, player.x, player.y));
   const onFinalRun = distance <= RAM_RUN * 2.5 && hasClearCourse(ship.x, ship.y, player.x, player.y, world.config.arena.islands);
-  if (onFinalRun && player.alive && distance <= charge.range && Math.abs(wrapAngle(target - ship.heading)) <= CHARGE_CONE) {
+  if (onFinalRun && player.alive && distance <= charge.range && Math.abs(wrapAngle(target - ship.heading)) <= CHARGE_CONE && openAhead(world, ship, distance)) {
     ship.charge = { phase: 'run', left: charge.duration };
     ship.progress = undefined;
     world.events.push({ type: 'chaserCharge', shipId: ship.id, x: ship.x, y: ship.y });
@@ -135,12 +139,12 @@ function updateChaser(world: World, ship: Ship, dt: number) {
 function updateShooter(world: World, ship: Ship, dt: number) {
   const player = world.player;
   const cfg = world.config.shooter;
-  const { islands } = world.config.arena;
+  const reach = cfg.weapon.projectileSpeed * cfg.weapon.projectileLifetime;
   const target = angleTo(ship.x, ship.y, player.x, player.y);
   const course = courseOf(world, ship);
   const stuck = isStuck(world, ship);
   const distance = Math.sqrt(dist2(ship.x, ship.y, player.x, player.y));
-  const inSight = distance <= cfg.attackRange * 1.5 && segmentHitsIsland(ship.x, ship.y, player.x, player.y, islands) === null;
+  const inSight = distance <= cfg.attackRange * 1.5 && clearShot(world, ship.x, ship.y, player.x, player.y, Math.max(reach, distance));
   const holding = distance > cfg.preferredRange * 0.7 ? 0.25 : 0;
   if (stuck && inSight && distance <= cfg.preferredRange) {
     // Came to rest beside a shore: point the bow at the player, the avoidance would hold it off target.
@@ -153,7 +157,7 @@ function updateShooter(world: World, ship: Ship, dt: number) {
 
   const x = ship.x + Math.cos(ship.heading) * (ship.radius + 6);
   const y = ship.y + Math.sin(ship.heading) * (ship.radius + 6);
-  const canAim = inSight && distance <= cfg.attackRange && player.alive && segmentHitsIsland(x, y, player.x, player.y, islands) === null && inPlayersSight(world, x, y);
+  const canAim = inSight && distance <= cfg.attackRange && player.alive && inPlayersSight(world, x, y) && clearShot(world, x, y, player.x, player.y, reach);
   const due = reload(ship, 'front', SHOOTER_WINDUP_SEC, canAim, dt);
   if (due === 'aim') world.events.push({ type: 'aiming', shipId: ship.id, kind: 'shooter', x, y, angle: ship.heading, sec: SHOOTER_WINDUP_SEC });
   const aimed = Math.abs(wrapAngle(target - ship.heading)) <= cfg.aimTolerance;
@@ -169,7 +173,7 @@ function updateShooter(world: World, ship: Ship, dt: number) {
 /** Sails round the player and fires from the side that faces it, after a visible aim. */
 function updateBroadsider(world: World, ship: Ship, cfg: ShipHullConfig & BroadsiderConfig, dt: number): number {
   const player = world.player;
-  const { islands } = world.config.arena;
+  const reach = cfg.weapon.projectileSpeed * cfg.weapon.projectileLifetime;
   const bearing = angleTo(ship.x, ship.y, player.x, player.y);
   const distance = Math.sqrt(dist2(ship.x, ship.y, player.x, player.y));
   const course = courseOf(world, ship);
@@ -195,7 +199,7 @@ function updateBroadsider(world: World, ship: Ship, cfg: ShipHullConfig & Broads
   const beam = ship.heading + (side * Math.PI) / 2;
   const aiming = ship.cooldowns.front <= cfg.windup && ship.aimSide === side;
   const off = Math.abs(wrapAngle(bearing - beam));
-  const inSight = distance <= cfg.attackRange && segmentHitsIsland(ship.x, ship.y, player.x, player.y, islands) === null;
+  const inSight = distance <= cfg.attackRange && clearShot(world, ship.x, ship.y, player.x, player.y, reach);
   // Once the aim has started it tolerates more, or a ship that is turning would never finish it.
   const canAim = inSight && player.alive && off <= cfg.aimTolerance * (aiming ? 2 : 1) && inPlayersSight(world, ship.x, ship.y);
   const due = reload(ship, 'front', cfg.windup, canAim, dt);

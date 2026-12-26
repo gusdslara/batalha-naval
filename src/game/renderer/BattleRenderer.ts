@@ -17,6 +17,8 @@ export interface RendererStats {
   ships: number;
   projectiles: number;
   particles: number;
+  triangles: number;
+  drawCalls: number;
 }
 
 export interface RendererOptions {
@@ -130,6 +132,7 @@ export class BattleRenderer implements Table {
 
   setWorld(world: World | null) {
     this.gameWorld = world;
+    this.scenery.clear();
     this.fx.world = world;
     this.fx.clear();
     this.afloat.clear();
@@ -140,6 +143,7 @@ export class BattleRenderer implements Table {
   handleEvents(events: readonly GameEvent[]) {
     this.fx.handle(events);
     this.afloat.handle(events);
+    this.scenery.handle(events);
     if (this.gameWorld) this.wildlife.handle(events, this.gameWorld);
   }
 
@@ -271,12 +275,12 @@ export class BattleRenderer implements Table {
   }
 
   stats(): RendererStats {
-    return { ships: this.fx.fleet.count, projectiles: this.afloat.count, particles: this.fx.bits.count + this.fx.foam.count };
+    return { ships: this.fx.fleet.count, projectiles: this.afloat.count, particles: this.fx.bits.count + this.fx.foam.count, ...this.kit.census() };
   }
 
   destroy() {
     this.kit.onPiece.delete(this.onPiece);
-    this.setWorld(null);
+    this.setWorld(null); // gives back what was broken, too
     this.studio.film.flash.value = 0;
     this.kit.begin();
     this.kit.end();

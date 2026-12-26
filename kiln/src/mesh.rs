@@ -1,6 +1,6 @@
 //! Surface nets: one vertex per cell the surface crosses, pulled onto the clay, with baked contact shade.
 
-use crate::shape::{Mode, Op, PART, Stencil, V3, color, field, len, lumps};
+use crate::shape::{Mode, Op, Outlines, PART, V3, color, field, len, lumps};
 
 #[derive(Default)]
 pub struct Mesh {
@@ -25,11 +25,20 @@ const OPEN: [(f32, f32); 5] = [
 /// How far above the pieces under it a spot must lie to stay visible, in cells.
 const BURIED: f32 = 1.3;
 
-/// Everything below `floor` is left out: the sea or the table hides it.
-pub fn bake(ops: &[Op], parts: &[f32], floor: f32, seed: u32, stencil: &Stencil) -> Mesh {
+/// What part of a model is wanted.
+#[derive(Clone, Copy, Default)]
+pub struct Frame {
+    /// Everything below is left out: the sea or the table hides it.
+    pub floor: f32,
+    /// Sheets are only modelled inside this rectangle (x0, z0, x1, z1). Two models that share an edge
+    /// fit together there without a seam: their cells lie on one lattice.
+    pub clip: Option<[f32; 4]>,
+}
+
+pub fn bake(ops: &[Op], parts: &[f32], frame: Frame, seed: u32, outlines: &Outlines) -> Mesh {
     let mut mesh = Mesh::default();
     for (part, params) in parts.as_chunks::<PART>().0.iter().enumerate() {
-        add_part(&mut mesh, ops, part, params, floor, seed, stencil);
+        add_part(&mut mesh, ops, part, params, frame, seed, outlines);
     }
     mesh
 }
@@ -39,10 +48,11 @@ fn add_part(
     all: &[Op],
     part: usize,
     params: &[f32],
-    floor: f32,
+    frame: Frame,
     seed: u32,
-    stencil: &Stencil,
+    outlines: &Outlines,
 ) {
+    let floor = frame.floor;
     let [mut cell, depth, spacing] = [params[0], params[1], params[2]];
     let own: Vec<&Op> = all.iter().filter(|op| op.part == part).collect();
     let mut lo = [f32::MAX; 3];
@@ -60,6 +70,11 @@ fn add_part(
     if hi[1] <= lo[1] {
         return;
     }
+    let clip = frame.clip.filter(|_| own.iter().any(|op| op.is_sheet()));
+    if let Some([x0, z0, x1, z1]) = clip {
+        (lo[0], hi[0]) = (x0, x1);
+        (lo[2], hi[2]) = (z0, z1);
+    }
     let widest = (0..3).map(|i| hi[i] - lo[i]).fold(0.0, f32::max) + depth * 2.0;
     cell = cell.max(widest / (MAX_CELLS - 6) as f32);
     let margin = depth + cell * 1.6;
@@ -72,8 +87,26 @@ fn add_part(
         };
         n[i] = ((hi[i] + margin - lo[i]) / cell).ceil() as usize + 1;
     }
+    // Nodes whose edges belong to this piece of a clipped model: from the first to before the last.
+    let mut mine = [[0usize, usize::MAX]; 3];
+    if let Some([x0, z0, x1, z1]) = clip {
+        let (from, to) = ([x0, 0.0, z0], [x1, 0.0, z1]);
+        for i in 0..3 {
+            if i == 1 {
+                lo[1] = (lo[1] / cell).floor() * cell;
+                n[1] = ((hi[1] + margin - lo[1]) / cell).ceil() as usize + 1;
+                continue;
+            }
+            let (from, to) = (from[i], to[i]);
+            let first = (from / cell - 1.0e-3).ceil();
+            let last = (to / cell - 1.0e-3).ceil();
+            lo[i] = (first - 1.0) * cell;
+            n[i] = (last - first) as usize + 2;
+            mine[i] = [1, (last - first) as usize + 1];
+        }
+    }
     let clay = |p: V3| {
-        let d = field(own.iter().copied(), p, stencil);
+        let d = field(own.iter().copied(), p, outlines);
         if d.abs() > depth * 2.0 + cell * 2.0 {
             d
         } else {
@@ -100,7 +133,7 @@ fn add_part(
                 let d = field(
                     own.iter().copied(),
                     [c[0] + middle, c[1] + middle, c[2] + middle],
-                    stencil,
+                    outlines,
                 );
                 let far = d.abs() > reach * 1.35 + depth;
                 for k in bk..(bk + BLOCK).min(n[2]) {
@@ -176,13 +209,13 @@ fn add_part(
                         p[1] + normal[1] * step,
                         p[2] + normal[2] * step,
                     ];
-                    shut += weight * (1.0 - field(all.iter(), q, stencil) / step).clamp(0.0, 1.0);
+                    shut += weight * (1.0 - field(all.iter(), q, outlines) / step).clamp(0.0, 1.0);
                     total += weight;
                 }
-                let tint = color(own.iter().copied(), p, stencil, seed);
+                let tint = color(own.iter().copied(), p, outlines, seed);
                 vertex[id(i, j, k)] = first + buried.len() as u32;
                 buried.push(
-                    field(all.iter().filter(|op| op.part != part), p, stencil) < -BURIED * cell,
+                    field(all.iter().filter(|op| op.part != part), p, outlines) < -BURIED * cell,
                 );
                 mesh.position.extend_from_slice(&p);
                 mesh.normal.extend_from_slice(&normal);
@@ -204,7 +237,7 @@ fn add_part(
                 for axis in 0..3 {
                     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                     let c = [i, j, k];
-                    if c[u] == 0 || c[v] == 0 {
+                    if c[u] == 0 || c[v] == 0 || (0..3).any(|a| c[a] < mine[a][0] || c[a] >= mine[a][1]) {
                         continue;
                     }
                     let mut next = c;

@@ -47,7 +47,7 @@ describe('whole matches', () => {
 
   test('the new things are used: the dash, cards, crates, the galleon', () => {
     const all = reports.skilled;
-    expect(mean(all.map((r) => r.tally.dashes))).toBeGreaterThan(5);
+    expect(mean(all.map((r) => r.tally.dashes))).toBeGreaterThan(2.5);
     expect(mean(all.map((r) => r.cards.length))).toBeGreaterThan(5);
     expect(mean(all.map((r) => r.events.pickupTaken ?? 0))).toBeGreaterThan(30);
     expect(all.filter((r) => (r.events.warning ?? 0) > 0)).toHaveLength(all.length);

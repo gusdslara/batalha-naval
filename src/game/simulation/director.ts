@@ -145,7 +145,8 @@ function beat(world: World) {
   mercy(world);
   if (planned === 0) {
     director.beat += 1;
-    setPhase(world, 'relief');
+    // A quiet beat on the way up is no breather: that one comes after a peak.
+    if (director.phase !== 'build') setPhase(world, 'relief');
     return true;
   }
   const kind = pickKind(world);
@@ -196,6 +197,9 @@ function leash(world: World, dt: number) {
   if (left) world.enemies = world.enemies.filter((e) => e.alive || e.sinkingFor >= 0);
 }
 
+/** Ships the sea holds at a second of the match, without the galleon. */
+export const mostAfloat = (config: World['config'], sec: number) => (config.spawn.afloat.findLast((step) => sec >= step.fromSec) ?? config.spawn.afloat[0]!).ships;
+
 export function updateDirector(world: World, dt: number) {
   leash(world, dt);
   arrive(world);
@@ -203,7 +207,7 @@ export function updateDirector(world: World, dt: number) {
   const interval = stepsIn(world.config.spawn.intervalSec);
   let alive = 0;
   for (const e of world.enemies) if (e.alive && e.kind !== 'galleon') alive++;
-  if (alive >= world.config.spawn.maxAlive) {
+  if (alive >= mostAfloat(world.config, world.tick * STEP_SEC)) {
     // Full sea: the wait starts again, so sinking a ship always buys one whole interval.
     world.nextSpawnTick = world.tick + interval;
     return;

@@ -1,9 +1,8 @@
-import type { Kiln} from '../../../clay/kiln';
-import { type ClayMesh, type Mask } from '../../../clay/kiln';
+import type { ClayMesh, Cut, Kiln, Mask } from '../../../clay/kiln';
 import { loadKiln } from '../../../clay/loadKiln';
 
 export type KilnJob =
-  | { id: number; type: 'model'; parts: readonly number[]; ops: readonly number[]; floor: number; seed: number; stencil?: Mask }
+  | { id: number; type: 'model'; parts: readonly number[]; ops: readonly number[]; floor: number; seed: number; stencil?: Mask; cut?: Cut }
   | { id: number; type: 'skin'; size: number; seed: number; prints: number };
 export type KilnReply = { id: number; mesh?: ClayMesh; pixels?: Uint8Array<ArrayBuffer>; error?: string };
 
@@ -16,7 +15,7 @@ function work(kiln: Kiln, job: KilnJob) {
     return;
   }
   if (job.stencil) kiln.stencil(job.stencil);
-  const mesh = kiln.model(job.parts, job.ops, job.floor, job.seed);
+  const mesh = kiln.model(job.parts, job.ops, job.floor, job.seed, job.cut);
   reply({ id: job.id, mesh }, [mesh.position.buffer, mesh.normal.buffer, mesh.color.buffer, mesh.index.buffer]);
 }
 

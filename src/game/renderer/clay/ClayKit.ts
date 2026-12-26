@@ -3,10 +3,13 @@ import type { ClayMesh } from '../../../clay/kiln';
 import type { Model } from '../../../clay/shape';
 import type { IslandConfig } from '../../config/gameplay';
 import type { ShipKind } from '../../simulation/types';
+import { formOf, type Form } from '../../simulation/landform';
+import type { Crater } from '../../simulation/terrain';
 import { fontReady, glyphModel, glyphOutline, GLYPHS } from './glyphs';
 import { KilnPool } from './KilnPool';
 import { propMaterial, seaMaterial, SKIN_SIZE, skinTexture } from './material';
-import { islandModel, palmModel } from './islands';
+import { tileModel, tilesOf, type Tile } from './islands';
+import { LANDMARKS, type LandmarkName } from './landmarks';
 import { SMALL, type SmallName } from './models';
 import { shipModel, type DamageStage } from './ships';
 import { Pieces } from './Pieces';
@@ -16,19 +19,28 @@ export const SHIP_KINDS: readonly ShipKind[] = ['player', 'chaser', 'shooter', '
 const STAGES: readonly DamageStage[] = [0, 1, 2, 3];
 /** Most enemies alive at once plus wrecks still going under. */
 const FLEET = 16;
-const COUNT: Partial<Record<SmallName, number>> = { ball: 1300, shot: 90, plank: 110, ring: 80, rope: 400, playerRing: 1, buoy: 40, barPlayer: 1, fillPlayer: 1, coin: 70, bush: 60, star: 60, bomb: 32, lava: 16, mark: 32, barrel: 40 };
+const COUNT: Partial<Record<SmallName, number>> = { ball: 1300, shot: 90, plank: 110, ring: 80, rope: 400, playerRing: 1, buoy: 40, barPlayer: 1, fillPlayer: 1, coin: 70, bush: 90, star: 60, bomb: 32, lava: 16, mark: 32, barrel: 40 };
+/** How many of a thing the islands around a ship can show at once. */
+const STANDING: Partial<Record<LandmarkName, number>> = { palm0: 80, palm1: 80, tree0: 70, tree1: 70, stump: 60, pebble: 500, tuft: 500, flower: 240, rubble: 60, flagstone: 160, timber: 40, fern: 60, crab: 30 };
 /** Signs over the scene cast no shadow on it. */
 const SIGNS: readonly SmallName[] = ['barPlayer', 'barEnemy', 'fillPlayer', 'fillEnemy', 'barBig', 'fillBig', 'reticle', 'playerRing', 'mark', 'arrow', 'sign', 'anchor', 'skull', 'flame', 'star', 'horseshoe'];
 /** Enough for the sea of a match and the next one, which is modelled while the player reads the menu. */
-const ISLANDS_KEPT = 64;
+const ISLANDS_KEPT = 34;
 /** Islands this close to the start are waited for (units). */
-const FIRST_REACH = 1000;
+const FIRST_REACH = 1100;
+
+/** Ground of one island: the tiles it is made of, in its own frame. */
+export interface Ground {
+  readonly tiles: ReadonlyArray<Tile & { pieces: Pieces }>;
+}
 
 interface Glyph {
   pieces: Pieces;
   /** Distance to the next character. */
   advance: number;
 }
+
+const unmodelled = (error: unknown) => console.warn('An island could not be modelled.', error);
 
 const FLOOR = { sea: -7, none: -1000 };
 
@@ -42,10 +54,12 @@ export class ClayKit {
   private readonly pool = new KilnPool();
   private readonly small = new Map<SmallName, Pieces>();
   private readonly ships = new Map<string, Pieces>();
-  private readonly palms = new Map<number, Pieces>();
+  private readonly landmarks = new Map<LandmarkName, Pieces>();
   private readonly glyphs = new Map<string, Glyph>();
-  private readonly islands = new Map<string, Pieces>();
-  private readonly pending = new Map<string, Promise<Pieces>>();
+  private readonly islands = new Map<string, Ground>();
+  private readonly pending = new Map<string, Promise<Ground>>();
+  /** Tiles that shots have changed; they belong to one match. */
+  private readonly broken = new Set<Pieces>();
   private readonly tasks: Array<() => Promise<void>>;
   private readonly total: number;
   private props: Material | null = null;
@@ -64,7 +78,7 @@ export class ClayKit {
     };
     // What a match needs first comes first; wrecks and digits can wait a moment.
     this.tasks = [
-      ...[0, 1].map((take) => async () => void this.palms.set(take, await this.bake(`palm${take}`, palmModel(take, g), 90, 5, 0))),
+      ...(Object.keys(LANDMARKS) as LandmarkName[]).map((name, i) => async () => void this.landmarks.set(name, await this.bake(name, LANDMARKS[name](g), STANDING[name] ?? 24, 60 + i, -3))),
       ...STAGES.flatMap((stage) => SHIP_KINDS.map((kind) => ship(kind, stage))),
       ...(Object.keys(SMALL) as SmallName[]).map((name, i) => async () => {
         // Large counts of tiny balls do not need finer cells on strong machines.
@@ -117,7 +131,7 @@ export class ClayKit {
   private tick() {
     this.done += 1;
     for (const watch of this.watchers) watch(this.done / this.total);
-    for (const listener of [...this.onPiece]) listener();
+    this.tell();
   }
 
   /** Bakes what is missing. After a failure the next call takes up the same pieces again. */
@@ -158,20 +172,19 @@ export class ClayKit {
   /** Null while it is still in the kiln. */
   piece = (name: SmallName) => this.small.get(name) ?? null;
   ship = (kind: ShipKind, stage: DamageStage) => this.ships.get(`${kind}${stage}`) ?? null;
-  palm = (take: number) => this.palms.get(take % 2) ?? null;
+  landmark = (name: LandmarkName) => this.landmarks.get(name) ?? null;
   glyph = (char: string) => this.glyphs.get(char) ?? null;
 
-  private islandKey = (c: IslandConfig, index: number) => `${index}:${c.look}:${c.kind ?? 'plain'}:${Math.round(c.width)}x${Math.round(c.height)}`;
-
-  /** The island if it is baked; otherwise null, and it is baked next (see `onPiece`). */
-  island(config: IslandConfig, index: number): Pieces | null {
-    const ready = this.islands.get(this.islandKey(config, index));
-    if (!ready) this.bakeIsland(config, index).catch((error: unknown) => console.warn('An island could not be modelled.', error));
+  /** The ground of an island if it is baked; otherwise null, and it is baked next (see `onPiece`). */
+  island(config: IslandConfig): Ground | null {
+    const form = formOf(config);
+    const ready = this.islands.get(form.key);
+    if (!ready) this.bakeIsland(form).catch(unmodelled);
     return ready ?? null;
   }
 
-  private bakeIsland(config: IslandConfig, index: number): Promise<Pieces> {
-    const key = this.islandKey(config, index);
+  private bakeIsland(form: Form): Promise<Ground> {
+    const { key } = form;
     const known = this.islands.get(key);
     if (known) {
       // Last used, last to go.
@@ -183,35 +196,64 @@ export class ClayKit {
     if (!job) {
       job = (async () => {
         await this.materials();
-        const pieces = await this.bake(key, islandModel(config, index, quality.grain), 1, index + 1, FLOOR.sea);
-        this.islands.set(key, pieces);
+        const tiles = await Promise.all(tilesOf(form).map(async (tile, i) => ({ ...tile, pieces: await this.bakeTile(`${key}/${i}`, form, tile, [], form.height) })));
+        const ground: Ground = { tiles };
+        this.islands.set(key, ground);
         for (const [old, unused] of this.islands) {
           if (this.islands.size <= ISLANDS_KEPT) break;
           this.islands.delete(old);
-          unused.dispose();
+          for (const { pieces } of unused.tiles) pieces.dispose();
         }
-        for (const listener of [...this.onPiece]) listener();
-        return pieces;
+        this.tell();
+        return ground;
       })().finally(() => this.pending.delete(key));
       this.pending.set(key, job);
     }
     return job;
   }
 
+  private async bakeTile(name: string, form: Form, tile: Tile, craters: readonly Crater[], height: Float32Array): Promise<Pieces> {
+    const { model, cut } = tileModel(form, tile, craters, height, quality.grain);
+    // All tiles share one seed: the lumps of one go on in the next.
+    return this.add(name, await this.pool.model({ ...model.recipe(), floor: FLOOR.sea, seed: 5, cut }), 1);
+  }
+
+  /** A tile as shots have left it. Give it back with `discard`, and `tell` once it has taken its place. */
+  async breakTile(form: Form, tile: Tile, craters: readonly Crater[], height: Float32Array): Promise<Pieces> {
+    const pieces = await this.bakeTile(`${form.key}/broken`, form, tile, craters, height);
+    this.broken.add(pieces);
+    return pieces;
+  }
+  discard(pieces: Pieces) {
+    this.broken.delete(pieces);
+    pieces.dispose();
+  }
+
+  /** Something new can be shown. */
+  tell() {
+    for (const listener of [...this.onPiece]) listener();
+  }
+
   /** Models the islands of an arena, nearest to `start` first. Resolves when all those in reach of the first minute are there. */
   async prepare(islands: readonly IslandConfig[], start?: { x: number; y: number }) {
     const jobs = islands
-      .map((island, i) => ({ island, i, far: start ? Math.hypot(island.x + island.width / 2 - start.x, island.y + island.height / 2 - start.y) : 0 }))
+      .map((island) => ({ island, far: start ? Math.hypot(island.x + island.width / 2 - start.x, island.y + island.height / 2 - start.y) : 0 }))
       .sort((a, b) => a.far - b.far)
-      .map(({ island, i, far }) => ({ far, job: this.bakeIsland(island, i) }));
+      .map(({ island, far }) => ({ far, job: this.bakeIsland(formOf(island)) }));
     const late = jobs.filter(({ far }) => far > FIRST_REACH);
     // They are asked for again when they come into view.
-    for (const { job } of late) job.catch((error: unknown) => console.warn('An island could not be modelled.', error));
+    for (const { job } of late) job.catch(unmodelled);
     await Promise.all(jobs.filter(({ far }) => far <= FIRST_REACH).map(({ job }) => job));
   }
 
   get all(): Pieces[] {
-    return [...this.small.values(), ...this.ships.values(), ...this.palms.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...this.islands.values()];
+    return [...this.small.values(), ...this.ships.values(), ...this.landmarks.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...[...this.islands.values()].flatMap((g) => g.tiles.map((t) => t.pieces)), ...this.broken];
+  }
+
+  /** What the scene costs right now: triangles and draw calls, without shadows (they draw most of it once more). */
+  census() {
+    const shown = this.all.filter((pieces) => pieces.mesh.visible);
+    return { triangles: shown.reduce((sum, pieces) => sum + pieces.triangles, 0), drawCalls: shown.length };
   }
 
   begin() {

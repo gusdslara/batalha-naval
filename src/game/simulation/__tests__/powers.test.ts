@@ -299,9 +299,9 @@ describe('what each card does', () => {
   test('ram: the dash comes back sooner and hits harder', () => {
     const world = take('ram');
     expect(world.build.dashCooldown).toBeCloseTo(world.config.player.dash.cooldown * 0.82, 9);
-    const shooter = addDummy(world, 'shooter', 1200, 1200 - 90);
+    const sloop = addDummy(world, 'sloop', 1200, 1200 - 90);
     run(world, 40, { ability: true });
-    expect(shooter.alive).toBe(false); // 45 + 20 is more than its 60
+    expect(sloop.alive).toBe(false); // 60 + 20 is all of its 80
   });
 
   test('trail barrels: the dash leaves barrels that only enemy hulls set off, to the player\'s credit', () => {
@@ -379,7 +379,7 @@ describe('what each card does', () => {
     run(world, 1, { fireFront: true });
     run(world, 6 * STEPS);
     // 3 seconds at 4 a second, bitten off twice a second.
-    expect(shooter.hp).toBe(60 - 20 - 12);
+    expect(shooter.hp).toBe(shooter.maxHp - 20 - 12);
     expect(shooter.burn).toBeUndefined();
   });
 });
@@ -479,7 +479,7 @@ describe('crates', () => {
   });
 
   test('things thrown onto a beach land in the water beside it', () => {
-    const world = quietWorld({ width: 2400, height: 2400, margin: 8, islands: [{ id: 'a', x: 500, y: 500, width: 200, height: 200, cornerRadius: 50, look: 'sand' }], playerSpawn: { x: 1200, y: 1200, heading: NORTH } });
+    const world = quietWorld({ width: 2400, height: 2400, margin: 8, islands: [{ id: 'a', x: 500, y: 500, width: 200, height: 200, cornerRadius: 50 }], playerSpawn: { x: 1200, y: 1200, heading: NORTH } });
     const pickup = spawnPickup(world, 'repair', 600, 600);
     expect(Math.max(Math.abs(pickup.x - 600), Math.abs(pickup.y - 600))).toBeGreaterThanOrEqual(100);
     const corner = spawnPickup(world, 'coin', -50, 5000, 1);

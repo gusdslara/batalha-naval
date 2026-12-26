@@ -11,7 +11,8 @@ Ships, islands, sea, HUD and buttons are modelling clay, modelled in the browser
 
 ## Highlights
 
-- **An open sea, new every match**: 2880 × 2880 units of islands, forts, ports and one volcano, generated from a seed. Every screen shows the same amount of it in its own shape, without bars or borders.
+- **An open sea, new every match**: 3600 × 3600 units with thirteen kinds of islands (atolls, cliffs, a jungle, a skull rock, a wreck, ruins, forts, ports, one volcano), generated from a seed. Every screen shows the same amount of it in its own shape, without bars or borders.
+- **Islands you can shoot to pieces**: a ball flies over the beach and stops at the hill. Palms fall, huts collapse, rocks crack, hills get holes and in the end a gap to fire through; some hide coins or a chest. Ships touch the shore that is drawn, bays included.
 - **A match that grows**: a dash that rams, coins and levels, ten upgrades you can see on the hull, crates, explosive barrels, a multiplier for sinkings in a row, three orders of the day, elites and a galleon. Feats and ranks stay between matches; power never does.
 - **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step): identical results on 60/120/144 Hz screens and in tests.
 - **Real clay, not a filter**: a small Rust program compiled to WebAssembly (the *kiln*) models every piece as a 3D mesh with thumb dents and fingerprints. A warm lamp with real shadows lights the table, and a film stage adds lens, grain and flicker. No picture of a ship or island is downloaded.
@@ -71,9 +72,10 @@ None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, ad
 | Pause / resume | `P` / `Esc` | HUD button | `Start` | HUD button |
 
 - Steering and firing work at the same time (keys and multi-touch). Game keys are only captured while a match is running; menus, dialogs and form fields keep normal keyboard behaviour.
-- Sinking ships scores points: Chaser 10, Shooter 15, more for the others, and more again for elites. Sinkings in a row raise a **multiplier up to ×5**; it falls when the hull is hit or time runs out. A **Chaser** that rams you explodes, damages you and **never scores**.
+- Sinking ships scores points: Chaser 15, Shooter 25, more for the others, and more again for elites. Sinkings in a row raise a **multiplier up to ×5**; it falls when the hull is hit or time runs out. A **Chaser** that rams you explodes, damages you and **never scores**.
 - Ships leave **coins**. Enough of them bring a level and stop the sea while you take one of three cards. Chests hold a card too.
 - **Chasers** charge in a straight line: let them hit a shore or another ship. **Shooters** and **sloops** show a line of pellets before they fire. **Mortars** mark where the bomb will fall: sail in close. **Forts** shoot but can be broken. The **galleon** comes once, announced.
+- **Islands** are cover as far as they are tall: sand is not, hills, rocks, trees and houses are, until they are shot down. The shallows slow a hull.
 - **Ports** mend a ship that slows down inside the red buoys. **Barrels** blow up everything around them. The **volcano** hurts everybody.
 - The match ends when the timer reaches zero or your hull does. Leaving or refreshing during combat abandons the match: it is **not** recorded.
 - The game pauses automatically when the window loses focus, the tab is hidden, or the device is turned. Resuming always needs an action (button, `P`/`Esc` or `Start`), and nothing that happened while paused is simulated.
@@ -86,15 +88,15 @@ All gameplay numbers live in one typed object: [`src/game/config/gameplay.ts`](s
 
 | Area | Values (default) |
 | --- | --- |
-| Sea | 2880 × 2880 units, 20 to 30 islands, 2 forts, 2 ports, 1 volcano, from the seed ([`worldgen.ts`](src/game/config/worldgen.ts)); every screen shows 1280 × 720 units of area |
+| Sea | 3600 × 3600 units, 13 to 15 islands of 13 kinds, 250 to 740 units wide, among them 2 forts, 2 ports and 1 volcano, from the seed ([`worldgen.ts`](src/game/config/worldgen.ts)); every screen shows 1280 × 720 units of area |
 | Options (player) | Session time **60–180 s** (step 10, default 120) · Enemy spawn time **1–10 s** (step 0.5, default 3) |
 | Player | 100 HP · 150 u/s · turn 2.4 rad/s (45 % at rest) · radius 22 |
 | Bow cannon | 20 dmg · 560 u/s · 0.85 s life · 0.45 s cooldown |
 | Broadsides | 3 × 15 dmg, 16 u apart · 480 u/s · 0.65 s life · 1.4 s cooldown per side |
-| Dash | 2.2 × speed for 0.5 s · ram 45 dmg · 5 s cooldown |
-| Chaser | 40 HP · 118 u/s · ram damage 20 (no score) |
-| Shooter | 60 HP · 92 u/s · 8 dmg · 360 u/s · cooldown 2.1 s, the last 0.6 s of it aiming · fires within 360 u, keeps ~250 u |
-| Spawning | first after 1.5 s, then every *spawn time* · opening order Chaser → Shooter, then 55 % / 45 % · ≥ 380 u from the player, clear of islands and ships · max 8 alive |
+| Dash | 2.2 × speed for 0.5 s · ram 60 dmg · 5 s cooldown |
+| Chaser | 60 HP · 118 u/s · ram damage 28 (no score) |
+| Shooter | 100 HP · 92 u/s · 14 dmg · 360 u/s · cooldown 2.1 s, the last 0.6 s of it aiming · fires within 360 u, keeps ~250 u |
+| Spawning | first after 1.5 s, then a beat every *spawn time*, some of them rests · opening order Chaser → Shooter, then 55 % / 45 % · ≥ 380 u from the player, clear of islands and ships · max 2, 3, then 4 afloat besides the galleon |
 
 Options are validated on save (accessible inline errors), persisted in `localStorage`, and restored after refresh. See [ARCHITECTURE.md § Balancing](ARCHITECTURE.md#balancing-decisions) for how the numbers were tuned.
 
@@ -143,13 +145,14 @@ bun run test:unit
 bun run test:e2e
 ```
 
-- **Unit** (`src/**/__tests__`, more than 600 tests): simulation rules and frame-rate independence, enemy courses around the islands, whole matches played by bots, the generated sea, control layouts for many screen shapes, input (keyboard, mouse, gamepad, direction stick), the camera, the clay models, sounds, ranking order and record checks, outbox transitions, translations and colour contrast.
+- **Unit** (`src/**/__tests__`, more than 600 tests): simulation rules and frame-rate independence, enemy courses around the islands, whole matches played by bots, the generated sea, control layouts for many screen shapes, input (keyboard, mouse, gamepad, direction stick), the camera, the clay models, the islands (what is drawn is what is hit), sounds, ranking order and record checks, outbox transitions, translations and colour contrast.
 - **E2E** (`e2e/`): the 12 flows required by the brief, one file per flow (`01-options` … `12-resilience`).
   - `13-fullscreen.spec.ts` proves that the game fills the screen at 280 × 653, 360 × 640, 390 × 844, 480 × 320, 640 × 360, 844 × 390, 820 × 1180, 900 × 900, 1920 × 1080 and 2100 × 900. The canvas covers the viewport, the painted pixels at all four edges are sea, HUD and controls are on screen without overlapping, and turning the device in a match keeps all of that. It also covers a notch, window resizing, the menu and the result screen in the four languages, and that no canvas is shown before it is drawn.
   - `15-clay.spec.ts` plays with WebGPU and with the WebGL 2 fallback and reads the picture: the ship is drawn where the simulation says it is.
   - `16-progress.spec.ts` dashes, levels up, takes cards, pauses over them and finds the match in the captain’s log.
+  - `17-islands.spec.ts` shoots at islands: over the beach, against the rock, through a palm and a wreck, and compares the picture before and after.
   - `visual.spec.ts` compares menu, arena and result with the baselines in `e2e/visual.spec.ts-snapshots/`.
-- Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, visuals). A few device-specific checks run on one kind of project only.
+- Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, islands, visuals). A few device-specific checks run on one kind of project only.
 - Each test gets a fresh browser context (isolated storage and service worker). Gameplay tests open `/?testMode=1&manualClock=1&seed=N`: the seed fixes spawns and the clock only advances when the test asks, through `window.__PIRATE_BATTLE_TEST__` ([src/game/bridge/testApi.ts](src/game/bridge/testApi.ts)). That API can read state and advance time; it can never move ships, damage or spawn — tests press the real controls.
 - Reports: `playwright-report/index.html` (HTML) and `test-results/**/trace.zip` for failures. Update baselines with `bunx playwright test visual --update-snapshots`, and look at every image before keeping it.
 

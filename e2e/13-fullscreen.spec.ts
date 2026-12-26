@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { WORLD_GEN } from '../src/game/config/gameplay';
 import { layoutControls } from '../src/game/config/controlLayout';
 import { advance, collectConsoleErrors, openApp, openLog, pointHelm, releaseHelm, startMatch, state } from './support/game';
 import { CREASES, expectApart, expectCanvasFillsScreen, expectInside, expectSeaAtEveryEdge, matchBoxes, pressableBoxes, readEdges } from './support/screen';
@@ -19,6 +20,9 @@ const SCREENS = [
   { name: 'ultrawide window', width: 2100, height: 900, touch: false },
   { name: 'large window', width: 1920, height: 1080, touch: false },
 ] as const;
+
+/** A start in wide water: whatever fills a whole side of the picture here is a bar and not an island. */
+const OPEN_SEA = 291;
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -87,7 +91,7 @@ const seedResult = (page: Page, screen: 'menu' | 'result', unsent: boolean) =>
       };
       // A match full of news: the longest result screen there is.
       const facts = {
-        rulesVersion: 2, seed: 1, score: 1240, durationMs: 84_000, endReason: 'destroyed', sessionTimeSec: 120, spawnIntervalSec: 3,
+        rulesVersion: 3, seed: 1, score: 1240, durationMs: 84_000, endReason: 'destroyed', sessionTimeSec: 120, spawnIntervalSec: 3,
         kills: { chaser: 9, shooter: 5, sloop: 2, mortar: 1, galleon: 1 }, sunkBy: {}, elites: 1, boss: true, forts: 1, chests: 3, coins: 40, level: 7,
         cards: ['hull', 'sails', 'ram', 'magnet', 'hotShot', 'hull', 'twinBow'], bestCombo: 9, bestMultiplier: 5, objectives: 3, objectivesGiven: 3,
         damageTaken: 100, healed: 0, dashes: 4, pickups: {},
@@ -130,7 +134,7 @@ test.describe('13 · The game fills any screen', () => {
 
       test('match: sea to every edge, HUD and controls fit without touching', async ({ page }) => {
         const errors = collectConsoleErrors(page);
-        await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+        await openApp(page, { seed: OPEN_SEA, spawnIntervalSec: 10 });
         await startMatch(page);
         await advance(page, 500);
         await expectCanvasFillsScreen(page);
@@ -139,7 +143,7 @@ test.describe('13 · The game fills any screen', () => {
 
         // The same sea on every screen, and as much of it: only the shape of the window differs.
         const s = await state(page);
-        expect([s.config.arena.width, s.config.arena.height]).toEqual([2880, 2880]);
+        expect([s.config.arena.width, s.config.arena.height]).toEqual([WORLD_GEN.size, WORLD_GEN.size]);
         expect(Math.abs((s.view.width * s.view.height) / (1280 * 720) - 1)).toBeLessThan(0.02);
         expect(s.view.width * s.view.scale).toBeCloseTo(screen.width, 0);
         expect(s.view.height * s.view.scale).toBeCloseTo(screen.height, 0);
@@ -149,7 +153,7 @@ test.describe('13 · The game fills any screen', () => {
       if (!screen.touch) return;
       test('turning the device during a match keeps the screen filled', async ({ page }) => {
         const errors = collectConsoleErrors(page);
-        await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+        await openApp(page, { seed: OPEN_SEA, spawnIntervalSec: 10 });
         await startMatch(page);
         await advance(page, 500);
         const before = await state(page);
@@ -314,7 +318,7 @@ test.describe('13 · The game fills any screen', () => {
           }
         }).observe(document, { childList: true, subtree: true });
       });
-      await openApp(page, { seed: 7 });
+      await openApp(page, { seed: OPEN_SEA });
       await expectCanvasFillsScreen(page);
       await startMatch(page);
       const pixels = await page.evaluate(() => (window as unknown as { __firstPixels: number[][] }).__firstPixels);

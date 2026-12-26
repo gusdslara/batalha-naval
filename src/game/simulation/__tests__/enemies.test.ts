@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { planArena, type ArenaPlan } from '../../config/arena';
 import { createMatchConfig } from '../../config/gameplay';
-import { circleOverlapsIslands, roundedRectSdf, segmentHitsIsland } from '../collision';
-import { hasClearCourse, nextWaypoint, segmentShoreDistance } from '../navigation';
+import { circleOverlapsIslands, segmentShoreDistance, shoreDistance } from '../collision';
+import { hasClearCourse, nextWaypoint } from '../navigation';
+import { clearShot } from '../terrain';
+import { mostAfloat } from '../director';
 import { EMPTY_INPUT, type EnemyKind, type Ship, type World } from '../types';
 import { createWorld, drainEvents, SHOOTER_WINDUP_SEC, STEP_SEC, stepWorld } from '../world';
 
@@ -83,11 +85,11 @@ describe('no safe spots behind islands', () => {
 
 describe('course around islands', () => {
   test('distance from a course to a shore, along the sides, at the corners and through the island', () => {
-    const island = { id: 'i', x: 100, y: 100, width: 200, height: 100, cornerRadius: 30, look: 'sand' as const };
+    const island = { id: 'i', x: 100, y: 100, width: 200, height: 100, cornerRadius: 30 };
     expect(segmentShoreDistance(50, 0, 50, 300, island)).toBeCloseTo(50);
     expect(segmentShoreDistance(0, 60, 400, 60, island)).toBeCloseTo(40);
     expect(segmentShoreDistance(0, 150, 400, 150, island)).toBeLessThan(0);
-    expect(segmentShoreDistance(80, 80, 80, 80, island)).toBeCloseTo(roundedRectSdf(80, 80, island).d);
+    expect(segmentShoreDistance(80, 80, 80, 80, island)).toBeCloseTo(shoreDistance(80, 80, island));
   });
 
   test.each(ARENAS)('%s: every leg of the course is clear and the course ends at the target', (_name, arena) => {
@@ -129,7 +131,7 @@ describe('shooter warning', () => {
           for (const e of world.enemies) {
             if (e.kind !== 'shooter') continue;
             const { player, config } = world;
-            const canSee = Math.hypot(e.x - player.x, e.y - player.y) <= config.shooter.attackRange + 4 && segmentHitsIsland(e.x, e.y, player.x, player.y, config.arena.islands) === null;
+            const canSee = Math.hypot(e.x - player.x, e.y - player.y) <= config.shooter.attackRange + 4 && clearShot(world, e.x, e.y, player.x, player.y, config.shooter.weapon.projectileSpeed * config.shooter.weapon.projectileLifetime);
             const aiming = canSee && e.cooldowns.front <= SHOOTER_WINDUP_SEC;
             warned.set(e.id, aiming ? (warned.get(e.id) ?? 0) + 1 : 0);
           }
@@ -158,7 +160,11 @@ describe('shooter warning', () => {
 test('a ship sunk at the enemy cap is replaced only after a whole spawn interval', () => {
   const world = createWorld(matchOn(ARENAS[0]![1], 2), 3);
   world.player.hp = world.player.maxHp = 1e9;
-  const { maxAlive } = world.config.spawn;
+  // Late enough for the sea to hold as many as it ever will.
+  world.tick = 80 / STEP_SEC;
+  world.nextSpawnTick = world.tick;
+  world.director.boss = 'done';
+  const maxAlive = mostAfloat(world.config, 80);
   const alive = () => world.enemies.filter((e) => e.alive);
   while (alive().length < maxAlive) stepWorld(world, EMPTY_INPUT);
   for (const e of alive()) e.speed = 0;

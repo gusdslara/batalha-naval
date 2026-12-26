@@ -1,11 +1,14 @@
 import { HULL } from './clay/ships';
 import { FORT_TOP, RING_RADIUS, type SmallName } from './clay/models';
+import type { Clay } from '../config/islandKinds';
+import { groundHeight } from '../simulation/terrain';
 import type { GameEvent, Ship, ShipKind, World } from '../simulation/types';
 import { BitSystem } from './effects';
 import { Fleet, GUN_HEIGHT } from './fleet';
 import { Camera, FloatingText } from './juice';
 import { CLAY } from './palette';
 import { jitter, type Table } from './table';
+import { ROCK } from './things';
 
 /** A shot or a blast that somebody sets off a little later. */
 interface Fuse {
@@ -16,6 +19,8 @@ interface Fuse {
 const HULL_CRUMBS: Record<ShipKind, number> = { player: 0x9c5a30, chaser: 0x5a4654, shooter: 0x7d4327, sloop: 0x4a6a53, mortar: 0x6a5674, galleon: 0x4a3038 };
 const CONFETTI = [0xf2b53a, 0xdf3f30, 0x74b944, 0x3d8fd8, 0xfaf0d8, 0x9a5cc0] as const;
 const STONE = 0x9d9a9a;
+/** Crumbs of every clay an island is made of: two colours each. */
+const CLODS: Record<Clay, readonly [number, number]> = { sand: [CLAY.sand, 0xd3a566], turf: [0x7d5233, 0x86b04a], rock: [0x9a9ca4, 0x77747c], stone: [0xd3c6aa, 0xa99b82], wood: [0xb07a45, 0x8a5a31], leaf: [0x5aa648, 0x86c558], cloth: [0xf5ecd6, 0x2f78c4] };
 /** Colour of the points by multiplier. */
 export const COMBO_TINTS = [0xfff6e2, 0xffd84f, 0xffa52e, 0xff6a3c, 0xd77bff] as const;
 
@@ -114,9 +119,28 @@ export class Feedback {
         this.splash(e.x, e.y, 7);
         break;
       case 'islandImpact':
-        this.crumbs(e.x, e.y, 7, CLAY.sand, 14);
-        this.puff(e.x, e.y, CLAY.sand, 0, 0, 0.42, 5, 11);
+        this.struck(e.x, e.y, e.height, e.clay, e.island);
+        if (e.thing && this.distance(e.x, e.y) < 260) camera.shake(0.12, 2.5, this.angleFromPlayer(e.x, e.y));
         break;
+      case 'thingBroken':
+        this.broken(e);
+        break;
+      case 'plundered':
+        this.stars(e.x, e.y, 6);
+        this.shock(e.x, e.y, 0.7, 12, 58);
+        break;
+      case 'aground': {
+        // Sand comes up from under the keel, and everything on board slides forward.
+        fleet.squeeze(e.shipId, 0.2);
+        const player = e.kind === 'player';
+        for (let i = 0; i < (player ? 9 : 5); i++) {
+          const a = i * 2.4 + jitter(e.x, i) * 2;
+          this.bits.emit({ piece: 'ball', x: e.x + Math.cos(a) * 12, y: e.y + Math.sin(a) * 12, h: 5, vx: Math.cos(a) * 58, vy: Math.sin(a) * 58, vh: 74 + jitter(i, e.y) * 60, fall: 330, life: 0.6, scaleFrom: 5.4, scaleTo: 3, tint: i % 3 ? CLAY.sand : CLAY.foam });
+        }
+        this.shock(e.x, e.y, 0.7, 16, 54);
+        if (player) camera.shake(0.24, 5, this.angleFromPlayer(e.x, e.y));
+        break;
+      }
       case 'destroyed':
         fleet.squeeze(e.shipId, 0.2);
         // A chaser that rams blows itself up: 'chaserRammed' already shows that blast.
@@ -207,9 +231,9 @@ export class Feedback {
       case 'erupted':
         for (let i = 0; i < 14; i++) {
           const a = i * 0.45;
-          this.puff(e.x + Math.cos(a) * 16, e.y + Math.sin(a) * 16, i % 3 ? 0x5a5250 : 0x8d827b, Math.cos(a) * 70, Math.sin(a) * 70, 1.4 + (i % 4) * 0.15, 14, 34, 104);
+          this.puff(e.x + Math.cos(a) * 16, e.y + Math.sin(a) * 16, i % 3 ? 0x5a5250 : 0x8d827b, Math.cos(a) * 70, Math.sin(a) * 70, 1.4 + (i % 4) * 0.15, 14, 34, 146);
         }
-        this.crumbs(e.x, e.y, 18, 0xff7a26, 110);
+        this.crumbs(e.x, e.y, 18, 0xff7a26, 150);
         if (this.distance(e.x, e.y) < 900) camera.shake(0.6, 11);
         break;
       case 'pickupTaken':
@@ -317,6 +341,76 @@ export class Feedback {
       const speed = 60 + jitter(y, i) * 70;
       this.bits.emit({ piece: 'ball', x, y, h, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vh: 90 + jitter(i, x) * 80, fall: 330, life: 0.58, scaleFrom: 3.4 + jitter(i, y) * 2, tint: i % 3 ? tint : CLAY.crumb });
     }
+  }
+
+  /** What flies out of it: rock has the colour of its island. */
+  private clods(clay: Clay, island: number): readonly [number, number] {
+    const kind = this.world?.config.arena.islands[island]?.kind;
+    const rock = clay === 'rock' && kind ? ROCK[kind] : undefined;
+    return rock === undefined ? CLODS[clay] : [rock, (rock >> 1) & 0x7f7f7f];
+  }
+
+  /** A ball meets an island: every clay answers in its own way. */
+  private struck(x: number, y: number, height: number, clay: Clay, island: number) {
+    if (!this.table.shows(x, y, 80)) return;
+    const [main, other] = this.clods(clay, island);
+    const ground = Math.max(1, this.world ? groundHeight(this.world, x, y) : 1);
+    const fly = (count: number, piece: SmallName, size: number, up: number, more: { flat?: number; drag?: number; fall?: number; life?: number; tumble?: number } = {}) => {
+      for (let i = 0; i < count; i++) {
+        const a = i * 2.4 + jitter(x, i) * 2;
+        const speed = 48 + jitter(y, i) * 64;
+        this.bits.emit({ piece, x, y, h: height, ground, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vh: up + jitter(i, x) * up * 0.7, fall: 330, life: 0.67, scaleFrom: size * (1 + jitter(i, y) * 0.6), tint: i % 3 ? main : other, rotation: a, spin: jitter(i, x) * 12, ...more });
+      }
+    };
+    if (clay === 'sand') {
+      // A fountain of sand.
+      fly(12, 'ball', 4.6, 130);
+      this.puff(x, y, main, 0, 0, 0.5, 7, 17, height + 4);
+    } else if (clay === 'turf') {
+      fly(12, 'ball', 5.6, 120);
+      this.puff(x, y, 0xa98a66, 0, 0, 0.6, 8, 18, height + 4);
+    } else if (clay === 'leaf') {
+      fly(14, 'ball', 5.4, 80, { flat: 0.3, drag: 2.2, fall: 120, life: 1.1, tumble: 6 });
+    } else if (clay === 'wood' || clay === 'cloth') {
+      fly(7, 'plank', 0.8, 130, { tumble: 12, life: 0.8 });
+      fly(4, 'ball', 3.4, 90);
+    } else {
+      this.bits.emit({ piece: 'blast0', x, y, h: height + 3, life: 0.17, scaleFrom: 0.55, scaleTo: 0.4, rotation: jitter(x, y) * 6, glow: 0.6, shrink: false });
+      fly(11, 'ball', 5, 120, { flat: 0.8, tumble: 8 });
+      this.puff(x, y, other, 0, 0, 0.6, 8, 17, height + 4);
+    }
+  }
+
+  /** Something on an island gives way: a cloud, pieces of what it was, and a thump when it has come down. */
+  private broken(e: Extract<GameEvent, { type: 'thingBroken' }>) {
+    if (!this.table.shows(e.x, e.y, 200)) return;
+    const ground = Math.max(1, this.world ? groundHeight(this.world, e.x, e.y) : 1);
+    const tall = e.height - ground;
+    const [main, other] = this.clods(e.clay, e.island);
+    if (tall < 20) {
+      this.crumbs(e.x, e.y, 6, main, ground + 6);
+      return;
+    }
+    const big = Math.min(1.8, tall / 46);
+    const wooden = e.clay === 'wood' || e.clay === 'cloth';
+    const count = Math.round((e.last ? 16 : 10) * big);
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + jitter(e.x, i);
+      const speed = (52 + jitter(e.y, i) * 70) * big;
+      const leaf = e.clay === 'leaf';
+      this.bits.emit({ piece: wooden && i % 3 ? 'plank' : 'ball', x: e.x + Math.cos(a) * 9 * big, y: e.y + Math.sin(a) * 9 * big, h: ground + tall * (0.35 + 0.5 * ((i * 0.37) % 1)), ground, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vh: 90 + jitter(i, e.x) * 90, fall: leaf ? 130 : 320, drag: leaf ? 2 : 0.6, flat: leaf ? 0.3 : 0.85, tumble: jitter(i, e.y) * 14, rotation: a, life: leaf ? 1.25 : 0.92, scaleFrom: wooden && i % 3 ? 1 + big * 0.2 : (6 + jitter(i, 4) * 4) * big, tint: i % 3 ? main : other });
+    }
+    const dust = () => {
+      const far = e.clay === 'leaf' || wooden ? tall * 0.5 : 0;
+      const [x, y] = [e.x + Math.cos(e.angle) * far, e.y + Math.sin(e.angle) * far];
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.785 + jitter(e.x, i);
+        this.puff(x + Math.cos(a) * 14 * big, y + Math.sin(a) * 14 * big, i % 2 ? 0xd9c8ae : 0xbfae97, Math.cos(a) * 62, Math.sin(a) * 62, 0.75 + (i % 3) * 0.14, 7 * big, 17 * big, ground + 8);
+      }
+      if (this.distance(x, y) < 520) this.camera.shake(0.28, Math.min(9, 3 + tall * 0.07), this.angleFromPlayer(x, y));
+    };
+    // What falls in one piece raises its dust when it lands.
+    this.later(e.last && (e.clay === 'leaf' || wooden) ? 0.6 : 0.05, dust);
   }
 
   /** A crown of drops, thrown up and falling back. */

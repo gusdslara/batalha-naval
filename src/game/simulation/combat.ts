@@ -1,6 +1,7 @@
 import { dist2 } from './math';
 import { dropCoins, dropCrate, spawnPickup } from './pickups';
 import { addScore, advanceObjective, breakCombo, growCombo } from './scoring';
+import { GUN_HEIGHT } from './terrain';
 import type { DamageCause, EnemyKind, Projectile, Ship, World } from './types';
 
 export function spawnProjectile(
@@ -15,6 +16,8 @@ export function spawnProjectile(
   lifetime: number,
   damage: number,
   burn = 0,
+  /** Height of the muzzle over the water. */
+  from = GUN_HEIGHT,
 ) {
   world.projectiles.push({
     id: world.nextId++,
@@ -29,6 +32,9 @@ export function spawnProjectile(
     vy: Math.sin(angle) * speed,
     damage,
     ...(burn > 0 ? { burn } : {}),
+    from,
+    flown: 0,
+    reach: speed * lifetime,
     ttl: lifetime,
     alive: true,
   });

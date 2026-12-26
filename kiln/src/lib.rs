@@ -14,7 +14,8 @@ use std::cell::RefCell;
 #[derive(Default)]
 struct Bench {
     input: Vec<f32>,
-    stencil: shape::Stencil,
+    outlines: shape::Outlines,
+    clip: Option<[f32; 4]>,
     mesh: mesh::Mesh,
     skin: Vec<u8>,
     skin_size: usize,
@@ -48,12 +49,28 @@ fn bytes(input: &[f32]) -> Vec<u8> {
 pub extern "C" fn stencil(w: usize, h: usize) {
     with(|b| {
         let mask = bytes(&b.input);
-        b.stencil = shape::Stencil {
+        b.outlines.glyph = shape::Stencil {
             w,
             h,
             d: relief::distances(&mask[..w * h], w, h),
         };
     });
+}
+
+/// Input: signed distances in units, `w` by `h`. Sheet `slot` of the next model; slot 0 clears the others.
+#[unsafe(no_mangle)]
+pub extern "C" fn sheet(slot: usize, w: usize, h: usize) {
+    with(|b| {
+        b.outlines.sheets.truncate(slot);
+        let d = b.input[..w * h].to_vec();
+        b.outlines.sheets.push(shape::Stencil { w, h, d });
+    });
+}
+
+/// The next model keeps its sheets inside this rectangle.
+#[unsafe(no_mangle)]
+pub extern "C" fn clip(x0: f32, z0: f32, x1: f32, z1: f32) {
+    with(|b| b.clip = Some([x0, z0, x1, z1]));
 }
 
 /// Input: `parts` part records, then `ops` operations. Results: 0 position, 1 normal, 2 colour, 3 index.
@@ -68,7 +85,11 @@ pub extern "C" fn model(parts: usize, ops: usize, floor: f32, seed: u32) {
             .take(ops)
             .map(|record| shape::Op::read(record))
             .collect();
-        b.mesh = mesh::bake(&ops, head, floor, seed, &b.stencil);
+        let frame = mesh::Frame {
+            floor,
+            clip: b.clip.take(),
+        };
+        b.mesh = mesh::bake(&ops, head, frame, seed, &b.outlines);
     });
 }
 
@@ -148,9 +169,12 @@ mod tests {
         let mesh = mesh::bake(
             &ball(10.0),
             &[1.5, 0.0, 1.0],
-            -1.0e3,
+            mesh::Frame {
+                floor: -1.0e3,
+                clip: None,
+            },
             1,
-            &shape::Stencil::default(),
+            &shape::Outlines::default(),
         );
         assert!(mesh.index.len() > 600);
         for (p, n) in mesh
@@ -198,12 +222,53 @@ mod tests {
         let mesh = mesh::bake(
             &ball(10.0),
             &[1.0, 0.0, 1.0],
-            0.0,
+            mesh::Frame::default(),
             1,
-            &shape::Stencil::default(),
+            &shape::Outlines::default(),
         );
         assert!(!mesh.index.is_empty());
         assert!(mesh.position.as_chunks::<3>().0.iter().all(|p| p[1] > -1.0));
+    }
+
+    #[test]
+    fn neighbouring_pieces_of_a_sheet_meet_without_a_seam() {
+        // A round island of radius 60 on a field of 21 by 21 nodes, 8 units apart.
+        let d = (0..21 * 21)
+            .map(|i| ((i % 21) as f32 * 8.0 - 80.0).hypot((i / 21) as f32 * 8.0 - 80.0) - 60.0)
+            .collect();
+        let outlines = shape::Outlines {
+            sheets: vec![shape::Stencil { w: 21, h: 21, d }],
+            ..Default::default()
+        };
+        let mut f = [0.0; shape::STRIDE];
+        (f[0], f[10], f[11], f[12], f[13], f[14]) = (9.0, 1.0, 80.0, 6.0, 80.0, 4.0);
+        let piece = |clip| {
+            mesh::bake(
+                &[shape::Op::read(&f)],
+                &[3.0, 2.0, 20.0],
+                mesh::Frame { floor: -2.0, clip },
+                1,
+                &outlines,
+            )
+        };
+        let whole = piece(Some([-80.0, -80.0, 80.0, 80.0]));
+        let west = piece(Some([-80.0, -80.0, 7.0, 80.0]));
+        let east = piece(Some([7.0, -80.0, 80.0, 80.0]));
+        assert!(whole.index.len() > 3000);
+        assert_eq!(west.index.len() + east.index.len(), whole.index.len());
+        let near = |m: &mesh::Mesh| -> std::collections::BTreeSet<[i32; 3]> {
+            m.index
+                .iter()
+                .map(|&i| {
+                    let p = &m.position[i as usize * 3..i as usize * 3 + 3];
+                    [p[0], p[1], p[2]].map(|v| (v * 100.0).round() as i32)
+                })
+                .collect()
+        };
+        let (w, e) = (near(&west), near(&east));
+        // The row of corners along the cut is in both.
+        assert!(w.intersection(&e).count() > 30);
+        assert_eq!(w.union(&e).count(), near(&whole).len());
     }
 
     #[test]

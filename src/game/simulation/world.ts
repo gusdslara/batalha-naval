@@ -1,6 +1,7 @@
 import { PICKUP_KINDS, type GameplayConfig } from '../config/gameplay';
 import { stepsIn, STEP_MS, STEP_SEC } from './clock';
-import { lastIslandHit, segmentHitsCircle, segmentHitsIsland } from './collision';
+import { strikeLand } from './breakage';
+import { segmentHitsCircle } from './collision';
 import { blast, damageEnemy, damagePlayer, destroyEnemy, spawnProjectile } from './combat';
 import { updateDirector } from './director';
 import { updateEnemy } from './enemies';
@@ -11,7 +12,8 @@ import { createRng } from './random';
 import { advanceObjective, pickObjectives, updateCombo } from './scoring';
 import { isOpenWater } from './navigation';
 import { integrate, makeShip, separate, steer } from './ships';
-import { createSites, damageFort, makeBarrel, updateBarrels, updateShells, updateSites } from './sites';
+import { createSites, makeBarrel, updateBarrels, updateShells, updateSites } from './sites';
+import { createLand, shotMeetsLand } from './terrain';
 import type { DamageCause, EnemyKind, GameEvent, InputState, Ship, WeaponSlot, World } from './types';
 
 export { STEP_MS, STEP_SEC } from './clock';
@@ -47,6 +49,7 @@ export function createWorld(config: GameplayConfig, seed: number): World {
     barrels: [],
     pickups: [],
     sites: createSites(config),
+    land: createLand(config.arena),
     nextId: 2,
     nextSpawnTick: stepsIn(config.spawn.initialDelay),
     spawnCount: 0,
@@ -63,6 +66,8 @@ export function createWorld(config: GameplayConfig, seed: number): World {
     tally: {
       elites: 0,
       forts: 0,
+      broken: 0,
+      plunder: 0,
       chests: 0,
       coins: 0,
       bestCombo: 0,
@@ -343,14 +348,14 @@ function updateProjectiles(world: World, dt: number) {
         keg = i;
       }
     }
-    // A fort fires from its tower, over its own beach.
-    const islandT = segmentHitsIsland(shot.x, shot.y, nx, ny, arena.islands, shot.ownerId < 0 ? -shot.ownerId - 1 : -1);
-    let shore = -1;
-    if (islandT !== null && islandT < bestT) {
-      bestT = islandT;
+    // Low land passes under the ball, tall things stop it. A fort fires from its tower, over its own walls.
+    let ground = shotMeetsLand(world.land, shot.x, shot.y, nx, ny, shot.from, shot.flown, shot.reach, shot.ownerId < 0 ? -shot.ownerId - 1 : -1);
+    if (ground && ground.t < bestT) {
+      bestT = ground.t;
       target = null;
       keg = -1;
-      shore = lastIslandHit();
+    } else {
+      ground = null;
     }
 
     if (bestT !== Infinity) {
@@ -372,13 +377,13 @@ function updateProjectiles(world: World, dt: number) {
         const hit = world.barrels[keg]!;
         hit.fuse = 0;
         hit.byPlayer = mine || hit.trail;
-      } else {
-        world.events.push({ type: 'islandImpact', x: hx, y: hy });
-        if (mine) damageFort(world, shore, shot.damage, hx, hy);
+      } else if (ground) {
+        strikeLand(world, ground, hx, hy, shot.damage, Math.atan2(shot.vy, shot.vx), mine);
       }
       continue;
     }
 
+    shot.flown += Math.sqrt((nx - shot.x) ** 2 + (ny - shot.y) ** 2);
     shot.x = nx;
     shot.y = ny;
     shot.ttl -= dt;

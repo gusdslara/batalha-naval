@@ -146,7 +146,7 @@ describe('ports', () => {
 });
 
 describe('the volcano', () => {
-  const volcanoWorld = () => quietWorld(sea([island('volcano', 1200, 800, { kind: 'volcano', width: 220, height: 220, cornerRadius: 110, look: 'rock' })]));
+  const volcanoWorld = () => quietWorld(sea([island('volcano', 1200, 800, { kind: 'volcano', width: 540, height: 530 })]));
 
   test('warns, then throws its bombs, and does it again and again', () => {
     const world = volcanoWorld();

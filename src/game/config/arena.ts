@@ -1,5 +1,6 @@
 import type { IslandConfig, PropConfig } from './gameplay';
 import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './controlLayout';
+import type { IslandKind } from './islandKinds';
 import { generateWorld } from './worldgen';
 
 /** Every arena has the same area, so enemy density and scores stay comparable between screens. */
@@ -111,7 +112,7 @@ const EDGE = 84;
 /** Half of the lane: hull radius, the required clearance and a little spare for rounding. */
 const LANE = 22 + LANE_CLEARANCE + 4;
 
-interface Size { w: number; h: number; r: number }
+interface Size { w: number; h: number }
 
 /**
  * Plans one match for one screen: the arena takes the aspect ratio of the whole screen, notch included,
@@ -135,18 +136,18 @@ export function planArena(view: ViewportInfo, controls: ControlLayout = layoutCo
   const tall = width / height < (touch ? 1.25 : 1);
 
   const k = clamp(Math.min(width, height) / 720, 0.72, 1);
-  const big: Size = { w: 236 * k, h: 208 * k, r: 56 * k };
-  const cay: Size = { w: 150 * k, h: 128 * k, r: 44 * k };
+  const big: Size = { w: 236 * k, h: 208 * k };
+  const cay: Size = { w: 150 * k, h: 128 * k };
   let lo = 60;
   let hi = height - 60;
-  const make = (id: string, look: 'grass' | 'sand', size: Size, cx: number, cy: number): IslandConfig => ({
+  const make = (id: string, kind: IslandKind, size: Size, cx: number, cy: number): IslandConfig => ({
     id,
-    look,
+    kind,
+    seed: id.length,
     x: Math.round(clamp(cx - size.w / 2, EDGE, width - EDGE - size.w)),
     y: Math.round(clamp(cy - size.h / 2, lo, hi - size.h)),
     width: Math.round(size.w),
     height: Math.round(size.h),
-    cornerRadius: Math.round(size.r),
   });
 
   let islands: IslandConfig[];
@@ -158,41 +159,39 @@ export function planArena(view: ViewportInfo, controls: ControlLayout = layoutCo
     for (const s of [big, cay]) {
       s.w *= f;
       s.h *= f;
-      s.r *= f;
     }
     lo = hudBottom + 8;
     hi = bottom - 8;
     islands = [
-      make('north-west', 'grass', big, 0.28 * width, hudBottom + 0.17 * h),
-      make('south-east', 'grass', big, 0.71 * width, hudBottom + 0.85 * h),
-      make('east-cay', 'sand', cay, 0.76 * width, hudBottom + 0.3 * h),
-      make('south-west-cay', 'sand', cay, 0.24 * width, hudBottom + 0.71 * h),
+      make('north-west', 'cliffs', big, 0.28 * width, hudBottom + 0.17 * h),
+      make('south-east', 'crescent', big, 0.71 * width, hudBottom + 0.85 * h),
+      make('east-cay', 'cay', cay, 0.76 * width, hudBottom + 0.3 * h),
+      make('south-west-cay', 'cay', cay, 0.24 * width, hudBottom + 0.71 * h),
     ];
     spawnY = hudBottom + 0.51 * h;
   } else if (touch) {
     const mid = (hudBottom + padTop) / 2;
     const free = padTop - hudBottom - 24;
-    const f = Math.min(1, free / big.h);
+    const f = Math.min(0.94, free / big.h);
     big.w *= f;
     big.h *= f;
-    big.r *= f;
     const slack = Math.max(0, free - big.h) * 0.25;
     const cayTop = Math.max(92 * k, controls.hudBand ? hudBottom + 8 : 0);
     // The northern cay sits between the two HUD groups, or below the band when they share one.
     const cayX = controls.hudBand ? 0.57 * width : Math.min(0.57 * width, hud.x - 8 - cay.w / 2);
     islands = [
-      make('north-west', 'grass', big, 0.19 * width, mid - slack),
-      make('south-east', 'grass', big, 0.81 * width, mid + slack),
-      make('east-cay', 'sand', cay, cayX, cayTop + cay.h / 2),
-      make('south-west-cay', 'sand', cay, 0.43 * width, height - 92 * k - cay.h / 2),
+      make('north-west', 'cliffs', big, 0.19 * width, mid - slack),
+      make('south-east', 'crescent', big, 0.81 * width, mid + slack),
+      make('east-cay', 'cay', cay, cayX, cayTop + cay.h / 2),
+      make('south-west-cay', 'cay', cay, 0.43 * width, height - 92 * k - cay.h / 2),
     ];
     spawnY = 0.53 * height;
   } else {
     islands = [
-      make('north-west', 'grass', big, (268 / 1280) * width, (200 / 720) * height),
-      make('south-east', 'grass', big, (986 / 1280) * width, (522 / 720) * height),
-      make('east-cay', 'sand', cay, (1055 / 1280) * width, (182 / 720) * height),
-      make('south-west-cay', 'sand', cay, (285 / 1280) * width, (564 / 720) * height),
+      make('north-west', 'cliffs', big, (268 / 1280) * width, (200 / 720) * height),
+      make('south-east', 'crescent', big, (986 / 1280) * width, (522 / 720) * height),
+      make('east-cay', 'cay', cay, (1055 / 1280) * width, (182 / 720) * height),
+      make('south-west-cay', 'cay', cay, (285 / 1280) * width, (564 / 720) * height),
     ];
   }
 

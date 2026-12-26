@@ -1,19 +1,24 @@
 import type { GameplayConfig } from '../config/gameplay';
-import { islandCircle, nearestShore, segmentHitsIsland } from './collision';
+import { blastLand, washedOut, wearTower } from './breakage';
+import { islandCircle, nearestShore } from './collision';
 import { blast, damageEnemy, damagePlayer, spawnProjectile } from './combat';
 import { inPlayersSight, lob, loadedAt } from './enemies';
 import { angleTo, dist2 } from './math';
 import { spawnPickup } from './pickups';
 import { healPlayer } from './progress';
 import { addScore, advanceObjective, growCombo } from './scoring';
+import { clearShot } from './terrain';
 import type { Barrel, Site, World } from './types';
+
+/** Height of a fort's gun over the water. */
+export const TOWER_GUN = 78;
 
 /** The forts, ports and volcanoes of an arena, as they are when the match starts. */
 export function createSites(config: GameplayConfig): Site[] {
   const sites: Site[] = [];
   config.arena.islands.forEach((island, index) => {
-    const kind = island.kind ?? 'plain';
-    if (kind === 'plain') return;
+    const kind = island.kind;
+    if (kind !== 'fort' && kind !== 'port' && kind !== 'volcano') return;
     const { x, y } = islandCircle(island);
     const fort = kind === 'fort';
     sites.push({
@@ -42,11 +47,12 @@ export function makeBarrel(world: World, x: number, y: number, trail: boolean): 
 
 function updateFort(world: World, site: Site, dt: number) {
   if (site.hp <= 0) return;
-  const { fort, arena } = world.config;
+  const { fort } = world.config;
   const p = world.player;
   const distance = Math.sqrt(dist2(site.x, site.y, p.x, p.y));
-  // The gun stands on a tower: it fires over its own beach, but not through other islands.
-  const canAim = p.alive && distance <= fort.range && segmentHitsIsland(site.x, site.y, p.x, p.y, arena.islands, site.island) === null && inPlayersSight(world, site.x, site.y);
+  // The gun stands on a tower: it fires over its own walls, but not through what is tall on other islands.
+  const reach = fort.weapon.projectileSpeed * fort.weapon.projectileLifetime;
+  const canAim = p.alive && distance <= fort.range && inPlayersSight(world, site.x, site.y) && clearShot(world, site.x, site.y, p.x, p.y, reach, TOWER_GUN, site.island);
   const before = site.cooldown;
   const after = before - dt;
   site.cooldown = canAim ? Math.max(0, after) : Math.max(loadedAt(fort.windup), after);
@@ -58,16 +64,17 @@ function updateFort(world: World, site: Site, dt: number) {
   if (!canAim || site.cooldown > 0) return;
   site.cooldown = fort.weapon.cooldown;
   site.active = false;
-  spawnProjectile(world, 'enemy', 'enemy', -(site.island + 1), site.x, site.y, angle, fort.weapon.projectileSpeed, fort.weapon.projectileLifetime, fort.weapon.damage);
+  spawnProjectile(world, 'enemy', 'enemy', -(site.island + 1), site.x, site.y, angle, fort.weapon.projectileSpeed, fort.weapon.projectileLifetime, fort.weapon.damage, 0, TOWER_GUN);
   world.events.push({ type: 'fired', shipId: -(site.island + 1), kind: 'fort', weapon: 'enemy', x: site.x, y: site.y, angle, range: distance });
 }
 
-/** A player's shot that lands on a fort's island wears the fort down. Returns true when the island was a living fort. */
+/** A player's shot that meets the tower of a fort wears the fort down. Returns true when it was still standing. */
 export function damageFort(world: World, island: number, amount: number, x: number, y: number): boolean {
   const site = world.sites.find((s) => s.island === island && s.kind === 'fort');
   if (!site || site.hp <= 0) return false;
   site.hp = Math.max(0, site.hp - amount);
   world.events.push({ type: 'siteHit', island, x, y, damage: amount, hp: site.hp });
+  wearTower(world, island, site.hp / site.maxHp);
   if (site.hp > 0) return true;
   site.active = false;
   world.tally.forts += 1;
@@ -76,10 +83,8 @@ export function damageFort(world: World, island: number, amount: number, x: numb
   addScore(world, world.config.score.fort, 'fort', site.x, site.y, true);
   advanceObjective(world, 'fort');
   // Its chest is washed out on the side of the ship that broke it.
-  const p = world.player;
-  const angle = angleTo(site.x, site.y, p.x, p.y);
-  const reach = islandCircle(world.config.arena.islands[island]!).radius + 40;
-  spawnPickup(world, 'chest', site.x + Math.cos(angle) * reach, site.y + Math.sin(angle) * reach, 0, site.x, site.y);
+  const at = washedOut(world, site.x, site.y);
+  spawnPickup(world, 'chest', at.x, at.y, 0, site.x, site.y);
   return true;
 }
 
@@ -142,7 +147,7 @@ export function updateSites(world: World, dt: number) {
 
 /* ------------------------------------------------------------------ bombs */
 
-/** Bombs come down: everything afloat under one is hit, whoever threw it. On land they only make dust. */
+/** Bombs come down: everything afloat under one is hit, whoever threw it, and on land they tear up what stands there. */
 export function updateShells(world: World, dt: number) {
   if (world.shells.length === 0) return;
   for (const shell of world.shells) {
@@ -164,6 +169,7 @@ export function updateShells(world: World, dt: number) {
       if (barrel.fuse < 0 && dist2(barrel.x, barrel.y, shell.x, shell.y) <= shell.radius ** 2) barrel.fuse = 0;
     }
     world.events.push({ type: 'shellLanded', shellId: shell.id, source: shell.source, x: shell.x, y: shell.y, radius: shell.radius, hits });
+    blastLand(world, shell.x, shell.y, shell.radius, world.config.land.blast, false);
     if (hits === 0 && nearestShore(shell.x, shell.y, world.config.arena.islands) > 0) world.events.push({ type: 'splash', x: shell.x, y: shell.y });
   }
   world.shells = world.shells.filter((shell) => shell.left > 0);
@@ -179,6 +185,7 @@ function explode(world: World, barrel: Barrel) {
   // The player's own barrels never hurt the player: a tool that bites its owner is not used twice.
   // Nor do the later barrels of a chain: a cluster that goes off under the bow costs one hit, not four.
   blast(world, barrel.x, barrel.y, radius, cfg.damage, barrel.trail || barrel.chain > 0 ? 0 : cfg.playerDamage, barrel.byPlayer, 'barrel', barrel.chain);
+  blastLand(world, barrel.x, barrel.y, radius, world.config.land.blast, barrel.byPlayer);
 }
 
 /** Fuses burn down, hulls set barrels off, and the ones the player dropped sink after a while. */

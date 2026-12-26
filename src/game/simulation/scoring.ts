@@ -19,7 +19,7 @@ export function addScore(world: World, points: number, reason: ScoreReason, x: n
 
 function setMultiplier(world: World): boolean {
   const { perStep, maxMultiplier } = world.config.score.combo;
-  const multiplier = Math.min(maxMultiplier, 1 + Math.floor(world.combo.count / perStep));
+  const multiplier = Math.min(maxMultiplier, 1 + Math.floor(Math.max(0, world.combo.count - 1) / perStep));
   if (multiplier === world.combo.multiplier) return false;
   world.combo.multiplier = multiplier;
   return true;
@@ -60,14 +60,23 @@ const GROUPS: readonly ObjectiveId[][] = [
   ['combo', 'ram', 'untouched', 'boss'],
 ];
 
+/** Seconds an ordinary captain needs for one ship, sailing up to it included. */
+const SECONDS_PER_SHIP = 5;
+/** Ships a match can be expected to bring: a full sea waits for a sinking and then one interval, a slow one only for its beats. */
+export function expectedShips(config: GameplayConfig): number {
+  const { cycle } = config.director;
+  const perBeat = cycle.reduce((sum, n) => sum + n, 0) / cycle.length;
+  return config.sessionTimeSec / Math.max(config.spawn.intervalSec / perBeat, SECONDS_PER_SHIP);
+}
+
 function targetOf(id: ObjectiveId, config: GameplayConfig): number {
   const time = config.sessionTimeSec;
-  const ships = time / config.spawn.intervalSec;
+  const ships = expectedShips(config);
   switch (id) {
     case 'sink':
-      return Math.max(3, Math.round(ships / 3));
+      return Math.max(3, Math.round(ships * 0.45));
     case 'broadside':
-      return Math.max(2, Math.round(ships / 9));
+      return Math.max(2, Math.round(ships / 6));
     case 'level':
       return time >= 150 ? 5 : time >= 90 ? 4 : 3;
     case 'chest':
@@ -76,7 +85,7 @@ function targetOf(id: ObjectiveId, config: GameplayConfig): number {
     case 'ram':
       return 2;
     case 'combo':
-      return config.spawn.intervalSec <= 2 ? 4 : 3;
+      return config.spawn.intervalSec <= 4 ? 4 : 3;
     case 'untouched':
       return time >= 90 ? 25 : 20;
     default:

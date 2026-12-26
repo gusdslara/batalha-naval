@@ -305,6 +305,9 @@ export class GameSession {
         case 'fortDestroyed':
           this.hang(game.fortDown, 'good');
           break;
+        case 'plundered':
+          if (e.loot === 'chest') this.hang(game.hiddenChest, 'good');
+          break;
         case 'repairing':
           if (e.on) this.hang(game.portOn, 'good');
           else if (e.why === 'empty') this.hang(game.portEmpty, 'plain');

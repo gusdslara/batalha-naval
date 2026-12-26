@@ -6,6 +6,8 @@ interface KilnExports {
   memory: WebAssembly.Memory;
   input: (floats: number) => number;
   stencil: (w: number, h: number) => void;
+  sheet: (slot: number, w: number, h: number) => void;
+  clip: (x0: number, z0: number, x1: number, z1: number) => void;
   model: (parts: number, ops: number, floor: number, seed: number) => void;
   skin: (size: number, seed: number, prints: number) => void;
   relief: (w: number, h: number, seed: number) => void;
@@ -26,6 +28,21 @@ export interface Mask {
   height: number;
   /** Coverage, one byte per pixel. */
   data: Uint8Array;
+}
+
+/** Outline of a sheet of clay: signed distances in units on an even grid, row by row, negative inside. */
+export interface Field {
+  cols: number;
+  rows: number;
+  d: Float32Array;
+}
+
+/** What a model of an island needs besides its pieces. */
+export interface Cut {
+  /** The outlines that its sheets name by number. */
+  sheets: readonly Field[];
+  /** Only this rectangle (x0, z0, x1, z1) is modelled. Models that share an edge join without a seam. */
+  clip?: readonly [number, number, number, number];
 }
 
 export interface ReliefOptions {
@@ -87,7 +104,13 @@ export class Kiln {
   }
 
   /** Nothing is modelled below `floor`: the sea hides it. */
-  model(parts: readonly number[], ops: readonly number[], floor: number, seed: number): ClayMesh {
+  model(parts: readonly number[], ops: readonly number[], floor: number, seed: number, cut?: Cut): ClayMesh {
+    cut?.sheets.forEach(({ cols, rows, d }, slot) => {
+      const to = this.wasm.input(d.length);
+      new Float32Array(this.wasm.memory.buffer, to, d.length).set(d);
+      this.wasm.sheet(slot, cols, rows);
+    });
+    if (cut?.clip) this.wasm.clip(...cut.clip);
     const at = this.wasm.input(parts.length + ops.length);
     const input = new Float32Array(this.wasm.memory.buffer, at, parts.length + ops.length);
     input.set(parts);

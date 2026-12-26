@@ -135,6 +135,7 @@ export interface Messages {
     portOn: string;
     portEmpty: string;
     portHint: string;
+    hiddenChest: string;
     orderDone: string;
     cards: Record<ChoiceId, { name: string; text: string }>;
     crates: Record<CrateKind, string>;
@@ -375,6 +376,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       portOn: 'Consertando…',
       portEmpty: 'Porto sem material',
       portHint: 'Reduza a velocidade para consertar',
+      hiddenChest: 'Tesouro escondido! Está na água',
       orderDone: 'Ordem cumprida! +{n}',
       cards: {
         twinBow: { name: 'Proa dupla', text: 'Mais balas na proa' },
@@ -430,10 +432,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: {
         firstBlood: 'Primeiro afundamento',
         survivor: 'Sobreviveu até o fim',
-        broadsider: '5 afundados de bordada numa partida',
-        rammer: '3 abalroados numa partida',
-        powderMonkey: '3 afundados com barris',
-        matador: '3 perseguidores jogados na praia',
+        broadsider: '3 afundados de bordada numa partida',
+        rammer: '2 abalroados numa partida',
+        powderMonkey: '2 afundados com barris',
+        matador: '2 perseguidores jogados na praia',
         chain: 'Combo ×5',
         fortBreaker: 'Destruiu um forte',
         treasureHunter: '3 baús numa partida',
@@ -653,6 +655,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       portOn: 'Repairing…',
       portEmpty: 'Port out of supplies',
       portHint: 'Slow down to repair',
+      hiddenChest: 'Hidden treasure! It is in the water',
       orderDone: 'Order fulfilled! +{n}',
       cards: {
         twinBow: { name: 'Twin bow', text: 'More shots ahead' },
@@ -708,10 +711,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: {
         firstBlood: 'First sinking',
         survivor: 'Survived to the end',
-        broadsider: '5 sunk by broadside in one match',
-        rammer: '3 rammed in one match',
-        powderMonkey: '3 sunk with barrels',
-        matador: '3 chasers run ashore',
+        broadsider: '3 sunk by broadside in one match',
+        rammer: '2 rammed in one match',
+        powderMonkey: '2 sunk with barrels',
+        matador: '2 chasers run ashore',
         chain: 'Combo ×5',
         fortBreaker: 'Destroyed a fort',
         treasureHunter: '3 chests in one match',
@@ -931,6 +934,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       portOn: 'Réparation…',
       portEmpty: 'Port à court de matériel',
       portHint: 'Ralentissez pour réparer',
+      hiddenChest: 'Trésor caché ! Il est dans l’eau',
       orderDone: 'Ordre accompli ! +{n}',
       cards: {
         twinBow: { name: 'Double proue', text: "Plus de boulets à l'avant" },
@@ -986,10 +990,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: {
         firstBlood: 'Premier naufrage',
         survivor: "A tenu jusqu'au bout",
-        broadsider: '5 coulés à la bordée en une partie',
-        rammer: '3 éperonnés en une partie',
-        powderMonkey: '3 coulés avec des barils',
-        matador: '3 poursuivants jetés à la côte',
+        broadsider: '3 coulés à la bordée en une partie',
+        rammer: '2 éperonnés en une partie',
+        powderMonkey: '2 coulés avec des barils',
+        matador: '2 poursuivants jetés à la côte',
         chain: 'Combo ×5',
         fortBreaker: 'A détruit un fort',
         treasureHunter: '3 coffres en une partie',
@@ -1209,6 +1213,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       portOn: 'Reparando…',
       portEmpty: 'Puerto sin material',
       portHint: 'Reduce la velocidad para reparar',
+      hiddenChest: '¡Tesoro escondido! Está en el agua',
       orderDone: '¡Orden cumplida! +{n}',
       cards: {
         twinBow: { name: 'Proa doble', text: 'Más balas al frente' },
@@ -1264,10 +1269,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: {
         firstBlood: 'Primer hundimiento',
         survivor: 'Sobrevivió hasta el final',
-        broadsider: '5 hundidos con andanadas en una partida',
-        rammer: '3 embestidos en una partida',
-        powderMonkey: '3 hundidos con barriles',
-        matador: '3 perseguidores estrellados en la costa',
+        broadsider: '3 hundidos con andanadas en una partida',
+        rammer: '2 embestidos en una partida',
+        powderMonkey: '2 hundidos con barriles',
+        matador: '2 perseguidores estrellados en la costa',
         chain: 'Combo ×5',
         fortBreaker: 'Destruyó un fuerte',
         treasureHunter: '3 cofres en una partida',

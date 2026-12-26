@@ -35,8 +35,8 @@ const BAR = {
   big: { backing: 'barBig', fill: 'fillBig', width: 92 },
 } as const;
 const BAR_STEPS = 16;
-/** Height of signs over the table: above every mast. */
-export const SIGN_HEIGHT = 96;
+/** Height of signs over the table: above every mast and every hill. */
+export const SIGN_HEIGHT = 165;
 
 /** Health bar at (x, y). Never off the screen: near the top edge it slides down over what it belongs to. */
 export function drawBar(table: Table, kind: keyof typeof BAR, share: number, tint: number, x: number, y: number, hand: number) {

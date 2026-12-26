@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { planWorld } from '../../game/config/arena';
-import { islandModel, palmModel } from '../../game/renderer/clay/islands';
+import { tileModel, tilesOf } from '../../game/renderer/clay/islands';
+import { LANDMARKS, type LandmarkName } from '../../game/renderer/clay/landmarks';
 import { SMALL, type SmallName } from '../../game/renderer/clay/models';
 import { HULL, shipModel, type DamageStage } from '../../game/renderer/clay/ships';
+import { formOf } from '../../game/simulation/landform';
 import { Kiln, type ClayMesh } from '../kiln';
 import { Model } from '../shape';
 
@@ -62,22 +63,26 @@ describe('kiln', () => {
     expect(wreck.index.length).toBeLessThan(whole.index.length);
   });
 
-  test('islands, palms and small pieces come out whole', () => {
-    const { islands } = planWorld(21);
-    const kinds = new Set<string>();
-    islands.forEach((island, i) => {
-      const kind = island.kind ?? 'plain';
-      if (kind === 'plain' && kinds.has(island.look)) return; // one of each is enough
-      kinds.add(kind === 'plain' ? island.look : kind);
-      const mesh = islandModel(island, i, 2.6).bake(kiln, i);
-      expectSound(mesh);
-      // The shallows reach past the collider, never far enough to look like land.
-      const [left, right] = reach(mesh, 0);
-      expect(right - left).toBeGreaterThan(island.width);
-      expect(right - left).toBeLessThan(island.width + 70);
-    });
-    expectSound(palmModel(0, 2).bake(kiln, 1, 0));
+  test('everything on the islands and all small pieces come out whole', () => {
+    for (const name of Object.keys(LANDMARKS) as LandmarkName[]) expectSound(LANDMARKS[name](2.6).bake(kiln, 1, -3));
     for (const name of Object.keys(SMALL) as SmallName[]) expectSound(SMALL[name](1.6).bake(kiln, 1, -1000));
+  });
+
+  test('two tiles of an island meet on the same corners: no seam', () => {
+    const form = formOf({ id: 'a', x: 0, y: 0, width: 600, height: 500, kind: 'crescent', seed: 3 });
+    const tiles = tilesOf(form);
+    const [left, right] = [tiles[0]!, tiles[1]!];
+    expect(right.x0).toBe(left.x1);
+    const near = (tile: typeof left) => {
+      const { model, cut } = tileModel(form, tile, [], form.height, 1.5);
+      const { position: p } = model.bake(kiln, 5, -7, cut);
+      const out: Array<[number, number, number]> = [];
+      for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]! - left.x1) < 7 && p[i + 2]! > left.z0 + 8 && p[i + 2]! < left.z1 - 8) out.push([p[i]!, p[i + 1]!, p[i + 2]!]);
+      return out;
+    };
+    const [a, b] = [near(left), near(right)];
+    const shared = a.filter((p) => b.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.05)).length;
+    expect(shared).toBeGreaterThan(30);
   });
 
   test('coarser clay has fewer triangles', () => {
@@ -87,13 +92,10 @@ describe('kiln', () => {
   });
 
   test('thin pieces have no holes, however coarse the mesh', () => {
-    // Seen from above, a roof or a sheet of shallows must cover its whole outline.
+    // Seen from above, a roof must cover its whole outline.
     for (const grain of [1, 2, 2.6]) {
       const mesh = new Model(grain).part(1.6).box([30, 1.7, 20], 1.5, 0xffffff).bake(kiln, 1, -1000);
       expect(topArea(mesh)).toBeGreaterThan(60 * 40 * 0.9);
-      const shallows = islandModel({ id: 'a', x: 0, y: 0, width: 236, height: 208, cornerRadius: 56, look: 'sand' }, 0, grain).bake(kiln, 1, -2.5);
-      const [left, right] = reach(shallows, 0);
-      expect(right - left).toBeGreaterThan(236 + 18);
     }
   });
 

@@ -1,5 +1,5 @@
 import type { GameplayConfig, IslandConfig } from '../config/gameplay';
-import { farFromSegment, nearestShore, toIslandFrame } from './collision';
+import { farFromSegment, nearestShore, segmentShoreDistance, shoreDistance } from './collision';
 import { dist2 } from './math';
 
 /**
@@ -23,48 +23,12 @@ const CELL_CLEARANCE = HULL_CLEARANCE + 3;
 /** Cells a course is followed ahead when looking for the farthest one in a straight clear line. */
 const LOOK_AHEAD = 48;
 
-/** Distance from a segment to a rounded island shore (negative when it cuts into the island). */
-export function segmentShoreDistance(ax0: number, ay0: number, bx0: number, by0: number, island: IslandConfig): number {
-  // In the island's own frame it lies straight around (0, 0), whatever its turn.
-  const { ax, ay, bx, by, hw, hh, r } = toIslandFrame(ax0, ay0, bx0, by0, island);
-  // Slab test against the island core (the rectangle left after removing the corner radius).
-  const dx = bx - ax;
-  const dy = by - ay;
-  let enter = 0;
-  let leave = 1;
-  let apart = false;
-  if (dx === 0) {
-    apart = ax < -hw || ax > hw;
-  } else {
-    enter = Math.max(enter, Math.min((-hw - ax) / dx, (hw - ax) / dx));
-    leave = Math.min(leave, Math.max((-hw - ax) / dx, (hw - ax) / dx));
-  }
-  if (dy === 0) {
-    apart ||= ay < -hh || ay > hh;
-  } else {
-    enter = Math.max(enter, Math.min((-hh - ay) / dy, (hh - ay) / dy));
-    leave = Math.min(leave, Math.max((-hh - ay) / dy, (hh - ay) / dy));
-  }
-  if (!apart && enter <= leave) return -r;
-
-  const toCore2 = (x: number, y: number) => Math.max(-hw - x, 0, x - hw) ** 2 + Math.max(-hh - y, 0, y - hh) ** 2;
-  const length2 = dx * dx + dy * dy;
-  const toSegment2 = (x: number, y: number) => {
-    const t = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length2));
-    return dist2(x, y, ax + dx * t, ay + dy * t);
-  };
-  const nearest2 = Math.min(toCore2(ax, ay), toCore2(bx, by), toSegment2(-hw, -hh), toSegment2(hw, -hh), toSegment2(-hw, hh), toSegment2(hw, hh));
-  return Math.sqrt(nearest2) - r;
-}
-
 /** True when a hull can sail straight from a to b. An end that already hugs a shore only needs the room it has. */
 export function hasClearCourse(ax: number, ay: number, bx: number, by: number, islands: readonly IslandConfig[]): boolean {
   for (const island of islands) {
     if (farFromSegment(ax, ay, bx, by, island, HULL_CLEARANCE)) continue;
-    const distance = segmentShoreDistance(ax, ay, bx, by, island);
-    if (distance >= HULL_CLEARANCE) continue;
-    if (distance <= 0) return false;
-    if (distance < Math.min(segmentShoreDistance(ax, ay, ax, ay, island), segmentShoreDistance(bx, by, bx, by, island)) - 1) return false;
+    const room = Math.min(HULL_CLEARANCE, shoreDistance(ax, ay, island) - 1, shoreDistance(bx, by, island) - 1);
+    if (room <= 0 || segmentShoreDistance(ax, ay, bx, by, island, room) < room) return false;
   }
   return true;
 }

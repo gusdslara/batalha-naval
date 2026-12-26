@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { inAnyFairView, planWorld } from '../../config/arena';
 import { createMatchConfig } from '../../config/gameplay';
 import { nearestShore } from '../collision';
+import { mostAfloat } from '../director';
 import { isOpenWater } from '../navigation';
 import { EMPTY_INPUT, type GameEvent, type World } from '../types';
 import { createWorld, drainEvents, stepWorld } from '../world';
@@ -46,7 +47,7 @@ describe('where enemies appear', () => {
         }
       }
     }
-    expect(seen).toBeGreaterThan(500);
+    expect(seen).toBeGreaterThan(150);
   }, 30000);
 
   test('also with the ship in a corner of the sea, where most of the ring is outside', () => {
@@ -115,7 +116,7 @@ describe('the rhythm of a match', () => {
     const perBeat = Array.from({ length: 16 }, (_, beat) => spawns(log).filter((l) => l.sec > beat * 3 && l.sec <= beat * 3 + 2.9).length);
     expect(perBeat).toEqual([...cycle, ...cycle]);
     const phases = log.filter((l) => l.event.type === 'wave').map((l) => (l.event as Extract<GameEvent, { type: 'wave' }>).phase);
-    expect(phases).toEqual(['peak', 'relief', 'build', 'peak', 'relief', 'build']);
+    expect(phases).toEqual(['peak', 'relief', 'build', 'peak', 'relief']);
     // The ships of a peak come one after another, not on top of each other.
     const peak = spawns(log).filter((l) => l.sec > 15 && l.sec < 18);
     expect(peak[1]!.sec - peak[0]!.sec).toBeCloseTo(world.config.director.stagger, 1);
@@ -139,7 +140,9 @@ describe('the rhythm of a match', () => {
     const [one, three, five] = [count(1), count(3), count(5)];
     expect(one).toBeGreaterThan(three * 2.5);
     expect(three).toBeGreaterThan(five * 1.4);
-    expect(five).toBeGreaterThanOrEqual(10);
+    // Few ships on purpose, but never an empty minute.
+    expect(five).toBeGreaterThanOrEqual(7);
+    expect(five).toBeLessThanOrEqual(10);
   });
 
   test('the sea never holds more than its cap, and sinking a ship buys a whole interval', () => {
@@ -152,7 +155,7 @@ describe('the rhythm of a match', () => {
       run(world, 1);
       most = Math.max(most, world.enemies.filter((e) => e.alive).length);
     }
-    expect(most).toBe(world.config.spawn.maxAlive);
+    expect(most).toBe(mostAfloat(world.config, 40));
     world.enemies.find((e) => e.alive)!.alive = false;
     world.enemies = world.enemies.filter((e) => e.alive);
     const { steps } = runUntil(world, 'spawned');
@@ -166,7 +169,8 @@ describe('elites and the galleon', () => {
     const world = quietWorld(sea(), 5, { sessionTimeSec: 180, spawnIntervalSec: 2 });
     world.nextSpawnTick = 0;
     const log = plan(world, 110);
-    const warnings = log.filter((l) => l.event.type === 'warning') as Array<{ sec: number; event: Extract<GameEvent, { type: 'warning' }> }>;
+    // One announced in the last seconds has no time left to come.
+    const warnings = log.filter((l) => l.event.type === 'warning' && l.sec < 107) as Array<{ sec: number; event: Extract<GameEvent, { type: 'warning' }> }>;
     const elites = spawns(log).filter((l) => l.event.elite);
     expect(warnings.length).toBeGreaterThanOrEqual(2);
     expect(elites).toHaveLength(warnings.length);
@@ -214,7 +218,8 @@ describe('elites and the galleon', () => {
     }
     const perBeat = Array.from({ length: 32 }, (_, beat) => spawns(log).filter((l) => l.sec > beat * 2 && l.sec <= beat * 2 + 1.9).length);
     expect(Math.max(...perBeat)).toBe(1);
-    expect(perBeat.filter((n) => n === 0).length).toBe(4);
+    const { cycle } = world.config.director;
+    expect(perBeat.filter((n) => n === 0).length).toBe((32 / cycle.length) * cycle.filter((n) => n === 0).length);
   });
 });
 

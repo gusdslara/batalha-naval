@@ -39,7 +39,7 @@ flowchart LR
 
 ## 2. Any screen: one sea, a window on it, and the controls
 
-The sea of a match is 2880 × 2880 units and comes from the seed alone, so it is the same on a phone and on a wide monitor. The screen is only a window on it. That window has to reach all four edges, and nothing important may hide under a thumb or a notch.
+The sea of a match is 3600 × 3600 units and comes from the seed alone, so it is the same on a phone and on a wide monitor. The screen is only a window on it. That window has to reach all four edges, and nothing important may hide under a thumb or a notch.
 
 1. **`layoutControls(view)`** is the only source of HUD and touch-control geometry. It returns the safe rectangle, the areas of the HUD groups, stick and cannons, and their sizes. `controlVars()` hands the sizes to the stylesheets as `--ctl-*` variables, so CSS and renderer can never disagree. All safe-area insets go through the `--safe-*` variables of `theme.css`. Below 320 px (folded phones) the controls shrink under their usual minimums. On large windows without touch `uiScale()` lets plates, menus and dialogs grow up to 1.8 times, along with the sea; the stylesheets use it as `zoom: var(--ui)`.
 2. **`planView(screen)`** (`config/arena.ts`) gives every screen the same **area** of sea (1280 × 720 units) in its own shape, so nobody sees more by owning another device. `placeView()` (`renderer/stage.ts`) turns it into the rectangle of the field that the canvas shows.
@@ -71,28 +71,65 @@ The menu shows a small sea of its own behind the panel, planned for the shape of
 ## 5. Movement, AI and collisions
 
 - **Ships** are circles (radius ~20–22) moving along their heading. Speed eases towards a target (acceleration when thrusting, drag when coasting); turn rate scales with speed (`turnAtRest` keeps a little rudder when stopped).
-- **Islands** are rounded rectangles described in the config. A signed-distance function (`roundedRectSdf`) gives both the penetration depth and the outward normal:
-  - *Ship vs island*: push the ship out along the normal. The tangential part of the motion is kept, so ships **slide along the shore** instead of sticking.
-  - *Projectile vs island*: the segment travelled this step is **sphere-traced** against the SDF, so fast shots cannot tunnel through corners.
+- **Islands** have a free outline with bays, capes and lagoons (see 5c). Everybody reads the same grid of distances to the shore:
+  - *Ship vs island*: a hull is a circle in the water plus its two ends (`bow`, `stern`). Over the shallows it loses way (`aground` is told once, with sand, a scrape and a knock); at the shore both ends are pushed out along the normal, half as a move and half as a turn, so ships **slide along the shore** and never stick.
+  - *Projectile vs island*: a ball has a height along its flight and is stopped by what is taller there, not by the shore.
 - **Projectile vs ship**: segment–circle intersection on the swept path; the earliest contact (ship or island) wins. A projectile applies damage **once** (`alive = false` immediately) and is removed; it also expires by lifetime (splash) or leaves the arena.
 - **Ship vs ship**: Chaser contact = explosion (damage to the player, no score); Shooter/player and enemy/enemy contacts are separated.
-- **Chaser**: steers at the player with look-ahead avoidance (probe point in front; island normals and arena edges bend the desired heading). For the last stretch of a ram with a clear way it ignores shores.
-- **Shooter**: approaches until `preferredRange`, slows down and keeps its bow on the player. The last 0.6 s of its reload (`SHOOTER_WINDUP_SEC`) is the aim: it only runs while the player is in `attackRange`, roughly ahead (`aimTolerance`) and in line of sight. The renderer shows it as a red line of pellets and a tightening reticle, so no shot comes without a warning.
-- **Stuck enemies** (`navigation.ts`): local steering can come to rest behind an island. An enemy that makes no headway takes a detour along corner waypoints around the islands, computed once per arena, until its way is clear again.
-- **Spawner**: first spawn after 1.5 s, then every *spawn time*. The first two spawns are Chaser then Shooter (both types guaranteed early), later ones are weighted. Positions are sampled near the arena rim, rejected if closer than 380 u to the player, overlapping an island or another ship; if no safe point exists the spawner retries next step. At most 8 enemies alive.
+- **Chaser**: steers at the player with look-ahead avoidance (probe point in front; shore normals and arena edges bend the desired heading). For the last stretch of a ram with a clear way it ignores shores.
+- **Shooter**: approaches until `preferredRange`, slows down and keeps its bow on the player. The last 0.6 s of its reload (`SHOOTER_WINDUP_SEC`) is the aim: it only runs while the player is in `attackRange`, roughly ahead (`aimTolerance`) and nothing taller than the flight of the ball stands between (`clearShot`): it fires across a beach, not through a hill. The renderer shows it as a red line of pellets and a tightening reticle, so no shot comes without a warning.
+- **Stuck enemies** (`navigation.ts`): local steering can come to rest behind an island. An enemy that makes no headway takes a detour along the chart of the water, computed once per arena, until its way is clear again.
+- **Spawner**: first spawn after 1.5 s, then a beat every *spawn time*; the director decides how many ships a beat brings (`cycle`: one, or none, two at a peak). The first two are Chaser then Shooter, later ones are weighted. Positions are sampled near the arena rim, rejected if closer than 380 u to the player, overlapping an island or another ship; if no safe point exists the spawner retries next step. At most 2, 3 and then 4 ships are afloat (`spawn.afloat`), the galleon on top; a full sea sends the next one an interval after a sinking.
 - **Scoring**: only `destroyEnemy(…, byPlayer = true)` adds points, and only on the alive → destroyed transition, so wrecks can't be scored twice and rams never score. See 5b for the values and the chain.
 
-## 5b. Rules v2: open sea, powers and progress
+## 5b. Open sea, powers and progress
 
-`RULES_VERSION = 2` in `config/gameplay.ts`. Everything below is pure, seeded and tested; the renderer, the HUD and the sounds only listen to its events.
+`RULES_VERSION = 3` in `config/gameplay.ts`: 1 was one point per enemy, 2 brought points, chain and powers, 3 fewer and heavier ships and islands with heights. Everything below is pure, seeded and tested; the renderer, the HUD and the sounds only listen to its events.
 
-- **A sea larger than the screen** (`config/worldgen.ts`, `planWorld(seed)`): 2880 × 2880 units, the same for every screen, made from the seed alone. Islands are turned rounded rectangles (`rotation`), of three looks and four kinds: plain, **fort** (shoots, can be broken), **port** (mends a slow ship in its harbour, limited stock) and **volcano** (erupts on a timer, bombs hurt everybody). Convex islands with at least `WORLD_GEN.channel` of water between them cannot enclose a basin; a flood of the chart proves it for each sea, and a generation that fails is thrown away. `planArena(view)` stays for the menu backdrop and the classic arena.
+- **A sea larger than the screen** (`config/worldgen.ts`, `planWorld(seed)`): 3600 × 3600 units, the same for every screen, made from the seed alone. It holds 13 to 15 islands: two **forts** (shoot, can be broken), two **ports** (mend a slow ship in the harbour, limited stock), one **volcano** (erupts on a timer, bombs hurt everybody), seven scenic ones, no two of a kind, and up to three sandbanks. `WORLD_GEN.channel` of water lies between any two shores. Bays may be concave, so a flood of the chart proves for each sea that no water is closed off; a generation that fails is thrown away. `planArena(view)` stays for the menu backdrop and the classic arena.
 - **View and camera** (`config/arena.ts`): `planView(screen)` gives every screen the same area of sea in its own shape, `frameCamera(arena, view, ship)` the point the view belongs at (a little ahead of the bow, held back at the limit). Enemies appear on a ring that no usual view reaches (`inAnyFairView`).
 - **Courses** (`navigation.ts`): a 24-unit chart of the water and a flood from the player's cell, kept per arena; `nextWaypoint` walks it downhill and keeps the farthest point with a clear straight run. Enemies read it every 12 steps, taking turns.
 - **Step order**: previous poses → player (reload, dash, steering, movement, firing) → enemies (AI, movement, a charging Chaser that runs aground) → wrecks → contacts (ram, Chaser, separation) → forts, ports, volcanoes → projectiles → bombs → barrels → fires → pickups → timed powers → carpenter → chain → director → tick++ → warnings → end, or the cards.
 - **Choosing a card** is a phase of the world (`'choosing'`): `stepWorld` only reads `InputState.choose`, nothing moves and `tick` stands still, so reading costs no match time and the clock of the ranking stays honest. The first `xp.choiceLockSteps` steps ignore the answer, so a held cannon key never picks blind.
-- **Modules**: `ships.ts` (hulls, steering, movement), `enemies.ts` (the five kinds), `combat.ts` (damage, sinking, blasts), `sites.ts` (forts, ports, volcanoes, bombs, barrels), `pickups.ts` (coins, crates, chests, timed powers), `progress.ts` (levels, cards, the ship a build makes), `scoring.ts` (points, chain, orders of the day), `director.ts` (beats, peaks and breathers, elites, the galleon, mercy crates, the leash), `summary.ts` (what a finished match was) and `config/progression.ts` (the captain's log kept between matches).
+- **Modules**: `ships.ts` (hulls, steering, movement), `enemies.ts` (the five kinds), `combat.ts` (damage, sinking, blasts), `sites.ts` (forts, ports, volcanoes, bombs, barrels), `landform.ts`, `terrain.ts` and `breakage.ts` (the islands, see 5c), `pickups.ts` (coins, crates, chests, timed powers), `progress.ts` (levels, cards, the ship a build makes), `scoring.ts` (points, chain, orders of the day), `director.ts` (beats, peaks and breathers, elites, the galleon, mercy crates, the leash), `summary.ts` (what a finished match was) and `config/progression.ts` (the captain's log kept between matches).
 - **Bots and reports**: `simulation/__tests__/bots.ts` plays whole matches through `InputState`; `scripts/balance.ts` prints their numbers, `scripts/perf-probe.ts` the cost of a step, `scripts/map-preview.ts` draws the sea of a seed.
+
+## 5c. Islands: one description, three readers
+
+An island is a pile of clay **sheets** with **things** standing on it, described once per kind in `config/islandKinds.ts` (crescent, atoll, twins, cliffs, jungle, skull, wreck, ruins, arches, port, fort, volcano, cay; `mesa` is a bare block for tests). Box, kind and seed are all there is to know about it.
+
+```mermaid
+flowchart LR
+  Kinds["islandKinds.ts\nsheets + things of a kind"] --> Form["landform.ts · formOf(island)\ngrids of 8 units: shore distance, height, clay"]
+  Form --> Rules["collision.ts · navigation.ts · terrain.ts\nships, shots, courses, walking"]
+  Form --> Tiles["clay/islands.ts · tileModel()\nsame grids → kiln → mesh"]
+  Shots["breakage.ts\ncraters, stages"] --> Rules
+  Shots --> Tiles
+```
+
+- **What is seen is what is hit**: the kiln shapes its sheets from the grids the rules read. `renderer/__tests__/islands.test.ts` bakes every kind, looks at the clay from above and compares height and outline point by point, holes included.
+- **Flight of a ball** (`shotHeight`): it leaves at 21 units, stays nearly level and drops at the end; a tower fires from higher up. `shotMeetsLand` walks the segment of a step over the heights and the things, so a ball passes over shallows, beach and low sand and stops at a hill, a trunk, a wall. `clearShot` asks the same question ahead of time; shooters, sloops, the galleon and forts hold their fire by it. Mortar bombs come from above and fly over everything.
+- **Damage** (`breakage.ts`): a hit on the ground digs a bowl (`dig`), several at one place open a gap that shots then use. Holes end above the water: **the outline never changes**, so the chart of the water stays valid for the whole match. Things have hit points and stages (whole → cracked → rubble); palms, trees and towers fall away from the shot. Rubble and fallen trunks stop nobody. Some things hide coins, a crate or a chest, which are washed out to where a ship can take them (`plundered`). Enemies break things as well; the loot lies there for the player.
+- **Picture of the damage**: things are instanced models, one per stage, so breaking costs nothing. The ground is cut into tiles of about 290 units that join without a seam; a shot tile goes back to the worker pool while the old one stays on the table, and is exchanged when it is ready. The changed tiles belong to the match and are given back at its end.
+
+### Ground API
+
+Pure, deterministic, and always after damage. All in `src/game/simulation/terrain.ts`; `world.land` holds the islands of the match. Heights are units above the water, the same as the `y` of the scene.
+
+| Function | Answer |
+| --- | --- |
+| `groundHeight(world, x, y)` | height of the ground, `DEEP` (−30) in open water |
+| `groundKind(world, x, y)` | `'deep' \| 'shallows' \| 'beach' \| 'ground' \| 'rock' \| 'blocked'`; blocked: a solid thing stands there |
+| `groundAt(world, x, y)` | both, and the number of the island (−1 at sea) |
+| `solidAt(world, x, y, room?)` | the solid `Thing` there, or null; `room` is the radius of the body that asks |
+| `solidsNear(world, x, y, room)` | all solid things within `room` |
+| `toThing(thing, x, y)` | distance to the solid part of a thing, negative inside (round ones and long ones) |
+| `thingTop(thing)`, `isRubble(thing)` | its height now, and whether it still stands |
+| `landAt(world, x, y)` | the island whose land or shallows cover the spot |
+| `landingsOf(land, apart?)` | places on the waterline where a boat can land, with the direction inland |
+| `STEP_UP` | the highest step a walker is meant to take; the way inland from every landing keeps to it |
+
+Every island of the 60 seas that were checked has at least one landing. An answer costs about half a microsecond. `land.version` counts changes, for whoever keeps something derived from the ground. For shores alone `collision.ts` has `shoreDistance` and `shoreNormal`.
 
 ## 6. Rendering and resources
 
@@ -104,11 +141,11 @@ The menu shows a small sea of its own behind the panel, planned for the shape of
 - **Quality** (`quality.ts`): three tiers chosen from pointer type and memory, plus `test` for software rendering. `clayHost.ts` watches the pace of a match and gives up pixels, never poses.
 - **UI skins** (`ui/clay`): panels, buttons, icons and the title are pressed by the same kiln under the same lamp, and handed to CSS as `border-image` and background images. Prints and lumps repeat with the middle slice, so edges join. Without them the flat colours of `theme.css` remain.
 - **Who draws what**: `BattleRenderer` is only the conductor. `table.ts` is the handle on the kit for one picture; `fleet.ts` draws ships, their fittings (every upgrade is visible on the hull) and their aims; `scenery.ts` islands, forts, ports and the volcano; `afloat.ts` barrels, coins, crates and bombs; `wildlife.ts` gulls, fish and what drifts by; `compass.ts` the signs at the edge; `feedback.ts` turns events into particles, numbers and shake.
-- **Islands** (`clay/islands.ts`): the shore is made of lobes that all stay inside the collider, so no two islands look alike and no hull sails over sand. The kit keeps the last 64; a match waits only for those within 1000 units of the start, the others are modelled while it runs.
+- **Islands** (`clay/islands.ts` the ground, `clay/landmarks.ts` what stands on it, `things.ts` how it stands, falls and lies): see 5c. The kit keeps the last 34 grounds; a match waits only for those within 1100 units of the start, the others are modelled while it runs. The models are made to be seen from the side and close by, too.
 - **Drawing is immediate**: every frame `BattleRenderer` puts all pieces again (`kit.begin()`, `piece.put(…)`, `kit.end()`). There is no scene graph to keep in step with the simulation. Signs, bars and numbers are pieces held above the table and corrected for perspective (`Studio.over`).
 - **Stop-motion**: the picture runs on every display frame and ships move smoothly, because the player steers them. The clay itself is animated on twos: 12 times a second surfaces boil, prints shift, particles jump. `prefers-reduced-motion` removes boil, shake and flashes.
 - **Damage stages**: ship models switch at > 66 %, > 33 %, > 0 % HP and to the charred wreck at 0. Stage 1 and above smokes, stage 2 burns. Wrecks sink for 1.6 s with no collisions.
-- **Pooling**: particles (400 at most, 200 for foam) are pooled; every model has a fixed number of instances, so a match allocates no GPU memory. Models belong to the kit and stay for the next scene.
+- **Pooling**: particles (400 at most, 200 for foam) are pooled; every model has a fixed number of instances, so a match allocates GPU memory only for island tiles that shots have changed. Models belong to the kit and stay for the next scene.
 - **Teardown** (`GameSession.destroy`): remove ticker callback, window/document listeners, input listeners, audio loops, renderer objects; the host then disconnects the `ResizeObserver` and takes the canvas out of the page.
 - **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` lays out clay digits for damage numbers and the points that fly to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
 - **Manual clock and presentation time**: under the test clock, `advance(ms)` ages particles and labels by the simulated time but settles the camera and holds the 12 fps beat, so screenshots stay deterministic. Presentation timers (the 2.4 s end banner before the result screen) also run on the session clock (`GameSession.after`), not on `setTimeout`, so tests are free of real-time races.
@@ -218,7 +255,7 @@ Balancing was tuned with bots that play whole matches headless, thousands of ste
 - At the default 120 s / 3 s the skilled bot usually reaches the bell, the middling one about half the time, the novice seldom; nobody sinks in the first 20 s.
 - The multiplier (up to ×5) rewards sinking ships in a row and falls when the hull is hit, so points come from sailing well, not from time.
 - Upgrades last for one match and the captain's log never makes a ship stronger: every match of the ranking starts equal.
-- Eight enemies alive at most keep the sea readable even with 1 s spawns.
+- Few ships that matter: at the default setting about 19 arrive in 120 s (36 before version 3) and at most four are afloat besides the galleon. They have more hull and heavier guns and are worth more points and coins, so scores, levels (six) and cards (six or seven) of a match stay where they were. A longer spawn time still means visibly fewer ships.
 - Bots are not people: these numbers are a starting point, to be corrected by watching players.
 
 ## Known limitations
@@ -227,5 +264,6 @@ Balancing was tuned with bots that play whole matches headless, thousands of ste
 - Audio starts after the first user gesture (browser policy).
 - Headless CI without a GPU renders WebGPU in software (SwiftShader): correct but slow, so the E2E suite uses a frozen clock and generous timeouts; performance numbers come from the GPU profile, not from CI.
 - The rhythm of the cards (six or seven in a 120 s match) was judged with bots only.
-- Collision shapes are simple: ships are circles, islands rounded rectangles. The beach is drawn up to 28 units inside its collider, so a hull that touches it lies over the shallows, but the tip of a bow can still cross the sand.
+- Ships are circles for shots and for each other; only against the shore do bow and stern count. A long hull that turns on the spot beside a beach can still show a hand's width of keel over the sand.
+- Land never disappears: holes go down to walking height, not below the water.
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) predates the clay renderer and has to be measured again on a machine with a GPU. The clay renderer has not been measured on phones or tried in Safari yet.

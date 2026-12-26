@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createMatchConfig } from '../../config/gameplay';
-import { roundedRectSdf } from '../collision';
+import { shoreDistance } from '../collision';
 import { createWorld, drainEvents, remainingMs, stepWorld, stepWrecks } from '../world';
 import { EMPTY_INPUT, type InputState, type Ship } from '../types';
 
@@ -94,7 +94,7 @@ describe('movement and collisions', () => {
     world.player.heading = Math.PI; // sail west, straight at the island
     for (let i = 0; i < 400; i++) {
       stepWorld(world, input({ forward: true, turnLeft: i > 200 }));
-      expect(roundedRectSdf(world.player.x, world.player.y, island).d).toBeGreaterThanOrEqual(world.player.radius - 0.01);
+      expect(shoreDistance(world.player.x, world.player.y, island)).toBeGreaterThanOrEqual(world.player.radius - 0.01);
     }
   });
 
@@ -191,7 +191,8 @@ describe('enemies', () => {
       if (world.phase === 'ended') break;
     }
     expect(spawns.slice(0, 2).map((s) => s.kind)).toEqual(['chaser', 'shooter']);
-    expect(spawns[1]!.tick - spawns[0]!.tick).toBe(120);
+    // The second beat of the cycle is a quiet one.
+    expect(spawns[1]!.tick - spawns[0]!.tick).toBe(240);
     for (const s of spawns.slice(0, 1)) {
       expect(Math.hypot(s.x - world.config.player.spawn.x, s.y - world.config.player.spawn.y)).toBeGreaterThanOrEqual(world.config.spawn.minDistanceFromPlayer);
     }

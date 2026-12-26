@@ -101,6 +101,11 @@ export class Pieces {
     this.buffer.needsUpdate = true;
   }
 
+  /** Triangles of all copies on the table. */
+  get triangles() {
+    return ((this.geometry.index?.count ?? 0) / 3) * this.n;
+  }
+
   dispose() {
     this.mesh.removeFromParent();
     this.geometry.dispose();

@@ -18,8 +18,9 @@ export interface EmitOptions {
   life: number;
   vx?: number;
   vy?: number;
-  /** Upwards; `fall` pulls it back down. */
+  /** Upwards; `fall` pulls it back down, to `ground` at most. */
   vh?: number;
+  ground?: number;
   fall?: number;
   spin?: number;
   rotation?: number;
@@ -61,7 +62,7 @@ export class BitSystem {
     if (this.active.length >= this.cap) this.active.shift();
     const scaleFrom = o.scaleFrom ?? 1;
     this.active.push({
-      h: 0, vx: 0, vy: 0, vh: 0, fall: 0, spin: 0, rotation: 0, tumble: 0, scaleTo: scaleFrom, flat: 1, tint: 0xffffff, glow: 0, drag: 0, shrink: true,
+      h: 0, vx: 0, vy: 0, vh: 0, ground: 1, fall: 0, spin: 0, rotation: 0, tumble: 0, scaleTo: scaleFrom, flat: 1, tint: 0xffffff, glow: 0, drag: 0, shrink: true,
       ...o,
       scaleFrom,
       frames: o.frames ?? null,
@@ -92,7 +93,7 @@ export class BitSystem {
       p.vh -= p.fall * BEAT;
       p.x += p.vx * BEAT;
       p.y += p.vy * BEAT;
-      p.h = Math.max(1, p.h + p.vh * BEAT);
+      p.h = Math.max(p.ground, p.h + p.vh * BEAT);
       p.rotation += p.spin * BEAT;
     }
   }

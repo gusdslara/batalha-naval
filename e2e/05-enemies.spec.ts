@@ -2,21 +2,38 @@ import { expect, test } from '@playwright/test';
 import { advance, events, openApp, startMatch, state } from './support/game';
 
 test.describe('5 · Chaser and Shooter behaviour, spawn interval', () => {
-  test('spawns follow the configured interval, keep their distance and include both types', async ({ page }) => {
+  test('ships arrive to the beat of the configured interval, keep their distance and include both types', async ({ page }) => {
     await openApp(page, { seed: 5, sessionTimeSec: 60, spawnIntervalSec: 2 });
     await startMatch(page);
     const { player: start } = await state(page); // nobody touches the controls: the ship stays here
-    await advance(page, 7600);
-    const spawns = (await events(page)).filter((e) => e.type === 'spawned');
-    const s = await state(page);
-    expect(spawns.length).toBeGreaterThanOrEqual(4);
-    expect(spawns.slice(0, 2).map((e) => e.kind)).toEqual(['chaser', 'shooter']);
-    expect(s.spawnedByKind.chaser).toBeGreaterThan(0);
-    expect(s.spawnedByKind.shooter).toBeGreaterThan(0);
-    // First spawn at 1.5 s, then exactly every 2 s of active play.
-    expect(s.spawnCount).toBe(Math.floor((7600 - 1500) / 2000) + 1);
-    const first = spawns[0]!;
-    expect(Math.hypot(first.x - start.x, first.y - start.y)).toBeGreaterThanOrEqual(s.config.minSpawnDistance);
+    const spawns = async () => (await events(page)).filter((e) => e.type === 'spawned');
+    // The first beat is at 1.5 s, and every second one of the opening is a rest: one ship each 4 s.
+    await advance(page, 1400);
+    expect(await spawns()).toHaveLength(0);
+    await advance(page, 200);
+    expect(await spawns()).toHaveLength(1);
+    await advance(page, 3800);
+    expect(await spawns()).toHaveLength(1);
+    await advance(page, 200);
+    const arrived = await spawns();
+    expect(arrived.map((e) => e.kind)).toEqual(['chaser', 'shooter']);
+    for (const e of arrived) expect(Math.hypot(e.x - start.x, e.y - start.y)).toBeGreaterThanOrEqual((await state(page)).config.minSpawnDistance);
+    // Few ships that matter: there are never more than two afloat at the start.
+    for (let i = 0; i < 12; i++) {
+      await advance(page, 1000);
+      const s = await state(page);
+      if (s.phase !== 'running' || s.elapsedMs > 24_000) break;
+      expect(s.enemies.filter((e) => e.alive).length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test('a longer interval in Options brings the second ship later', async ({ page }) => {
+    await openApp(page, { seed: 5, sessionTimeSec: 60, spawnIntervalSec: 4 });
+    await startMatch(page);
+    await advance(page, 9400);
+    expect((await state(page)).spawnCount).toBe(1); // at an interval of 2 s it came at 5.5 s
+    await advance(page, 200);
+    expect((await state(page)).spawnCount).toBe(2);
   });
 
   test('a chaser hunts the player, rams it, explodes and scores nothing', async ({ page }) => {
@@ -50,7 +67,7 @@ test.describe('5 · Chaser and Shooter behaviour, spawn interval', () => {
   test('a shooter closes in and fires only within its attack range', async ({ page }) => {
     await openApp(page, { seed: 9, sessionTimeSec: 60, spawnIntervalSec: 2 });
     await startMatch(page);
-    await advance(page, 3600); // chaser at 1.5 s, shooter at 3.5 s
+    await advance(page, 5600); // chaser at 1.5 s, a rest, shooter at 5.5 s
     let s = await state(page);
     const shooter = s.enemies.find((e) => e.kind === 'shooter')!;
     expect(shooter).toBeDefined();

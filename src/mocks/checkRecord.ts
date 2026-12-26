@@ -10,7 +10,7 @@ import { scoreBound } from '../game/simulation/summary';
  */
 export function faultOf(record: MatchRecord): string | null {
   const rules = rulesOf(record);
-  if (rules === 1) return null;
+  if (rules >= 1 && rules < RULES_VERSION) return null;
   if (rules !== RULES_VERSION) return 'unknown_rules';
   const { config, stats, score, durationMs, endReason } = record;
   if (invalidSettings(config).length > 0) return 'bad_config';
