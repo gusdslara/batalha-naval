@@ -1,12 +1,12 @@
 <script lang="ts">
   import { i18n } from '../../i18n/index.svelte';
   import { appState } from '../../app/appState.svelte';
-  import { bindTestApi, FIXED_SEED, PLAYER_HP_OVERRIDE, START_MANUAL } from '../../game/bridge/testApi';
-  import { planArena } from '../../game/config/arena';
+  import { bindTestApi, PLAYER_HP_OVERRIDE, START_MANUAL } from '../../game/bridge/testApi';
   import { controlVars, layoutControls, type ViewportInfo } from '../../game/config/controlLayout';
   import { createMatchConfig } from '../../game/config/gameplay';
   import { readViewport } from '../../game/config/readViewport';
   import { GameSession, type MatchSummary } from '../../game/GameSession';
+  import { takeSea } from '../../game/nextSea';
   import { inputMode } from '../../game/input/inputDevice';
   import { mountClay } from '../../game/renderer/clayHost';
   import { isReducedMotion } from '../../ui/reducedMotion';
@@ -22,7 +22,7 @@
   let session = $state.raw<GameSession | null>(null);
   let failed = $state(false);
 
-  /** One geometry for the arena plan and for the controls: the stylesheet only reads these variables. */
+  /** One geometry for the camera's signs and for the controls: the stylesheet only reads these variables. */
   function writeControlVars(view: ViewportInfo) {
     for (const [name, value] of Object.entries(controlVars(layoutControls(view)))) screenEl?.style.setProperty(name, value);
   }
@@ -41,13 +41,12 @@
     return mountClay(
       host,
       (app) => {
-        // The arena is planned once, for the screen the match starts on. A resize only re-places it.
-        const view = readViewport(app.screen.width, app.screen.height);
-        writeControlVars(view);
+        writeControlVars(readViewport(app.screen.width, app.screen.height));
+        const { seed, arena } = takeSea();
         const created = new GameSession({
           app,
-          config: createMatchConfig(appState.settings, { playerMaxHp: PLAYER_HP_OVERRIDE, arena: planArena(view) }),
-          seed: FIXED_SEED ?? (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0,
+          config: createMatchConfig(appState.settings, { playerMaxHp: PLAYER_HP_OVERRIDE, arena }),
+          seed,
           reducedMotion: isReducedMotion(),
           readView: readViewport,
           scoreAnchor,

@@ -33,6 +33,8 @@ export interface EdgeReport {
   sea: number;
   /** Pixels redder than blue: the old brown table, a black bar's fringe, sand, wood. The sea has none. */
   warm: number;
+  /** The side with the largest share of them: 1 is a bar along the whole side, less is an island that the picture cuts. */
+  warmSide: number;
   /** Share of nearly black pixels: empty canvas or letterbox bars. */
   black: number;
 }
@@ -46,10 +48,11 @@ export async function readEdges(page: Page, ring = 4): Promise<EdgeReport> {
       const { width, height } = image;
       const g = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
       g.drawImage(image, 0, 0);
-      const report = { pixels: 0, sea: 0, warm: 0, black: 0 };
+      const report = { pixels: 0, sea: 0, warm: 0, warmSide: 0, black: 0 };
       const strips = [[0, 0, width, ring], [0, height - ring, width, ring], [0, ring, ring, height - ring * 2], [width - ring, ring, ring, height - ring * 2]] as const;
       for (const [x, y, w, h] of strips) {
         const { data } = g.getImageData(x, y, w, h);
+        const before = report.warm;
         for (let i = 0; i < data.length; i += 4) {
           const [r, green, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
           report.pixels += 1;
@@ -57,6 +60,7 @@ export async function readEdges(page: Page, ring = 4): Promise<EdgeReport> {
           if (r > b) report.warm += 1;
           if (r + green + b < 60) report.black += 1;
         }
+        report.warmSide = Math.max(report.warmSide, (report.warm - before) / (data.length / 4));
       }
       report.sea /= report.pixels;
       report.black /= report.pixels;
@@ -69,14 +73,15 @@ export async function readEdges(page: Page, ring = 4): Promise<EdgeReport> {
 /** Share of nearly black pixels in the creases between two sheets of sea; the thinnest bar is ten times that. */
 export const CREASES = 0.005;
 
-/** Sea up to the last pixel on every side: no bars, no border, no brown table. */
-export async function expectSeaAtEveryEdge(page: Page) {
+/** Sea up to the last pixel on every side: no bars, no border, no brown table. In a match the picture may cut an island. */
+export async function expectSeaAtEveryEdge(page: Page, islands = false) {
   await page.locator('canvas[data-backend]').waitFor();
   const edges = await readEdges(page);
-  expect(edges, JSON.stringify(edges)).toMatchObject({ warm: 0 });
+  if (islands) expect(edges.warmSide, JSON.stringify(edges)).toBeLessThan(0.6);
+  else expect(edges, JSON.stringify(edges)).toMatchObject({ warm: 0 });
   expect(edges.black).toBeLessThan(CREASES);
   // The rest is pale clay: the lip of a wave and the foam of an island near the edge.
-  expect(edges.sea).toBeGreaterThan(0.9);
+  expect(edges.sea).toBeGreaterThan(islands ? 0.55 : 0.9);
 }
 
 /** Boxes of the HUD plates and of every control the player can see during a match. */
@@ -90,7 +95,7 @@ export const matchBoxes = (page: Page): Promise<Box[]> =>
       ['pause', document.querySelector('header button')],
       ['helm', document.querySelector('[data-testid="helm"]')],
       ...[...document.querySelectorAll('button[data-control]')].map((e): [string, Element] => [e.getAttribute('data-control')!, e]),
-      ...[...document.querySelectorAll('header li')].map((e, i): [string, Element] => [`weapon ${i + 1}`, e]),
+      ...[...document.querySelectorAll('header li[data-ready]')].map((e, i): [string, Element] => [`weapon ${i + 1}`, e]),
     ];
     return parts.flatMap(([name, e]) => {
       const box = e?.getBoundingClientRect();

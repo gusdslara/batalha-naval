@@ -1,0 +1,163 @@
+import type { GameEvent, World } from '../simulation/types';
+import type { PlayOptions } from './AudioEngine';
+
+/** One sound of a cue. `after` is in seconds. */
+export interface Cue extends PlayOptions {
+  name: string | readonly string[];
+}
+
+const CANNONS = ['cannon_fire_1', 'cannon_fire_2', 'cannon_fire_3'] as const;
+const WOOD = ['ship_wood_hit_1', 'ship_wood_hit_2'] as const;
+const DROPS = ['cannonball_water_hit_1', 'cannonball_water_hit_2'] as const;
+const BLASTS = ['ship_explosion_1', 'ship_explosion_2'] as const;
+
+/** The sea is nine screens large: what happens far from the ship is faint, then silent. */
+const NEAR = 480;
+const SILENT = 1300;
+/** Coins picked up within this time of each other climb the scale. */
+const COIN_STREAK_SEC = 1;
+const HAMMER_SEC = 0.5;
+
+/**
+ * Turns the events of the rules into sounds. The pack has few files, so pitch tells apart what would
+ * otherwise be the same bang. Holds only what a sound needs to remember; it never plays anything itself.
+ */
+export class BattleSounds {
+  /** Level of the sea under the battle: it sinks when the galleon is announced and rises in a lull. */
+  sea = 0.7;
+  private coins = 0;
+  private lastCoinSec = -Infinity;
+  private hammerSec = Infinity;
+
+  constructor(private readonly world: World) {}
+
+  /** Once per step, with the events of that step. */
+  cues(events: readonly GameEvent[]): Cue[] {
+    const now = this.world.tick / 60;
+    const out: Cue[] = [];
+    const climbs = events.some((e) => e.type === 'combo' && e.multiplier > 1);
+    for (const e of events) out.push(...this.cue(e, now, climbs));
+    if (now >= this.hammerSec) {
+      this.hammerSec = now + HAMMER_SEC;
+      out.push({ name: 'ship_wood_hit_1', pitch: 1.4, volume: 0.25 });
+    }
+    return out;
+  }
+
+  private at(e: { x: number; y: number }, cue: Cue): Cue[] {
+    const { player } = this.world;
+    const far = Math.hypot(e.x - player.x, e.y - player.y);
+    const near = Math.min(1, Math.max(0, (SILENT - far) / (SILENT - NEAR)));
+    return near < 0.05 ? [] : [{ ...cue, volume: (cue.volume ?? 1) * near }];
+  }
+
+  private cue(e: GameEvent, now: number, climbs: boolean): Cue[] {
+    switch (e.type) {
+      case 'fired':
+        if (e.kind === 'player') return [{ name: e.weapon === 'front' ? CANNONS : 'cannon_broadside' }];
+        if (e.kind === 'fort') return this.at(e, { name: CANNONS, pitch: 0.8, volume: 0.7 });
+        if (e.kind === 'galleon') return this.at(e, { name: 'cannon_broadside', volume: 0.8 });
+        return this.at(e, { name: CANNONS, pitch: e.kind === 'sloop' ? 1.2 : 1, volume: 0.55 });
+      case 'shipHit':
+        if (e.cause === 'burn') return [];
+        return this.at(e, { name: WOOD, volume: e.kind === 'player' ? 1 : 0.8 });
+      case 'shieldHit':
+        return [{ name: 'ship_collision', pitch: 1.6 }];
+      case 'splash':
+        return this.at(e, { name: DROPS, volume: 0.45 });
+      case 'islandImpact':
+        return this.at(e, { name: 'ship_collision', volume: 0.35 });
+      case 'destroyed':
+        return [...this.at(e, { name: BLASTS }), ...this.at(e, { name: 'ship_sinking', volume: 0.45 })];
+      case 'chaserRammed':
+        return [{ name: 'ship_collision' }]; // its explosion comes with 'destroyed'
+      case 'scored':
+        return climbs ? [] : [{ name: 'score_point', volume: 0.7 }];
+      case 'combo':
+        return e.multiplier > 1 ? [{ name: 'score_point', pitch: 1 + 0.12 * (e.multiplier - 1), pitchJitter: 0, volume: 0.8 }] : [];
+      case 'comboLost':
+        return e.multiplier >= 3 ? [{ name: 'ui_back', volume: 0.5 }] : [];
+      case 'lowHealth':
+        return [{ name: 'health_low', pitchJitter: 0 }];
+      case 'timeWarning':
+        return [{ name: 'time_warning', pitchJitter: 0 }];
+
+      case 'dashed':
+        return [{ name: 'cannonball_water_hit_1', pitch: 0.7, volume: 0.7 }];
+      case 'dashReady':
+        return [{ name: 'ui_hover', pitch: 1.3, volume: 0.35 }];
+      case 'rammed':
+        return [{ name: 'ship_collision' }, { name: 'ship_wood_hit_2' }];
+
+      case 'chaserCharge':
+        return this.at(e, { name: 'ship_wood_hit_1', pitch: 1.6, volume: 0.4 });
+      case 'chaserTired':
+        return this.at(e, { name: 'ui_close', pitch: 0.7, volume: 0.3 });
+      case 'aiming':
+        return e.kind === 'fort' || e.kind === 'galleon' ? this.at(e, { name: 'ui_click', pitch: 0.6, volume: 0.5 }) : [];
+      case 'warning':
+        if (e.what === 'elite') return [{ name: 'time_warning', pitch: 1.2, volume: 0.6 }];
+        this.sea = 0.4;
+        return [{ name: 'time_warning', pitch: 0.6 }, { name: 'time_warning', pitch: 0.6, after: 0.5 }];
+      case 'bossDefeated':
+        this.sea = 0.7;
+        return [
+          { name: 'ship_explosion_1' },
+          { name: 'ship_explosion_2', after: 0.12 },
+          ...[1, 1.25, 1.5].map((pitch, i) => ({ name: 'score_point', pitch, pitchJitter: 0, after: 0.35 + i * 0.12 })),
+        ];
+      case 'wave':
+        if (this.sea > 0.4) this.sea = e.phase === 'relief' ? 0.8 : e.phase === 'peak' ? 0.6 : 0.7;
+        return [];
+
+      case 'lobbed':
+        return e.source === 'volcano' ? [] : this.at({ x: e.fromX, y: e.fromY }, { name: 'cannon_fire_2', pitch: 0.6, volume: 0.5 });
+      case 'shellLanded':
+        return this.at(e, e.hits > 0 ? { name: 'ship_explosion_2', volume: 0.7 } : { name: 'cannonball_water_hit_2', pitch: 0.7, volume: 0.6 });
+      case 'explosion':
+        return this.at(e, { name: 'ship_explosion_1', pitch: 1.2 + 0.08 * Math.min(8, e.chain), pitchJitter: 0.02 });
+
+      case 'siteHit':
+        return this.at(e, { name: 'ship_collision', pitch: 1.2, volume: 0.5 });
+      case 'fortDestroyed':
+        return [{ name: 'ship_explosion_2', pitch: 0.7 }, { name: 'ship_collision', pitch: 0.5 }];
+      case 'eruptionWarning':
+        return this.at(e, { name: 'ship_explosion_1', pitch: 0.4, volume: 0.4 });
+      case 'erupted':
+        return this.at(e, { name: 'ship_explosion_2', pitch: 0.5, volume: 0.9 });
+      case 'repairing':
+        this.hammerSec = e.on ? now + HAMMER_SEC : Infinity;
+        if (e.on) return [{ name: 'ui_open' }];
+        return e.why === 'whole' ? [{ name: 'score_point', pitch: 0.8 }] : [];
+
+      case 'pickupTaken': {
+        if (e.kind === 'chest') return [{ name: 'ui_open' }, { name: 'score_point', after: 0.1 }];
+        if (e.kind !== 'coin') return [{ name: 'ui_open' }];
+        this.coins = now - this.lastCoinSec < COIN_STREAK_SEC ? this.coins + 1 : 0;
+        this.lastCoinSec = now;
+        return [{ name: 'score_point', pitch: Math.min(2, 1.4 + 0.05 * this.coins), pitchJitter: 0, volume: 0.35 }];
+      }
+      case 'healed':
+        return e.source === 'port' ? [] : [{ name: 'game_resume', volume: 0.5 }];
+      case 'effectStarted':
+        if (e.effect === 'rapid') return [{ name: 'ui_click', pitch: 1.5 }];
+        if (e.effect === 'shield') return [{ name: 'ship_collision', pitch: 1.8, volume: 0.4 }];
+        return [{ name: 'ui_hover', pitch: 0.8 }];
+      case 'effectEnded':
+        return [{ name: 'ui_close', volume: 0.35 }];
+      case 'levelUp':
+        return [{ name: 'game_start', pitch: 1.2, pitchJitter: 0, volume: 0.7 }];
+      case 'choiceOpened':
+        return [{ name: 'ui_open', pitchJitter: 0 }];
+      case 'upgradeChosen':
+        return [{ name: 'ui_click' }, { name: 'game_resume', pitchJitter: 0, volume: 0.6 }];
+      case 'objectiveDone':
+        return [
+          { name: 'score_point', pitch: 1.2, pitchJitter: 0 },
+          { name: 'score_point', pitch: 1.6, pitchJitter: 0, after: 0.1 },
+        ];
+      default:
+        return [];
+    }
+  }
+}

@@ -51,6 +51,7 @@ function openWater(arena: ArenaPlan, cols: number, rows: number, radius: number)
 function engages(arena: ArenaPlan, kind: EnemyKind, player: { x: number; y: number }, from: { x: number; y: number }) {
   const world = createWorld(matchOn(arena), 1);
   world.nextSpawnTick = Infinity;
+  world.director.boss = 'done';
   Object.assign(world.player, player, { hp: 1e6, maxHp: 1e6 });
   addEnemy(world, kind, from.x, from.y);
   for (let i = 0; i < 40 / STEP_SEC; i++) {
@@ -115,7 +116,7 @@ describe('shooter warning', () => {
         const warned = new Map<number, number>();
         const shots = new Set<number>();
         for (let i = 0; i < 60 / STEP_SEC; i++) {
-          stepWorld(world, { ...EMPTY_INPUT, forward: i % 240 < 120, turnLeft: i % 400 < 40 });
+          stepWorld(world, { ...EMPTY_INPUT, choose: 0, forward: i % 240 < 120, turnLeft: i % 400 < 40 });
           for (const e of drainEvents(world)) {
             if (e.type !== 'fired' || e.kind !== 'shooter') continue;
             // The step of the shot itself is the last one of the windup.

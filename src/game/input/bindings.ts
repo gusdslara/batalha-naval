@@ -1,7 +1,7 @@
 import type { InputState } from '../simulation/types';
 
-/** Held on/off controls. The direction stick (`InputState.steer`) is an analogue order, not a control. */
-export type Control = Exclude<keyof InputState, 'steer'>;
+/** Held on/off controls. The direction stick (`InputState.steer`) is an analogue order, and a picked card or the aim help are no controls either. */
+export type Control = Exclude<keyof InputState, 'steer' | 'choose' | 'assist'>;
 
 /** Keyboard layout (KeyboardEvent.code, layout-independent). Shown in the menu and in README.md. */
 export const KEY_BINDINGS: Record<Control, readonly string[]> = {
@@ -11,6 +11,7 @@ export const KEY_BINDINGS: Record<Control, readonly string[]> = {
   fireFront: ['Space', 'KeyJ'],
   fireLeft: ['KeyQ', 'KeyU'],
   fireRight: ['KeyE', 'KeyO'],
+  ability: ['ShiftLeft', 'ShiftRight', 'KeyK'],
 };
 
 export const PAUSE_KEYS: readonly string[] = ['KeyP', 'Escape'];
@@ -26,5 +27,6 @@ export const GAMEPAD_BINDINGS: Record<Control, readonly number[]> = {
   fireFront: [0, 2, 7], // A, X, RT
   fireLeft: [4, 6], // LB, LT
   fireRight: [5, 1], // RB, B
+  ability: [3], // Y
 };
 export const GAMEPAD_PAUSE_BUTTON = 9; // Start

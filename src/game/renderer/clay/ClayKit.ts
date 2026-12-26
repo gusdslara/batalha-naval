@@ -6,19 +6,23 @@ import type { ShipKind } from '../../simulation/types';
 import { fontReady, glyphModel, glyphOutline, GLYPHS } from './glyphs';
 import { KilnPool } from './KilnPool';
 import { propMaterial, seaMaterial, SKIN_SIZE, skinTexture } from './material';
-import { islandModel, palmModel, shipModel, SMALL, type DamageStage, type SmallName } from './models';
+import { islandModel, palmModel } from './islands';
+import { SMALL, type SmallName } from './models';
+import { shipModel, type DamageStage } from './ships';
 import { Pieces } from './Pieces';
 import { quality } from './quality';
 
-export const SHIP_KINDS: readonly ShipKind[] = ['player', 'chaser', 'shooter'];
+export const SHIP_KINDS: readonly ShipKind[] = ['player', 'chaser', 'shooter', 'sloop', 'mortar', 'galleon'];
 const STAGES: readonly DamageStage[] = [0, 1, 2, 3];
 /** Most enemies alive at once plus wrecks still going under. */
 const FLEET = 16;
-const COUNT: Partial<Record<SmallName, number>> = { ball: 900, shot: 80, plank: 90, ring: 60, rope: 400, playerRing: 1, buoy: 4, barPlayer: 1, fillPlayer: 1 };
+const COUNT: Partial<Record<SmallName, number>> = { ball: 1300, shot: 90, plank: 110, ring: 80, rope: 400, playerRing: 1, buoy: 40, barPlayer: 1, fillPlayer: 1, coin: 70, bush: 60, star: 60, bomb: 32, lava: 16, mark: 32, barrel: 40 };
 /** Signs over the scene cast no shadow on it. */
-const SIGNS: readonly SmallName[] = ['barPlayer', 'barEnemy', 'fillPlayer', 'fillEnemy', 'reticle', 'playerRing'];
-/** Islands kept for arenas of other shapes. */
-const ISLANDS_KEPT = 16;
+const SIGNS: readonly SmallName[] = ['barPlayer', 'barEnemy', 'fillPlayer', 'fillEnemy', 'barBig', 'fillBig', 'reticle', 'playerRing', 'mark', 'arrow', 'sign', 'anchor', 'skull', 'flame', 'star', 'horseshoe'];
+/** Enough for the sea of a match and the next one, which is modelled while the player reads the menu. */
+const ISLANDS_KEPT = 64;
+/** Islands this close to the start are waited for (units). */
+const FIRST_REACH = 1000;
 
 interface Glyph {
   pieces: Pieces;
@@ -56,11 +60,11 @@ export class ClayKit {
     this.group.name = 'clay';
     const g = quality.grain;
     const ship = (kind: ShipKind, stage: DamageStage) => async () => {
-      this.ships.set(`${kind}${stage}`, await this.bake(`${kind}${stage}`, shipModel(kind, stage, g), FLEET, SHIP_KINDS.indexOf(kind) + 3, FLOOR.sea));
+      this.ships.set(`${kind}${stage}`, await this.bake(`${kind}${stage}`, shipModel(kind, stage, g), kind === 'player' ? 1 : kind === 'galleon' ? 2 : FLEET, SHIP_KINDS.indexOf(kind) + 3, FLOOR.sea));
     };
     // What a match needs first comes first; wrecks and digits can wait a moment.
     this.tasks = [
-      ...[0, 1].map((take) => async () => void this.palms.set(take, await this.bake(`palm${take}`, palmModel(take, g), 12, 5, 0))),
+      ...[0, 1].map((take) => async () => void this.palms.set(take, await this.bake(`palm${take}`, palmModel(take, g), 90, 5, 0))),
       ...STAGES.flatMap((stage) => SHIP_KINDS.map((kind) => ship(kind, stage))),
       ...(Object.keys(SMALL) as SmallName[]).map((name, i) => async () => {
         // Large counts of tiny balls do not need finer cells on strong machines.
@@ -157,7 +161,7 @@ export class ClayKit {
   palm = (take: number) => this.palms.get(take % 2) ?? null;
   glyph = (char: string) => this.glyphs.get(char) ?? null;
 
-  private islandKey = (c: IslandConfig, index: number) => `${index}:${c.look}:${Math.round(c.width)}x${Math.round(c.height)}`;
+  private islandKey = (c: IslandConfig, index: number) => `${index}:${c.look}:${c.kind ?? 'plain'}:${Math.round(c.width)}x${Math.round(c.height)}`;
 
   /** The island if it is baked; otherwise null, and it is baked next (see `onPiece`). */
   island(config: IslandConfig, index: number): Pieces | null {
@@ -194,9 +198,16 @@ export class ClayKit {
     return job;
   }
 
-  /** All islands of an arena, for the loading screen. */
-  async prepare(islands: readonly IslandConfig[]) {
-    await Promise.all(islands.map((island, i) => this.bakeIsland(island, i)));
+  /** Models the islands of an arena, nearest to `start` first. Resolves when all those in reach of the first minute are there. */
+  async prepare(islands: readonly IslandConfig[], start?: { x: number; y: number }) {
+    const jobs = islands
+      .map((island, i) => ({ island, i, far: start ? Math.hypot(island.x + island.width / 2 - start.x, island.y + island.height / 2 - start.y) : 0 }))
+      .sort((a, b) => a.far - b.far)
+      .map(({ island, i, far }) => ({ far, job: this.bakeIsland(island, i) }));
+    const late = jobs.filter(({ far }) => far > FIRST_REACH);
+    // They are asked for again when they come into view.
+    for (const { job } of late) job.catch((error: unknown) => console.warn('An island could not be modelled.', error));
+    await Promise.all(jobs.filter(({ far }) => far <= FIRST_REACH).map(({ job }) => job));
   }
 
   get all(): Pieces[] {

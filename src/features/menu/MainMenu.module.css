@@ -64,6 +64,8 @@
   overflow-wrap: anywhere;
 }
 
+.rank { margin: 0; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--clay-brass); }
+
 .langRow { display: flex; justify-content: center; }
 
 .actions,
@@ -152,6 +154,10 @@
   padding: 3px;
 }
 
+/* Four pictures in the width of three keys. */
+.touchOnly dt { gap: 0; }
+.touchOnly dt img { width: 21px; height: 21px; }
+
 .extraHint { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
 
 /* The guide shows the device in the player's hands (input/inputDevice.ts writes data-input). */
@@ -230,8 +236,10 @@
   .controls dl { gap: 2px; }
   .controls kbd { height: 23px; }
   .controlsTitle { margin-bottom: 4px; }
-  /* A returning player has two more rows to fit. */
-  .panel:has(.pending) .tagline { display: none; }
+  /* The rank of a returning player takes the place of the greeting; an unsent record needs that row too. */
+  .panel:has(.rank) .tagline,
+  .panel:has(.pending) .tagline,
+  .panel:has(.pending) .rank { display: none; }
 }
 @media (hover: hover) and (pointer: fine) and (max-height: 430px) and (min-width: 480px), (hover: hover) and (pointer: fine) and (max-height: 670px) and (max-width: 479px) {
   .labButton { min-height: 28px; }
@@ -239,6 +247,9 @@
 @media (hover: hover) and (pointer: fine) and (max-height: 620px) and (max-width: 479px) {
   .panel:has(.pending) .actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .panel:has(.pending) .actions button { padding-inline: 8px; font-size: 0.9375rem; letter-spacing: 0.02em; }
+}
+@media (hover: hover) and (pointer: fine) and (max-height: 670px) and (max-width: 479px) {
+  .panel:has(.pending) .keyboardOnly .controlRow:last-child { display: none; } /* Pause has its button on the screen */
 }
 /* One tall column on large windows: a returning player's two extra rows take the place of two hints. */
 @media (hover: hover) and (pointer: fine) and (min-height: 861px) {
@@ -252,5 +263,4 @@
 }
 @media (max-height: 340px) and (min-width: 480px) {
   .title img { max-width: var(--title-w, 150px); }
-  .panel { padding-block: 12px; }
-}
+  .panel { padding-block: 12px; }}

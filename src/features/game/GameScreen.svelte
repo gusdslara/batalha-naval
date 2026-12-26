@@ -12,15 +12,15 @@
   import Battle from './Battle.svelte';
   import styles from './GameScreen.module.css';
 
-  type LoadState = { status: 'loading'; progress: number } | { status: 'error'; message: string } | { status: 'ready' };
+  type LoadState = { status: 'loading'; progress: number } | { status: 'error'; message: string } | { status: 'ready'; match: number };
 
   let loadState = $state.raw<LoadState>({ status: 'loading', progress: 0 });
   let attempt = $state(0);
   /** Cannonballs laid out one by one while the models are made. */
   const SHOTS = Array.from({ length: 10 }, (_, i) => i);
 
-  /** Models the clay for this screen. */
-  function load() {
+  /** Models the clay for this match: every one has a sea of its own. */
+  function load(match: number) {
     let active = true;
     loadState = { status: 'loading', progress: 0 };
     audio.preload(GAME_SOUNDS);
@@ -30,7 +30,7 @@
     // clayReady never rejects: a skin that fails falls back to its flat colour.
     Promise.all([models, clayReady()])
       .then(() => {
-        if (active) loadState = { status: 'ready' };
+        if (active) loadState = { status: 'ready', match };
       })
       .catch((error: unknown) => {
         console.warn('Asset loading failed', error);
@@ -43,14 +43,13 @@
 
   $effect(() => {
     void attempt;
-    return untrack(load);
+    const match = appState.matchNonce;
+    return untrack(() => load(match));
   });
 </script>
 
-{#if loadState.status === 'ready'}
-  {#key appState.matchNonce}
-    <Battle />
-  {/key}
+{#if loadState.status === 'ready' && loadState.match === appState.matchNonce}
+  <Battle />
 {:else}
   <!-- The same sea as in the menu goes on behind the board. -->
   <MenuBackdrop />
@@ -73,7 +72,7 @@
           {/each}
         </div>
         <p class={styles.loadingText}>{fmt(i18n.t.game.loadingProgress, { pct: Math.round(loadState.progress * 100) })}</p>
-      {:else}
+      {:else if loadState.status === 'error'}
         <div role="alert" class={styles.loadingError}>
           <p>{loadState.message}</p>
           <Button onclick={() => (attempt += 1)} autofocus text={i18n.t.game.tryAgain} />

@@ -2,12 +2,13 @@
   import { i18n } from '../../i18n/index.svelte';
   import Letters from '../../ui/Letters.svelte';
   import { molded } from '../../ui/clay/mold';
+  import FeatsList from './FeatsList.svelte';
   import RankingTable from './RankingTable.svelte';
   import HistoryTable from './HistoryTable.svelte';
   import styles from './LeaderboardPanel.module.css';
 
-  export type LeaderboardTab = 'ranking' | 'history';
-  const TABS: readonly LeaderboardTab[] = ['ranking', 'history'];
+  export type LeaderboardTab = 'ranking' | 'history' | 'feats';
+  const TABS: readonly LeaderboardTab[] = ['ranking', 'history', 'feats'];
 
   let {
     tab,
@@ -34,7 +35,8 @@
   function handleTabKeydown(event: KeyboardEvent) {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
-    const next: LeaderboardTab = tab === 'ranking' ? 'history' : 'ranking';
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length] ?? tab;
     onTabChange(next);
     focusTab(next);
   }
@@ -64,7 +66,7 @@
           onkeydown={handleTabKeydown}
           {@attach molded(tab === t ? 'brass' : 'deep', 'plate')}
         >
-          <Letters text={t === 'ranking' ? i18n.t.leaderboard.ranking : i18n.t.leaderboard.history} dye={tab === t ? 'ink' : 'cream'} stamped={tab === t} />
+          <Letters text={i18n.t.leaderboard[t]} dye={tab === t ? 'ink' : 'cream'} stamped={tab === t} />
         </button>
       {/each}
     </div>
@@ -78,6 +80,6 @@
 
   <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} class={styles.tabpanel}>
     <!-- Each table owns its query, so showing a tab again refreshes it and only the open tab hits the API. -->
-    {#if tab === 'ranking'}<RankingTable />{:else}<HistoryTable />{/if}
+    {#if tab === 'ranking'}<RankingTable />{:else if tab === 'history'}<HistoryTable />{:else}<FeatsList />{/if}
   </div>
 </section>

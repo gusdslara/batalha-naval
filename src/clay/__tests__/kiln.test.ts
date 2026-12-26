@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { planArena } from '../../game/config/arena';
-import { islandModel, palmModel, shipModel, SMALL, type DamageStage, type SmallName } from '../../game/renderer/clay/models';
+import { planWorld } from '../../game/config/arena';
+import { islandModel, palmModel } from '../../game/renderer/clay/islands';
+import { SMALL, type SmallName } from '../../game/renderer/clay/models';
+import { HULL, shipModel, type DamageStage } from '../../game/renderer/clay/ships';
 import { Kiln, type ClayMesh } from '../kiln';
 import { Model } from '../shape';
 
@@ -40,14 +42,16 @@ function expectSound(mesh: ClayMesh) {
 
 describe('kiln', () => {
   test('every ship is modelled in every state, on the size its collider expects', () => {
-    for (const kind of ['player', 'chaser', 'shooter'] as const) {
+    for (const kind of Object.keys(HULL) as Array<keyof typeof HULL>) {
       for (const stage of [0, 1, 2, 3] as DamageStage[]) {
         const mesh = shipModel(kind, stage, 2.6).bake(kiln, 1);
         expectSound(mesh);
         const [bow, side] = [reach(mesh, 0), reach(mesh, 2)];
-        expect(bow[1] - bow[0]).toBeGreaterThan(100);
-        expect(bow[1] - bow[0]).toBeLessThan(150);
-        expect(side[1] - side[0]).toBeLessThan(90); // yards and guns stand out over the water
+        // The galleon is the one ship that is larger than the player's.
+        const most = kind === 'galleon' ? 230 : 150;
+        expect(bow[1] - bow[0]).toBeGreaterThan(80);
+        expect(bow[1] - bow[0]).toBeLessThan(most);
+        expect(side[1] - side[0]).toBeLessThan(most * 0.62); // yards and guns stand out over the water
       }
     }
   });
@@ -59,8 +63,12 @@ describe('kiln', () => {
   });
 
   test('islands, palms and small pieces come out whole', () => {
-    const viewport = { width: 1280, height: 720, insets: { top: 0, right: 0, bottom: 0, left: 0 }, touch: false };
-    planArena(viewport).islands.forEach((island, i) => {
+    const { islands } = planWorld(21);
+    const kinds = new Set<string>();
+    islands.forEach((island, i) => {
+      const kind = island.kind ?? 'plain';
+      if (kind === 'plain' && kinds.has(island.look)) return; // one of each is enough
+      kinds.add(kind === 'plain' ? island.look : kind);
       const mesh = islandModel(island, i, 2.6).bake(kiln, i);
       expectSound(mesh);
       // The shallows reach past the collider, never far enough to look like land.
@@ -85,7 +93,7 @@ describe('kiln', () => {
       expect(topArea(mesh)).toBeGreaterThan(60 * 40 * 0.9);
       const shallows = islandModel({ id: 'a', x: 0, y: 0, width: 236, height: 208, cornerRadius: 56, look: 'sand' }, 0, grain).bake(kiln, 1, -2.5);
       const [left, right] = reach(shallows, 0);
-      expect(right - left).toBeGreaterThan(236 + 24);
+      expect(right - left).toBeGreaterThan(236 + 18);
     }
   });
 

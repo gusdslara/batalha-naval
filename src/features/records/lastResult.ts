@@ -1,10 +1,15 @@
 import type { MatchRecord } from '../../api/contracts';
+import type { MatchFacts } from '../../game/simulation/summary';
+import type { MatchNews } from './captainLog';
 
 const KEY = 'pirate-battle:last-result:v1';
 
 export interface LastResult {
   record: MatchRecord;
   seed: number;
+  /** Missing in results stored by earlier versions. */
+  facts?: MatchFacts;
+  news?: MatchNews;
 }
 
 export function loadLastResult(): LastResult | null {

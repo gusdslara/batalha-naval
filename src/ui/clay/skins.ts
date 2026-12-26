@@ -247,7 +247,28 @@ const MODELLED: Partial<Record<IconName, Stamp>> = {
   // Only the middle ball flies ahead: three in a row would read as a list.
   iconFireLeft: (board) => ([[-3.5, -9.4], [-9, 0], [-3.5, 9.4]] as const).forEach(([x, y]) => shot(board, x, y, 4.7, 1)),
   iconFireRight: (board) => ([[3.5, -9.4], [9, 0], [3.5, 9.4]] as const).forEach(([x, y]) => shot(board, x, y, 4.7, -1)),
+  cardTwinBow: (board) => {
+    for (const s of [-1, 1]) {
+      coil(board, [s * 6.4, 4.4], [s * 6.4, 11], 3, GOLD, 240 + s);
+      ball(board, s * 6.4, -4, 5.8, IRON, 243 + s);
+    }
+  },
+  cardFullBattery: (board) => {
+    coil(board, [0, -9], [0, 9], 9, TIMBER, 250);
+    for (const s of [-1, 1]) for (const y of [-9, 0, 9]) ball(board, s * 10.6, y, 3.8, IRON, 251 + s + y);
+  },
+  cardRam: (board) => {
+    coil(board, [0, 6], [0, 12], 6, TIMBER, 256);
+    board.press((g) => fill(g, [[0, -14], [9.5, 8], [0, 4], [-9.5, 8]]), { ...SMALL_PIECE, edge: 4, color: IRON, seed: 257 });
+  },
+  cardTrailBarrel: (board) => {
+    coil(board, [0, -4.5], [0, 4.5], 18, TIMBER, 260);
+    for (const y of [-6, 6]) coil(board, [-7.6, y], [7.6, y], 3, IRON, 262 + y);
+  },
 };
+const IRON = 0xb6bdc9;
+const GOLD = 0xf5b92f;
+const TIMBER = 0xb8733f;
 
 /** Cannonball with rolled streaks behind it: `dir` 0 flies up, 1 flies left, -1 flies right. */
 function shot(board: Board, x: number, y: number, r: number, dir: -1 | 0 | 1) {
@@ -257,11 +278,16 @@ function shot(board: Board, x: number, y: number, r: number, dir: -1 | 0 | 1) {
   ball(board, x, y, r, SHOT, 220 + y);
 }
 
-const ICON_DYE: Partial<Record<IconName, number>> = { iconHeart: 0xde4335, iconScore: 0xf5b92f };
+const ICON_DYE: Partial<Record<IconName, number>> = {
+  iconHeart: 0xde4335, iconScore: GOLD, iconDash: BARK, iconCheck: 0x9bd765, fxRapid: GOLD, fxShield: IRON,
+  cardHotShot: 0xf2792b, cardHull: IRON, cardMagnet: 0xe04a3c, cardCarpenter: 0xe0a35c, cardPatchUp: 0xf3c9a0, cardBounty: GOLD,
+};
+/** The cards show their picture larger than the plates do. */
+const CARD_SHARPNESS = 1.5;
 
 async function bakeIcon(kiln: Kiln, name: IconName, seed: number, unit: number) {
   const half = ICON_SIZE / 2;
-  const board = new Board(kiln, ICON_SIZE, ICON_SIZE, unit, half, half);
+  const board = new Board(kiln, ICON_SIZE, ICON_SIZE, name.startsWith('card') ? unit * CARD_SHARPNESS : unit, half, half);
   const model = MODELLED[name];
   if (model) {
     model(board);

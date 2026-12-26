@@ -67,6 +67,7 @@ const CANNON: Record<string, string> = {
   Space: 'Fire bow cannon',
   KeyQ: 'Fire port broadside',
   KeyE: 'Fire starboard broadside',
+  ShiftLeft: 'Dash',
 };
 const HELM_KEYS = new Set(['KeyW', 'KeyA', 'KeyD']);
 /** Pull of the stick, as a share of its travel: a short pull only turns, a long one also sails (input/TouchHelm.ts). */
@@ -129,15 +130,12 @@ export async function releaseHelm(page: Page) {
   if (t) await liftFinger(t, 'helm');
 }
 
-/** Screen angle of a course given in the arena, however the field is drawn right now. */
-const onScreen = (s: GameState, angle: number) => angle + (s.view.turn * Math.PI) / 2;
-
 /** What the held steering keys mean on the stick: ahead, or a point well to one side of the bow. */
 async function steerWithHelm(page: Page, t: TouchState) {
   if (t.helmKeys.size === 0) return liftFinger(t, 'helm');
   const s = await state(page);
   const side = (t.helmKeys.has('KeyD') ? 1 : 0) - (t.helmKeys.has('KeyA') ? 1 : 0);
-  await pointHelm(page, onScreen(s, s.player.heading + side * 2), t.helmKeys.has('KeyW') ? FULL_SAIL : TURN_ONLY);
+  await pointHelm(page, s.player.heading + side * 2, t.helmKeys.has('KeyW') ? FULL_SAIL : TURN_ONLY);
 }
 
 /**
@@ -191,12 +189,31 @@ const KEY_FOR: Record<keyof BotKeys, string> = {
 /** Plays with the bot policy through real key presses until `until` returns true or the match ends. */
 export const BOT_DECISION_MS = 100;
 
+/** Takes one of the cards on the table, the way the device would: a tap or its number. */
+export async function takeCard(page: Page, index = 0) {
+  const cards = page.getByTestId('choice').getByRole('button');
+  await expect(cards.nth(index)).toBeVisible();
+  // The cards refuse an answer while they are falling, in the rules and on the screen.
+  await advance(page, 500);
+  await page.waitForTimeout(450);
+  if (await isTouch(page)) await cards.nth(index).tap();
+  else await page.keyboard.press(`Digit${index + 1}`);
+  await advance(page, 50);
+}
+
 export async function playWithBot(page: Page, maxMs: number, until?: (s: GameState) => boolean) {
   const held = new Set<string>();
   let elapsed = 0;
   let s = await state(page);
   const home = { x: s.config.arena.width / 2, y: s.config.arena.height / 2 };
   while (elapsed < maxMs && s.phase === 'running' && !(until?.(s) ?? false)) {
+    if (s.choice) {
+      for (const key of held) await release(page, key);
+      held.clear();
+      await takeCard(page);
+      s = await state(page);
+      continue;
+    }
     const keys = decide(s.player, s.enemies, home);
     for (const [control, key] of Object.entries(KEY_FOR) as Array<[keyof BotKeys, string]>) {
       if (keys[control] && !held.has(key)) {
@@ -223,7 +240,7 @@ export async function aimAt(page: Page, x: number, y: number, tolerance = 0.05) 
     const diff = wrap(course - s.player.heading);
     if (Math.abs(diff) <= tolerance) return touch ? releaseHelm(page) : undefined;
     if (touch) {
-      await pointHelm(page, onScreen(s, course), TURN_ONLY);
+      await pointHelm(page, course, TURN_ONLY);
       await advance(page, 50);
     } else {
       await hold(page, diff > 0 ? 'KeyD' : 'KeyA', Math.min(100, Math.max(1000 / 60, Math.abs(diff) * 300)));
@@ -253,11 +270,12 @@ export async function chooseScenario(page: Page, scenario: ScenarioId) {
 }
 
 /** Signed distance to a rounded-rect island (same maths as the simulation). */
-export function islandDistance(px: number, py: number, r: { x: number; y: number; width: number; height: number; cornerRadius: number }) {
+export function islandDistance(px: number, py: number, r: { x: number; y: number; width: number; height: number; cornerRadius: number; rotation?: number }) {
   const hw = r.width / 2 - r.cornerRadius;
   const hh = r.height / 2 - r.cornerRadius;
-  const qx = Math.abs(px - (r.x + r.width / 2)) - hw;
-  const qy = Math.abs(py - (r.y + r.height / 2)) - hh;
+  const [dx, dy, turn] = [px - (r.x + r.width / 2), py - (r.y + r.height / 2), r.rotation ?? 0];
+  const qx = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn)) - hw;
+  const qy = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn)) - hh;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r.cornerRadius;
 }
 

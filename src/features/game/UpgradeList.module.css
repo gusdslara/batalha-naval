@@ -1,0 +1,16 @@
+.list { margin: 0; padding: 4px; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.item { --disc: var(--disc-navy); width: 40px; height: 40px; display: grid; place-items: center; }
+.item b {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--disc-brass, var(--clay-brass)) center / 124% 124% no-repeat;
+  border-radius: 50%;
+}

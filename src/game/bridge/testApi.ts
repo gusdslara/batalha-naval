@@ -56,6 +56,14 @@ function snapshot(session: GameSession) {
     elapsedMs: round(elapsedMs(w)),
     remainingMs: round(remainingMs(w)),
     score: w.score,
+    /** Cards on the table: the rules wait, and `advance` moves nothing until one is taken. */
+    choice: w.choice ? { reason: w.choice.reason, options: [...w.choice.options], lock: w.choice.lock } : null,
+    upgrades: { ...w.upgrades },
+    level: w.progress.level,
+    multiplier: w.combo.multiplier,
+    ability: { cooldown: round(w.ability.cooldown), left: round(w.ability.left) },
+    pickups: w.pickups.map((p) => ({ id: p.id, kind: p.kind, x: round(p.x), y: round(p.y) })),
+    sites: w.sites.map((s) => ({ kind: s.kind, island: s.island, hp: s.hp })),
     kills: { ...w.kills },
     endReason: w.endReason,
     player: ship(w.player),
@@ -72,7 +80,7 @@ function snapshot(session: GameSession) {
       shooter: { attackRange: w.config.shooter.attackRange, maxHp: w.config.shooter.maxHp, damage: w.config.shooter.weapon.damage },
       minSpawnDistance: w.config.spawn.minDistanceFromPlayer,
     },
-    /** Placement of the arena on the canvas: CSS px per unit, quarter turns and centre. */
+    /** The window on the sea: CSS px per unit, and the rectangle of the field it shows. */
     view: session.view(),
     /** Player position on the canvas, in CSS px. */
     playerOnScreen: session.toScreen(w.player.x, w.player.y),

@@ -2,7 +2,8 @@
   import { appState } from '../../app/appState.svelte';
   import { i18n } from '../../i18n/index.svelte';
   import { createHistoryQuery } from '../../api/queries';
-  import type { MatchRecord } from '../../api/contracts';
+  import { rulesOf, type MatchRecord } from '../../api/contracts';
+  import { RULES_VERSION } from '../../game/config/gameplay';
   import { formatDate, formatDuration } from '../../ui/format';
   import LogPage from './LogPage.svelte';
   import { PAGE_SIZE } from './pageSize';
@@ -30,7 +31,10 @@
           <td class={styles.number}>{row.score}</td>
           <td class={styles.number}>{formatDuration(row.durationMs)}</td>
           <td>{row.endReason === 'time_up' ? i18n.t.leaderboard.timeUp : i18n.t.leaderboard.sunk}</td>
-          <td class={styles.whole}>{row.config.sessionTimeSec}s / {row.config.spawnIntervalSec}s</td>
+          <td class={styles.whole}>
+            {row.config.sessionTimeSec}s / {row.config.spawnIntervalSec}s
+            {#if rulesOf(row) !== RULES_VERSION}<small class={styles.oldRules}>{i18n.t.leaderboard.oldRules}</small>{/if}
+          </td>
         </tr>
       {/each}
     </tbody>

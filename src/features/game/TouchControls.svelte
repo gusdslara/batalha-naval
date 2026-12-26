@@ -19,12 +19,13 @@
     (view) => (helmView = view),
   );
 
-  const running = $derived(hud.phase === 'running');
+  const running = $derived(hud.phase === 'running' && hud.choice === null);
 
   const guns = $derived([
     { control: 'fireLeft', icon: icons.iconFireLeft, slot: 'left', label: i18n.t.controls.ariaFireLeft },
     { control: 'fireFront', icon: icons.iconFireFront, slot: 'front', label: i18n.t.controls.ariaFireFront },
     { control: 'fireRight', icon: icons.iconFireRight, slot: 'right', label: i18n.t.controls.ariaFireRight },
+    { control: 'ability', icon: icons.iconDash, slot: 'dash', label: i18n.t.controls.ariaDash },
   ] as const);
 
   const arrows = [

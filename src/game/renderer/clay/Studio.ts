@@ -9,8 +9,11 @@ import { FORCE_WEBGL, quality } from './quality';
 const HALF_FOV = 12;
 /** One warm lamp at the top left, low enough to rake over every dent. */
 const LAMP = new Vector3(-0.6, 0.66, -0.48).normalize();
-/** Sea beyond the view, for camera shake. */
-const BLEED = 60;
+/** Sea beyond the view, for camera shake and for the steps in which the sea follows (at least one cell). */
+const BLEED = 70;
+/** Directions in the shadow map. */
+const ACROSS = new Vector3(0, 1, 0).cross(LAMP).normalize();
+const ALONG = LAMP.clone().cross(ACROSS);
 
 /** Visible part of stage space: origin at the arena centre, axes along the screen, world units. */
 export interface StageView {
@@ -118,29 +121,49 @@ export class Studio {
     const width = view.right - view.left;
     const height = view.bottom - view.top;
     this.height = height / 2 / Math.tan((HALF_FOV * Math.PI) / 180);
-    this.middle.x = (view.left + view.right) / 2;
-    this.middle.z = (view.top + view.bottom) / 2;
     const { camera, lamp } = this;
     camera.aspect = width / height;
     camera.near = this.height - 220;
     camera.far = this.height + 700;
     camera.updateProjectionMatrix();
-    uSea.value.set(view.left - BLEED, view.top - BLEED, width + BLEED * 2, height + BLEED * 2);
+    uSea.value.z = width + BLEED * 2;
+    uSea.value.w = height + BLEED * 2;
     // Shadow camera around the corners of the view, seen from the lamp.
-    const across = new Vector3(0, 1, 0).cross(LAMP).normalize();
-    const along = LAMP.clone().cross(across);
     const reach = (axis: Vector3) => (Math.abs(axis.x) * width) / 2 + (Math.abs(axis.z) * height) / 2 + 50;
-    const far = Math.hypot(width, height) / 2 + 120;
-    lamp.target.position.set(this.middle.x, 0, this.middle.z);
-    lamp.position.copy(LAMP).multiplyScalar(far).add(lamp.target.position);
+    const far = (this.throw = Math.hypot(width, height) / 2 + 120);
     const c = lamp.shadow.camera;
-    c.right = reach(across);
+    c.right = reach(ACROSS);
     c.left = -c.right;
-    c.top = reach(along);
+    c.top = reach(ALONG);
     c.bottom = -c.top;
     c.near = 1;
     c.far = far * 2;
     c.updateProjectionMatrix();
+    this.look((view.left + view.right) / 2, (view.top + view.bottom) / 2);
+  }
+
+  /** Distance from the lamp to the middle of the table. */
+  private throw = 1;
+
+  /** Slides the table under the camera: same view, other middle. Cheap enough for every frame. */
+  look(x: number, z: number) {
+    const { lamp, middle } = this;
+    middle.x = x;
+    middle.z = z;
+    // The sheets of sea are cut into cells: they follow by whole cells, or their edges would crawl.
+    const { z: width, w: height } = uSea.value;
+    const [cellX, cellZ] = [width / quality.sea, height / quality.sea];
+    uSea.value.x = Math.round((x - width / 2) / cellX) * cellX;
+    uSea.value.y = Math.round((z - height / 2) / cellZ) * cellZ;
+    // The same goes for the texels of the shadow map.
+    const { left, right, top, bottom } = lamp.shadow.camera;
+    const size = quality.shadow || 1;
+    const [stepA, stepB] = [(right - left) / size, (top - bottom) / size];
+    const a = Math.round((ACROSS.x * x + ACROSS.z * z) / stepA) * stepA;
+    const b = Math.round((ALONG.x * x + ALONG.z * z) / stepB) * stepB;
+    const c = LAMP.x * x + LAMP.z * z;
+    lamp.target.position.set(0, 0, 0).addScaledVector(ACROSS, a).addScaledVector(ALONG, b).addScaledVector(LAMP, c);
+    lamp.position.copy(LAMP).multiplyScalar(this.throw).add(lamp.target.position);
     this.shake(0, 0);
   }
 

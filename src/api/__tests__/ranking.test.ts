@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { compareRanking, type MatchRecord } from '../contracts';
-import { insertMatch, queryHistory, queryRanking, resetDb } from '../../mocks/db';
+import { compareRanking, type MatchRecord, type MatchStats } from '../contracts';
+import { DEFAULT_GAMEPLAY, RULES_VERSION, scoreCeiling } from '../../game/config/gameplay';
+import { faultOf } from '../../mocks/checkRecord';
+import { buildFixtures, insertMatch, queryHistory, queryRanking, resetDb } from '../../mocks/db';
 
 const record = (patch: Partial<MatchRecord>): MatchRecord => ({
   matchId: 'm',
@@ -11,6 +13,7 @@ const record = (patch: Partial<MatchRecord>): MatchRecord => ({
   durationMs: 60_000,
   endReason: 'time_up',
   config: { sessionTimeSec: 90, spawnIntervalSec: 2.5 },
+  rulesVersion: RULES_VERSION,
   ...patch,
 });
 
@@ -48,5 +51,44 @@ describe('mock server', () => {
     expect(otherSetup.items.some((e) => e.matchId === 'mine')).toBe(false);
     expect(otherSetup.totalPages).toBeGreaterThan(1);
     expect(otherSetup.items.map((e) => e.rank)).toEqual(otherSetup.items.map((_, i) => i + 1));
+  });
+
+  test('scores made under older rules stay in the history, out of the ranking', () => {
+    insertMatch(record({ matchId: 'old', playerId: 'me', score: 14, rulesVersion: undefined }));
+    insertMatch(record({ matchId: 'new', playerId: 'me', score: 900 }));
+    const config = { sessionTimeSec: 90, spawnIntervalSec: 2.5 };
+    expect(queryRanking(config, 1, 10).items.map((e) => e.matchId)).toEqual(['new']);
+    expect(queryRanking(config, 1, 10, 1).items.map((e) => e.matchId)).toEqual(['old']);
+    expect(queryHistory('me', 1, 10).totalItems).toBe(2);
+  });
+
+  test('the made-up captains have scores a match can reach', () => {
+    for (const r of buildFixtures()) {
+      expect(r.score).toBeGreaterThan(0);
+      expect(r.score).toBeLessThan(scoreCeiling(r.config));
+    }
+  });
+});
+
+describe('what the server refuses', () => {
+  const stats: MatchStats = { kills: { chaser: 4, shooter: 2, sloop: 0, mortar: 0, galleon: 0 }, elites: 0, forts: 0, chests: 1, objectives: 1, cards: ['hull'], bestMultiplier: 3, level: 2, boss: false };
+  const honest = record({ score: 200, durationMs: 90_000, stats });
+
+  test('a record that adds up is taken, and one of the old rules is left alone', () => {
+    expect(faultOf(honest)).toBeNull();
+    expect(faultOf({ ...honest, score: 21, rulesVersion: undefined, stats: undefined })).toBeNull();
+  });
+
+  test('records that contradict themselves are not', () => {
+    expect(faultOf({ ...honest, rulesVersion: 99 })).toBe('unknown_rules');
+    expect(faultOf({ ...honest, config: { sessionTimeSec: 9000, spawnIntervalSec: 3 } })).toBe('bad_config');
+    expect(faultOf({ ...honest, durationMs: 91_000 })).toBe('bad_duration');
+    expect(faultOf({ ...honest, durationMs: 40_000 })).toBe('bad_duration'); // the bell rang early?
+    expect(faultOf({ ...honest, endReason: 'destroyed', durationMs: 40_000 })).toBeNull();
+    expect(faultOf({ ...honest, score: 1.5 })).toBe('bad_score');
+    expect(faultOf({ ...honest, score: scoreCeiling(honest.config) + 1 })).toBe('bad_score');
+    const all = stats.kills.chaser * DEFAULT_GAMEPLAY.score.values.chaser + stats.kills.shooter * DEFAULT_GAMEPLAY.score.values.shooter;
+    expect(faultOf({ ...honest, score: all * DEFAULT_GAMEPLAY.score.combo.maxMultiplier + 5000 })).toBe('bad_score');
+    expect(faultOf({ ...honest, stats: undefined })).toBe('bad_stats');
   });
 });

@@ -1,9 +1,24 @@
+import type { ChoiceId, EnemyKind } from '../game/config/gameplay';
+
 /** Shared REST contracts between the Axios client and the MSW handlers. */
 export type EndReason = 'time_up' | 'destroyed';
 
 export interface MatchConfig {
   sessionTimeSec: number;
   spawnIntervalSec: number;
+}
+
+/** What the match was made of: enough to check the score against, and to tell the story later. */
+export interface MatchStats {
+  kills: Record<EnemyKind, number>;
+  elites: number;
+  forts: number;
+  chests: number;
+  objectives: number;
+  cards: ChoiceId[];
+  bestMultiplier: number;
+  level: number;
+  boss: boolean;
 }
 
 export interface MatchRecord {
@@ -17,7 +32,14 @@ export interface MatchRecord {
   durationMs: number;
   endReason: EndReason;
   config: MatchConfig;
+  /** Rules the score was made under. Records from before it existed count as 1. */
+  rulesVersion?: number;
+  /** The sea and the draws of the match. */
+  seed?: number;
+  stats?: MatchStats;
 }
+
+export const rulesOf = (record: Pick<MatchRecord, 'rulesVersion'>) => record.rulesVersion ?? 1;
 
 export interface SubmitMatchResponse {
   record: MatchRecord;
@@ -48,6 +70,7 @@ export interface RankingQuery {
   pageSize: number;
   sessionTimeSec: number;
   spawnIntervalSec: number;
+  rulesVersion: number;
 }
 
 export interface HistoryQuery {

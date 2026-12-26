@@ -33,12 +33,13 @@
     { keys: ['A', 'D'], action: i18n.t.controls.turnPortStarboard },
     { keys: [i18n.t.controls.keySpace], action: i18n.t.controls.bowCannon },
     { keys: ['Q', 'E'], action: i18n.t.controls.broadsides },
+    { keys: [i18n.t.controls.keyShift, 'K'], action: i18n.t.controls.dash },
     { keys: ['P', 'Esc'], action: i18n.t.controls.pause },
   ]);
 
   const touch = $derived([
     { art: [icons.iconTurnLeft, icons.iconForward, icons.iconTurnRight], action: i18n.t.controls.touchHelm },
-    { art: [icons.iconFireLeft, icons.iconFireFront, icons.iconFireRight], action: i18n.t.controls.touchCannons },
+    { art: [icons.iconFireLeft, icons.iconFireFront, icons.iconFireRight, icons.iconDash], action: i18n.t.controls.touchCannons },
   ]);
 </script>
 
@@ -76,7 +77,7 @@
   <p class={`${styles.extraHint} ${styles.mouseOnly}`}>{i18n.t.controls.mouseHint}</p>
   {#if gamepadConnected}
     <ul class={styles.padOnly}>
-      {#each [i18n.t.controls.gamepadMove, i18n.t.controls.gamepadBow, i18n.t.controls.gamepadBroadsides, i18n.t.controls.gamepadPause] as line (line)}
+      {#each [i18n.t.controls.gamepadMove, i18n.t.controls.gamepadBow, i18n.t.controls.gamepadBroadsides, i18n.t.controls.gamepadDash, i18n.t.controls.gamepadPause] as line (line)}
         <li>{line}</li>
       {/each}
     </ul>

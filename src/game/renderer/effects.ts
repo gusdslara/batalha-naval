@@ -1,6 +1,6 @@
-import type { ClayKit } from './clay/ClayKit';
 import type { SmallName } from './clay/models';
 import { PRESENT_FPS } from './stage';
+import type { Table } from './table';
 
 interface Bit extends Required<Omit<EmitOptions, 'frames'>> {
   frames: readonly SmallName[] | null;
@@ -41,12 +41,6 @@ export interface EmitOptions {
 const BEAT = 1 / PRESENT_FPS;
 /** Share of the life after which a piece starts to shrink. */
 const SHRINK_FROM = 0.5;
-
-/** Where a field point lies on the stage, and how far the field is turned. */
-export interface FieldPlace {
-  toStage: (x: number, y: number) => { x: number; y: number };
-  turn: number;
-}
 
 /**
  * Bits of clay that somebody moves by hand: they change place, size and shape only on the 12 fps
@@ -103,19 +97,19 @@ export class BitSystem {
     }
   }
 
-  draw(kit: ClayKit, field: FieldPlace) {
+  draw({ kit, shows }: Table) {
     for (const p of this.active) {
+      if (!shows(p.x, p.y, 60)) continue;
       const age = p.maxLife - p.life;
       const t = age / p.maxLife;
       const frame = p.frames ? p.frames[Math.min(p.frames.length - 1, Math.round(age / BEAT))]! : p.piece;
       const gone = p.shrink && t > SHRINK_FROM ? (t - SHRINK_FROM) / (1 - SHRINK_FROM) : 0;
       const size = (p.scaleFrom + (p.scaleTo - p.scaleFrom) * t) * (1 - gone * gone * 0.85);
-      const at = field.toStage(p.x, p.y);
       kit.piece(frame)?.put({
-        x: at.x,
+        x: p.x,
         y: p.h,
-        z: at.y,
-        turn: p.rotation + field.turn,
+        z: p.y,
+        turn: p.rotation,
         pitch: p.tumble * age,
         size,
         stretch: [1, p.flat, 1],

@@ -5,6 +5,7 @@
   --gap: var(--ctl-gap, clamp(6px, 2vmin, 12px));
   --side: var(--ctl-side, clamp(48px, 14.5vmin, 72px));
   --bow: var(--ctl-bow, calc(var(--side) * 1.16));
+  --dash: var(--ctl-dash, max(44px, calc(var(--side) * 0.86)));
   --stick: var(--ctl-stick, clamp(104px, 30vmin, 156px));
   display: none;
 }
@@ -69,6 +70,7 @@
 
 /* The gaps between the cannons let taps through to the sea. */
 .cluster {
+  position: relative;
   display: flex;
   flex: none;
   gap: var(--gap);
@@ -95,6 +97,14 @@
   width: var(--bow);
   height: var(--bow);
   margin-bottom: calc(var(--side) / 2);
+}
+/* The dash sits above the right broadside: the same thumb reaches it without leaving the cannons. */
+.button[data-control='ability'] {
+  position: absolute;
+  right: calc((var(--side) - var(--dash)) / 2);
+  bottom: calc(var(--side) + var(--gap));
+  width: var(--dash);
+  height: var(--dash);
 }
 .button img { width: 52%; height: 52%; }
 .button:active { translate: 0 3px; }

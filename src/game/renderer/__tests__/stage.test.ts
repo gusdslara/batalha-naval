@@ -1,104 +1,75 @@
 import { describe, expect, test } from 'bun:test';
-import { planArena } from '../../config/arena';
-import type { ViewportInfo } from '../../config/controlLayout';
+import { planWorld, VIEW_AREA } from '../../config/arena';
 import { VIEWPORTS } from '../../config/__tests__/viewports';
-import { fieldRotation, labelScaleFor, placeArena, screenToFieldAngle, toField, toStage, turnDirection, turnVector, type Turn } from '../stage';
+import { FollowCamera, labelScaleFor, placeView } from '../stage';
 
-const TURNS: readonly Turn[] = [0, 1, -1];
-const rect = (width: number, height: number) => ({ width, height });
-/** The same device after a quarter turn. */
-const rotated = ({ width, height }: ViewportInfo) => rect(height, width);
+const sea = planWorld(7);
+const ship = (x: number, y: number, heading = 0, speed = 0) => ({ x, y, heading, speed });
 
-describe('placeArena', () => {
-  test.each(VIEWPORTS.map(([name, view]) => ({ name, view })))('$name: upright, centred and on the whole screen', ({ view }) => {
-    const arena = planArena(view);
-    const place = placeArena(view, arena);
-    expect(place.turn).toBe(0);
-    expect(arena.width * place.scale).toBeLessThanOrEqual(view.width + 1e-6);
-    expect(arena.height * place.scale).toBeLessThanOrEqual(view.height + 1e-6);
-    expect(place.cx).toBeCloseTo(view.width / 2);
-    expect(place.cy).toBeCloseTo(view.height / 2);
+describe('placeView', () => {
+  test.each(VIEWPORTS.map(([name, view]) => ({ name, view })))('$name: fills the screen, and shows as much open sea as any other', ({ view }) => {
+    const place = placeView(view, sea);
+    expect(place.width * place.scale).toBeCloseTo(view.width);
+    expect(place.height * place.scale).toBeCloseTo(view.height);
+    const aspect = view.width / view.height;
+    if (aspect >= 9 / 21 && aspect <= 21 / 9) expect(place.width * place.height).toBeCloseTo(VIEW_AREA, -2);
   });
 
-  test.each(VIEWPORTS.filter(([, v]) => v.touch).map(([name, view]) => ({ name, view })))('$name: turning the device keeps the scale and the field fits', ({ view }) => {
-    const arena = planArena(view);
-    const before = placeArena(view, arena);
-    const after = placeArena(rotated(view), arena, 0, 1);
-    const ratio = Math.max(arena.width / arena.height, arena.height / arena.width);
-    // Near-square screens gain nothing from a turn.
-    if (ratio < 1.15) return expect(after.turn).toBe(0);
-    expect(after.turn).toBe(1);
-    expect(after.scale / before.scale).toBeCloseTo(1); // nothing shrinks, with a notch or without
-    // And back again.
-    expect(placeArena(view, arena, after.turn).turn).toBe(0);
-  });
-
-  test('a near-square view does not flicker between turned and upright', () => {
-    const arena = { width: 1280, height: 720 };
-    expect(placeArena(rect(1000, 1080), arena).turn).toBe(0);
-    expect(placeArena(rect(1000, 1600), arena, 0, -1).turn).toBe(-1);
-    expect(placeArena(rect(1000, 1600), arena, 0, 1).turn).toBe(1);
-    // Once turned it keeps its direction until upright is really better.
-    expect(placeArena(rect(1000, 1080), arena, 1, -1).turn).toBe(1);
-    expect(placeArena(rect(1001, 1000), arena, 1).turn).toBe(0);
+  test('a small sea is shown whole, in the middle', () => {
+    const place = placeView({ width: 1000, height: 1000 }, { width: 1280, height: 720 });
+    expect(place.width).toBeCloseTo(1280);
+    expect(place.left).toBeCloseTo(0);
+    expect(place.top + place.height / 2).toBeCloseTo(360);
   });
 });
 
-describe('field, stage and screen', () => {
-  const arena = { width: 653, height: 1411 };
+describe('FollowCamera', () => {
+  const view = { width: 1280, height: 720 };
+  const middle = sea.width / 2;
 
-  test('toField undoes toStage for every turn', () => {
-    for (const turn of TURNS) {
-      for (const [x, y] of [[0, 0], [653, 1411], [120.5, 900], [-30, 77]] as const) {
-        const p = toStage(arena, turn, x, y);
-        const back = toField(arena, turn, p.x, p.y);
-        expect(back.x).toBeCloseTo(x, 9);
-        expect(back.y).toBeCloseTo(y, 9);
-      }
+  test('looks ahead of the bow, and swings round slowly when the ship turns', () => {
+    const camera = new FollowCamera();
+    const east = camera.centre(sea, view, ship(middle, middle, 0, 150), 0);
+    expect(east.x).toBeGreaterThan(middle + 20);
+    expect(east.y).toBeCloseTo(middle);
+    const soon = camera.centre(sea, view, ship(middle, middle, Math.PI, 150), 1 / 60);
+    expect(Math.abs(soon.x - east.x)).toBeLessThan(10);
+    let later = soon;
+    for (let i = 0; i < 240; i++) later = camera.centre(sea, view, ship(middle, middle, Math.PI, 150), 1 / 60);
+    expect(later.x).toBeLessThan(middle - 20);
+  });
+
+  test('is bolted to the ship: the hull does not swim on the screen', () => {
+    const camera = new FollowCamera();
+    const a = camera.centre(sea, view, ship(middle, middle, 0.4, 150), 0);
+    const b = camera.centre(sea, view, ship(middle + 37, middle + 12, 0.4, 150), 1 / 60);
+    expect(b.x - a.x).toBeCloseTo(37, 5);
+    expect(b.y - a.y).toBeCloseTo(12, 5);
+  });
+
+  test('time that stands still does not move it, and settle() starts afresh', () => {
+    const camera = new FollowCamera();
+    const a = camera.centre(sea, view, ship(middle, middle, 0, 150), 0);
+    expect(camera.centre(sea, view, ship(middle, middle, 2, 150), 0)).toEqual(a);
+    camera.settle();
+    expect(camera.centre(sea, view, ship(middle, middle, Math.PI, 150), 0).x).toBeLessThan(middle);
+  });
+
+  test('never shows much of what lies past the limit of the sea', () => {
+    const camera = new FollowCamera();
+    for (const [x, y] of [[0, 0], [sea.width, sea.height], [0, sea.height]] as const) {
+      camera.settle();
+      const c = camera.centre(sea, view, ship(x, y, 0, 0), 0);
+      expect(c.x - view.width / 2).toBeGreaterThan(-200);
+      expect(c.x + view.width / 2).toBeLessThan(sea.width + 200);
+      expect(c.y - view.height / 2).toBeGreaterThan(-200);
+      expect(c.y + view.height / 2).toBeLessThan(sea.height + 200);
     }
   });
+});
 
-  test('toStage is the rotation the renderer applies to the field', () => {
-    for (const turn of TURNS) {
-      const a = fieldRotation(turn);
-      const p = toStage(arena, turn, 500, 200);
-      const [dx, dy] = [500 - arena.width / 2, 200 - arena.height / 2];
-      expect(p.x).toBeCloseTo(dx * Math.cos(a) - dy * Math.sin(a), 9);
-      expect(p.y).toBeCloseTo(dx * Math.sin(a) + dy * Math.cos(a), 9);
-    }
-  });
-
-  test('a ship that follows the stick moves on screen where the stick points', () => {
-    for (const turn of TURNS) {
-      for (let angle = -Math.PI; angle < Math.PI; angle += 0.3) {
-        const heading = screenToFieldAngle(angle, turn);
-        const from = toStage(arena, turn, 300, 300);
-        const to = toStage(arena, turn, 300 + Math.cos(heading) * 10, 300 + Math.sin(heading) * 10);
-        expect(to.x - from.x).toBeCloseTo(Math.cos(angle) * 10, 9);
-        expect(to.y - from.y).toBeCloseTo(Math.sin(angle) * 10, 9);
-        expect(Math.abs(heading)).toBeLessThanOrEqual(Math.PI + 1e-9);
-      }
-    }
-  });
-
-  test('turnVector keeps "up" up: smoke, shadows and flames', () => {
-    for (const turn of TURNS) {
-      const up = turnVector(turn, 0, -1);
-      const from = toStage(arena, turn, 100, 100);
-      const to = toStage(arena, turn, 100 + up.x, 100 + up.y);
-      expect(to.x - from.x).toBeCloseTo(0, 9);
-      expect(to.y - from.y).toBeCloseTo(-1, 9);
-    }
-  });
-
-  test('the field turns against the device, from any starting angle', () => {
-    expect([turnDirection(0, 90), turnDirection(0, 270), turnDirection(90, 0), turnDirection(270, 0), turnDirection(180, 90)]).toEqual([-1, 1, 1, -1, 1]);
-    expect(turnDirection(0, 0)).toBe(-1);
-  });
-
-  test('bars and digits grow on small screens only', () => {
-    expect(labelScaleFor(1.2)).toBe(1);
-    expect(labelScaleFor(0.5)).toBeCloseTo(1.4);
-    expect(labelScaleFor(0.3)).toBe(1.5);
-  });
+test('bars and digits grow on small screens only', () => {
+  expect(labelScaleFor(1.2)).toBe(1);
+  expect(labelScaleFor(0.5)).toBeCloseTo(1.4);
+  expect(labelScaleFor(0.3)).toBe(1.5);
 });

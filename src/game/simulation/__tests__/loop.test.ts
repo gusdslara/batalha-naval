@@ -32,7 +32,7 @@ test.each([60, 90, 144])('at %i Hz ships that survive the match lie still once t
   const world = createWorld(createMatchConfig({ sessionTimeSec: 60, spawnIntervalSec: 5 }, { playerMaxHp: 1e6 }), 3);
   const loop = new FixedStepLoop(() => {
     if (world.phase === 'ended') stepWrecks(world);
-    else stepWorld(world, { ...EMPTY_INPUT, steer: { heading: (world.tick / 40) % 6, thrust: 1 } });
+    else stepWorld(world, { ...EMPTY_INPUT, choose: 0, steer: { heading: (world.tick / 40) % 6, thrust: 1 } });
   });
   const drawn: Array<Array<{ x: number; y: number }>> = [];
   for (let frame = 0; frame < hz * 62; frame++) {

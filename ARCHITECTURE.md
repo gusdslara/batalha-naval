@@ -6,7 +6,7 @@ This document explains how Pirate Battle is put together and why. The guiding ru
 flowchart LR
   subgraph Browser
     Input["InputController\nkeyboard, mouse, gamepad, stick → InputState"] --> Session
-    Plan["layoutControls() + planArena()\nscreen → controls and arena"] --> Config
+    Plan["planWorld(seed)\nthe sea of the match"] --> Config
     Config["GameplayConfig snapshot"] --> Session
     subgraph Session["GameSession (one match)"]
       Loop["FixedStepLoop\n60 Hz accumulator"] --> World["World / stepWorld()\npure TS, seeded PRNG"]
@@ -37,16 +37,18 @@ flowchart LR
 | UI | `src/features`, `src/ui`, `src/app` | Store snapshots, commands (`pause`, `resume`, `setTouchControl`) | Three.js objects, per-frame data |
 | Data | `src/api`, `src/mocks`, `src/features/records` | contracts | gameplay |
 
-## 2. Any screen: arena, controls and turning
+## 2. Any screen: one sea, a window on it, and the controls
 
-The sea has to reach all four edges of any screen, and nothing important may hide under a thumb or a notch. Everything starts from one description of the screen, `ViewportInfo` (size, safe-area insets, touch or not), read by `readViewport()`.
+The sea of a match is 2880 × 2880 units and comes from the seed alone, so it is the same on a phone and on a wide monitor. The screen is only a window on it. That window has to reach all four edges, and nothing important may hide under a thumb or a notch.
 
-1. **`layoutControls(view)`** is the only source of HUD and touch-control geometry. It returns the safe rectangle, the areas of the HUD groups, stick and cannons, and their sizes. `controlVars()` hands the sizes to the stylesheets as `--ctl-*` variables, so CSS and arena can never disagree. All safe-area insets go through the `--safe-*` variables of `theme.css`. Below 320 px (folded phones) the controls shrink under their usual minimums. On large windows without touch `uiScale()` lets plates, menus and dialogs grow up to 1.8 times, along with the sea; the stylesheets use it as `zoom: var(--ui)`.
-2. **`planArena(view)`** gives the arena the aspect ratio of the **whole** screen (1:3.6 to 3.6:1), notch included, so ships sail up to every edge; only the HUD and the controls stay in the safe area. It always has the same **area** (1280 × 720 units), so enemy density and scores stay comparable. The four islands keep clear of the HUD, the thumbs and the player's first course north. 1280 × 720 without touch gives the classic layout.
-3. The plan is made **once, when the match starts**, and frozen in the match config. It is a rule of that match: changing it in combat would move islands and limits under the ships.
-4. **`placeArena()`** (`renderer/stage.ts`) fits that arena into the screen of the moment. The sea is always drawn over the whole canvas, also outside the arena. Where the arena limit lies well inside the screen (a resized window), a clay rope marks it.
+1. **`layoutControls(view)`** is the only source of HUD and touch-control geometry. It returns the safe rectangle, the areas of the HUD groups, stick and cannons, and their sizes. `controlVars()` hands the sizes to the stylesheets as `--ctl-*` variables, so CSS and renderer can never disagree. All safe-area insets go through the `--safe-*` variables of `theme.css`. Below 320 px (folded phones) the controls shrink under their usual minimums. On large windows without touch `uiScale()` lets plates, menus and dialogs grow up to 1.8 times, along with the sea; the stylesheets use it as `zoom: var(--ui)`.
+2. **`planView(screen)`** (`config/arena.ts`) gives every screen the same **area** of sea (1280 × 720 units) in its own shape, so nobody sees more by owning another device. `placeView()` (`renderer/stage.ts`) turns it into the rectangle of the field that the canvas shows.
+3. **`FollowCamera`** is bolted to the ship: the hull stays still on the screen and the sea passes under it. Only the look ahead of the bow swings round slowly. Near the limit of the sea, which a clay rope marks, the view is held back.
+4. **The compass** (`renderer/compass.ts`) lays clay signs along the edge of the view for what lies outside it: ports, chests, forts, the galleon, enemies close by. It keeps out of the rectangles of the HUD and the controls.
 
-**Turning the device.** When a quarter turn makes the arena clearly larger (15 %), the *field* is drawn turned by 90°. The arena stays the same and still fills the screen. Three spaces keep this simple: *field* (simulation), *stage* (origin at the arena centre, axes along the screen) and *canvas* (CSS pixels). Sea, islands, bars and text live in stage space and stay upright; ships, shots and effects live in the turned field. The simulation never knows. The direction stick gives an angle on *screen*, which `screenToFieldAngle()` converts on every step, so pointing right always sails right. The match pauses with the reason `orientation`, because the player has to find the controls again. Resizing a desktop window only re-places the arena.
+**Turning the device** changes the window, never the match: same scale, same sea, upright picture. While fingers steer, the match pauses with the reason `orientation`, because the player has to find the controls again. Resizing a desktop window only re-places the view. Field, scene and course of the direction stick share one set of axes, so pointing right always sails right.
+
+The menu shows a small sea of its own behind the panel, planned for the shape of the screen by `planArena(view)`.
 
 ## 3. Svelte and Three.js
 
@@ -55,7 +57,7 @@ The sea has to reach all four edges of any screen, and nothing important may hid
 - **Sizing and density**: the canvas always has the size of its host, the full viewport. It is added to the page only after its first picture is drawn, because an undrawn canvas is black, and only after its shaders are compiled. Its resolution follows `devicePixelRatio`, capped by the quality tier (at most 2, and 3 million pixels), so large dense screens lose sharpness before they lose frames. A resize draws at once instead of showing an empty frame, and the clear colour is the colour of the sea.
 - **No per-frame UI updates**: the simulation pushes to `Store<HudState>` only when a displayed value changes (score, whole seconds, HP, weapon ready, phase, covered controls). The reload rings are CSS animations keyed by a "fire serial".
 - **Screen state** lives in one runes class (`app/appState.svelte.ts`); translations in another (`i18n/index.svelte.ts`).
-- **Menus** use the same renderer at 12 fps as a living backdrop, with the arena plan of the next match. So its islands and models are normally ready before the player presses *Play*.
+- **Menus** use the same renderer at 12 fps as a living backdrop, and model the islands of the next sea meanwhile (`game/nextSea.ts`), so they are normally ready before the player presses *Play*.
 
 ## 4. Simulation loop
 
@@ -78,7 +80,19 @@ The sea has to reach all four edges of any screen, and nothing important may hid
 - **Shooter**: approaches until `preferredRange`, slows down and keeps its bow on the player. The last 0.6 s of its reload (`SHOOTER_WINDUP_SEC`) is the aim: it only runs while the player is in `attackRange`, roughly ahead (`aimTolerance`) and in line of sight. The renderer shows it as a red line of pellets and a tightening reticle, so no shot comes without a warning.
 - **Stuck enemies** (`navigation.ts`): local steering can come to rest behind an island. An enemy that makes no headway takes a detour along corner waypoints around the islands, computed once per arena, until its way is clear again.
 - **Spawner**: first spawn after 1.5 s, then every *spawn time*. The first two spawns are Chaser then Shooter (both types guaranteed early), later ones are weighted. Positions are sampled near the arena rim, rejected if closer than 380 u to the player, overlapping an island or another ship; if no safe point exists the spawner retries next step. At most 8 enemies alive.
-- **Scoring**: only `destroyEnemy(…, byPlayer = true)` increments the score, and only on the alive → destroyed transition, so wrecks can't be scored twice and rams never score.
+- **Scoring**: only `destroyEnemy(…, byPlayer = true)` adds points, and only on the alive → destroyed transition, so wrecks can't be scored twice and rams never score. See 5b for the values and the chain.
+
+## 5b. Rules v2: open sea, powers and progress
+
+`RULES_VERSION = 2` in `config/gameplay.ts`. Everything below is pure, seeded and tested; the renderer, the HUD and the sounds only listen to its events.
+
+- **A sea larger than the screen** (`config/worldgen.ts`, `planWorld(seed)`): 2880 × 2880 units, the same for every screen, made from the seed alone. Islands are turned rounded rectangles (`rotation`), of three looks and four kinds: plain, **fort** (shoots, can be broken), **port** (mends a slow ship in its harbour, limited stock) and **volcano** (erupts on a timer, bombs hurt everybody). Convex islands with at least `WORLD_GEN.channel` of water between them cannot enclose a basin; a flood of the chart proves it for each sea, and a generation that fails is thrown away. `planArena(view)` stays for the menu backdrop and the classic arena.
+- **View and camera** (`config/arena.ts`): `planView(screen)` gives every screen the same area of sea in its own shape, `frameCamera(arena, view, ship)` the point the view belongs at (a little ahead of the bow, held back at the limit). Enemies appear on a ring that no usual view reaches (`inAnyFairView`).
+- **Courses** (`navigation.ts`): a 24-unit chart of the water and a flood from the player's cell, kept per arena; `nextWaypoint` walks it downhill and keeps the farthest point with a clear straight run. Enemies read it every 12 steps, taking turns.
+- **Step order**: previous poses → player (reload, dash, steering, movement, firing) → enemies (AI, movement, a charging Chaser that runs aground) → wrecks → contacts (ram, Chaser, separation) → forts, ports, volcanoes → projectiles → bombs → barrels → fires → pickups → timed powers → carpenter → chain → director → tick++ → warnings → end, or the cards.
+- **Choosing a card** is a phase of the world (`'choosing'`): `stepWorld` only reads `InputState.choose`, nothing moves and `tick` stands still, so reading costs no match time and the clock of the ranking stays honest. The first `xp.choiceLockSteps` steps ignore the answer, so a held cannon key never picks blind.
+- **Modules**: `ships.ts` (hulls, steering, movement), `enemies.ts` (the five kinds), `combat.ts` (damage, sinking, blasts), `sites.ts` (forts, ports, volcanoes, bombs, barrels), `pickups.ts` (coins, crates, chests, timed powers), `progress.ts` (levels, cards, the ship a build makes), `scoring.ts` (points, chain, orders of the day), `director.ts` (beats, peaks and breathers, elites, the galleon, mercy crates, the leash), `summary.ts` (what a finished match was) and `config/progression.ts` (the captain's log kept between matches).
+- **Bots and reports**: `simulation/__tests__/bots.ts` plays whole matches through `InputState`; `scripts/balance.ts` prints their numbers, `scripts/perf-probe.ts` the cost of a step, `scripts/map-preview.ts` draws the sea of a seed.
 
 ## 6. Rendering and resources
 
@@ -89,12 +103,14 @@ The sea has to reach all four edges of any screen, and nothing important may hid
 - **WebGPU or WebGL 2**: `Studio.open` asks for a GPU adapter and falls back to WebGL 2 with the same scene. `renderer.updateFrame()` runs before every picture, because Three.js draws a scene pass only once per frame and a resize or a scene change can need two.
 - **Quality** (`quality.ts`): three tiers chosen from pointer type and memory, plus `test` for software rendering. `clayHost.ts` watches the pace of a match and gives up pixels, never poses.
 - **UI skins** (`ui/clay`): panels, buttons, icons and the title are pressed by the same kiln under the same lamp, and handed to CSS as `border-image` and background images. Prints and lumps repeat with the middle slice, so edges join. Without them the flat colours of `theme.css` remain.
+- **Who draws what**: `BattleRenderer` is only the conductor. `table.ts` is the handle on the kit for one picture; `fleet.ts` draws ships, their fittings (every upgrade is visible on the hull) and their aims; `scenery.ts` islands, forts, ports and the volcano; `afloat.ts` barrels, coins, crates and bombs; `wildlife.ts` gulls, fish and what drifts by; `compass.ts` the signs at the edge; `feedback.ts` turns events into particles, numbers and shake.
+- **Islands** (`clay/islands.ts`): the shore is made of lobes that all stay inside the collider, so no two islands look alike and no hull sails over sand. The kit keeps the last 64; a match waits only for those within 1000 units of the start, the others are modelled while it runs.
 - **Drawing is immediate**: every frame `BattleRenderer` puts all pieces again (`kit.begin()`, `piece.put(…)`, `kit.end()`). There is no scene graph to keep in step with the simulation. Signs, bars and numbers are pieces held above the table and corrected for perspective (`Studio.over`).
 - **Stop-motion**: the picture runs on every display frame and ships move smoothly, because the player steers them. The clay itself is animated on twos: 12 times a second surfaces boil, prints shift, particles jump. `prefers-reduced-motion` removes boil, shake and flashes.
 - **Damage stages**: ship models switch at > 66 %, > 33 %, > 0 % HP and to the charred wreck at 0. Stage 1 and above smokes, stage 2 burns. Wrecks sink for 1.6 s with no collisions.
 - **Pooling**: particles (400 at most, 200 for foam) are pooled; every model has a fixed number of instances, so a match allocates no GPU memory. Models belong to the kit and stay for the next scene.
 - **Teardown** (`GameSession.destroy`): remove ticker callback, window/document listeners, input listeners, audio loops, renderer objects; the host then disconnects the `ResizeObserver` and takes the canvas out of the page.
-- **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` lays out clay digits for damage numbers and a "+1" that flies to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
+- **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` lays out clay digits for damage numbers and the points that fly to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
 - **Manual clock and presentation time**: under the test clock, `advance(ms)` ages particles and labels by the simulated time but settles the camera and holds the 12 fps beat, so screenshots stay deterministic. Presentation timers (the 2.4 s end banner before the result screen) also run on the session clock (`GameSession.after`), not on `setTimeout`, so tests are free of real-time races.
 
 ## 7. Input
@@ -108,6 +124,8 @@ Details:
 
 - Keyboard and mouse listeners are attached only while a match is running, and ignore events coming from form fields or dialogs. The menus stay fully keyboard-accessible, and `Space`/arrows never scroll or click buttons during play.
 - `TouchHelm` is a pure state machine without DOM: one finger owns the stick until it lifts, with a dead zone of 18 %; from 45 % of the travel the ship also sails. Cannons use pointer capture, so every finger is tracked on its own. `touch-action: none` prevents browser gestures.
+- The dash (`ability`) is the one extra action: `Shift` or `K`, `Y` on a gamepad, and a button above the right cannon on touch screens.
+- **Cards**: while `HudState.choice` is set, `ChoiceDialog` is open. It keeps `keydown` to itself but lets `keyup` pass, so a ship that was sailing goes on sailing when the cards leave. Buttons that also fire (`Space`, `A`) are ignored for the first 0.9 s, and a gamepad button that took a card must be let go before it fires again.
 - Pausing disables input and clears everything held. `syncCovered()` tells the UI which controls hide a living ship, so they can fade.
 
 **Which device is in use** is a different question from what the device can do. `inputMode.ts` (pure, tested) decides it from what really happens, and `inputDevice.ts` feeds it with one set of listeners and writes the answer to `<html data-input="touch | mouse | keyboard | gamepad">`:
@@ -124,7 +142,8 @@ Details:
 | `pirate-battle:settings:v1` | session time, spawn time | Options |
 | `pirate-battle:player:v1` | `playerId` (UUID), captain name | first visit / Options |
 | `pirate-battle:audio:v1` | volumes, mute | Options |
-| `pirate-battle:last-result:v1` | last completed `MatchRecord` + seed | `recordMatch` |
+| `pirate-battle:last-result:v1` | last completed `MatchRecord`, its facts and what was new in it | `recordMatch` |
+| `pirate-battle:captain-log:v1` | feats, rank, best score per setup | `recordMatch` |
 | `pirate-battle:outbox:v1` | pending submissions + recently saved ids | outbox |
 | `pirate-battle:mock-db:v1` | the mock server's confirmed records | MSW handlers |
 | `pirate-battle:network-lab:v1` | scenario + latency seed | Network Lab |
@@ -156,6 +175,11 @@ POST /api/matches   (Idempotency-Key: matchId)                 → 201 { record,
 - **Queries**: `createRankingQuery` / `createHistoryQuery` pass TanStack's `AbortSignal` to Axios, so changing page/filter/tab cancels the superseded request; `keepPreviousData` keeps the table on screen with an *updating* hint; `refetchOnMount: 'always'` refreshes a tab every time it is shown; pagination uses the *requested* page so fast clicks never get lost. Retries: twice for network/5xx, never for 4xx.
 - **Mutation**: `createSubmitMatchMutation` invalidates both `['ranking']` and `['history']` on settle (any in-flight refetch is cancelled and restarted, so late responses can't overwrite fresh data). It retries once for transient failures with the same key.
 
+### Rules version and checks
+
+- A record carries `rulesVersion`, `seed` and `stats` (what was sunk, cards, orders…). Records without a version count as 1. The ranking compares only matches with the same setup **and** the same rules; older ones stay in the player's own history, marked *Old rules*.
+- The score is worked out on the device, so the server can only refuse what cannot be true (`mocks/checkRecord.ts`, HTTP 422): unknown rules, options or durations outside their limits, a score above `scoreCeiling(config)`, or above `scoreBound(stats)`, the most those facts can have earned.
+
 ### Outbox (`src/features/records`)
 
 ```mermaid
@@ -182,26 +206,26 @@ stateDiagram-v2
 
 ## 11. Testing strategy
 
-- **Unit** (`bun test src`): rules, loop, navigation, arena and control plans, stage geometry, input, outbox, translations. Fast, deterministic, no browser.
+- **Unit** (`bun test src`): rules, whole matches played by bots, sea generation, loop, navigation, control plans, camera, sounds, record checks, input, outbox, translations. Fast, deterministic, no browser.
 - **E2E** (Playwright): real production build, real MSW worker, real inputs (keyboard, CDP multi-touch), real rendering. It builds into `dist-e2e/` and serves on port 4183, so a running `dist/` preview is never touched. The only instrumentation is `window.__PIRATE_BATTLE_TEST__` (enabled by `?testMode=1`): read state, freeze/advance the clock, read recent events. With `manualClock=1` matches start frozen at tick 0, so every run with the same seed is identical. The profiler alone adds `playerHp=N` (a gameplay-config value, test mode only) so its bot always plays the full three minutes. A small bot policy (`e2e/support/bot.ts`) plays full matches through the keyboard.
-- **Full screen** (`e2e/13-fullscreen.spec.ts`): reads the painted pixels at the four edges and the boxes of all controls on seven screen shapes, before and after a turn of the device. One test injects a brown bar to prove that the check would notice it.
+- **Full screen** (`e2e/13-fullscreen.spec.ts`): reads the painted pixels at the four edges and the boxes of all controls on ten screen shapes, before and after a turn of the device. One test injects a brown bar to prove that the check would notice it.
 - **Visual regression**: menu, arena (seeded, frozen clock) and result, with reduced motion to freeze the boil; baselines are versioned per project.
 
 ## Balancing decisions
 
-Balancing was tuned with the same bot policy running headless thousands of steps per second (seeded, no browser):
+Balancing was tuned with bots that play whole matches headless, thousands of steps per second (`bun scripts/balance.ts`): a novice that never dodges, a middling captain and a skilled one.
 
-- These figures come from the classic 1280 × 720 arena and were not measured again for the other shapes.
-- A naive bot that never dodges survives a median ~68 s of the default 120 s / 3 s setup and wins ~50 % of 120 s / 5 s matches — tense for an arcade round while leaving room for players who use broadsides and dodge.
-- Chasers are fragile (2 bow hits) but costly if ignored (20 damage, no score); Shooters are sturdier (3 bow hits) and chip damage from range, which pushes players to keep moving and use the broadsides.
-- Max 8 alive enemies keeps the arena readable even with 1 s spawns.
+- At the default 120 s / 3 s the skilled bot usually reaches the bell, the middling one about half the time, the novice seldom; nobody sinks in the first 20 s.
+- The multiplier (up to ×5) rewards sinking ships in a row and falls when the hull is hit, so points come from sailing well, not from time.
+- Upgrades last for one match and the captain's log never makes a ship stronger: every match of the ranking starts equal.
+- Eight enemies alive at most keep the sea readable even with 1 s spawns.
+- Bots are not people: these numbers are a starting point, to be corrected by watching players.
 
 ## Known limitations
 
 - Ranking/history are client-side mocks by design (per brief); "other players" are fixtures.
 - Audio starts after the first user gesture (browser policy).
 - Headless CI without a GPU renders WebGPU in software (SwiftShader): correct but slow, so the E2E suite uses a frozen clock and generous timeouts; performance numbers come from the GPU profile, not from CI.
-- A match keeps the arena of the screen it started on. After a turn or a large resize it is re-placed, not re-planned, so islands may then lie under the HUD or a control until the next match.
-- A gamepad sails, fires and pauses, but does not move through menus and dialogs; these need a keyboard, mouse or finger.
+- The rhythm of the cards (six or seven in a 120 s match) was judged with bots only.
 - Collision shapes are simple: ships are circles, islands rounded rectangles. The beach is drawn up to 28 units inside its collider, so a hull that touches it lies over the shallows, but the tip of a bow can still cross the sand.
 - [docs/PERFORMANCE.md](docs/PERFORMANCE.md) predates the clay renderer and has to be measured again on a machine with a GPU. The clay renderer has not been measured on phones or tried in Safari yet.

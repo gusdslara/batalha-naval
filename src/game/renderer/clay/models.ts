@@ -1,235 +1,87 @@
-import type { IslandConfig } from '../../config/gameplay';
-import type { ShipKind } from '../../simulation/types';
-import { Model, type Vec3 } from '../../../clay/shape';
+import type { CrateKind } from '../../config/gameplay';
+import { Model } from '../../../clay/shape';
 
-/** 0 whole, 1 dented, 2 battered, 3 wreck. */
-export type DamageStage = 0 | 1 | 2 | 3;
-
-interface Livery {
-  hull: number;
-  rim: number;
-  deck: number;
-  plank: number;
-  sail: number;
-  sign: number;
-}
-
-const LIVERY: Record<ShipKind, Livery> = {
-  player: { hull: 0x9a5228, rim: 0xb96a34, deck: 0xe0aa66, plank: 0xc98c4a, sail: 0x1f62d0, sign: 0xfff4d6 },
-  chaser: { hull: 0x45313f, rim: 0x5d4152, deck: 0x9a7259, plank: 0x7b5846, sail: 0x26232e, sign: 0xfaeed2 },
-  shooter: { hull: 0x7a3c22, rim: 0x93502c, deck: 0xd09a60, plank: 0xb27a45, sail: 0xd52f22, sign: 0xfff4d6 },
-};
 const IRON = 0x3b3e49;
-const MAST = 0x7c4d2b;
-const CHAR = 0x2a2326;
-const EMBER = 0x4a2a22;
-
-/** Dents, bites and scorch marks: they go through hull, deck and sails alike. */
-const DAMAGE: Record<DamageStage, ((m: Model) => void) | null> = {
-  0: null,
-  1: (m) => {
-    m.carve(() => {
-      m.ball([9, 8, 7], EMBER, { at: [18, 21, 25], k: 3 });
-      m.ball([7, 7, 7], EMBER, { at: [-26, 20, -24], k: 3 });
-      m.ball([5, 16, 4], EMBER, { at: [-14, 44, 25], k: 1.5 });
-    });
-    m.stain(() => m.ball([13, 13, 11], CHAR, { at: [18, 20, 24], k: 0.7 }).ball([11, 12, 10], CHAR, { at: [-26, 19, -23], k: 0.7 }));
-  },
-  2: (m) => {
-    m.carve(() => {
-      m.ball([12, 13, 11], EMBER, { at: [17, 21, 25], k: 3 });
-      m.ball([10, 11, 11], EMBER, { at: [-27, 20, -25], k: 3 });
-      m.ball([8, 9, 8], EMBER, { at: [40, 22, -13], k: 3 });
-      m.ball([7, 20, 8], EMBER, { at: [-15, 44, 24], k: 1.5 });
-      m.ball([6, 20, 6], EMBER, { at: [-2, 44, -20], k: 1.5 });
-      m.ball([7, 20, 9], EMBER, { at: [24, 40, 26], k: 1.5 });
-    });
-    m.stain(() => {
-      m.ball([21, 30, 19], CHAR, { at: [17, 26, 25], k: 0.85 });
-      m.ball([19, 30, 18], CHAR, { at: [-27, 26, -24], k: 0.85 });
-      m.ball([14, 16, 13], CHAR, { at: [40, 20, -13], k: 0.8 });
-    });
-  },
-  3: (m) => {
-    m.carve(() => {
-      m.box([3.5, 40, 50], 2, EMBER, { at: [4, 20, 0], turn: [0, 24, 14], k: 3 });
-      m.ball([14, 15, 13], EMBER, { at: [22, 21, 24], k: 3 });
-      m.ball([13, 13, 13], EMBER, { at: [-30, 20, -24], k: 3 });
-      m.ball([10, 24, 12], EMBER, { at: [-16, 44, 20], k: 2 });
-    });
-    m.stain(() => m.ball([90, 90, 60], CHAR, { at: [0, 20, 0], k: 0.62 }));
-  },
-};
-
-/** A sail seen from above: a sheet of clay bent over the yard, raked so its face shows. */
-function sail(m: Model, at: Vec3, half: number, beam: number, color: number, sign?: () => void) {
-  m.group(at, [0, 0, 19], () => {
-    m.part(1.9, 0.7, 17).box([half, 2.9, beam], 2.6, color, { sag: [5, 4] });
-    // Yard rolled along the upper edge.
-    m.part(1.8, 0.4, 9).coil(beam + 2, 2.1, 2.1, MAST, { at: [half * 0.94, -2.6, 0], turn: [0, 90, 0] });
-    if (sign) m.group([-3.5, 3, 0], [0, 0, 0], sign);
-  });
-}
-
-const SIGNS: Record<ShipKind, (m: Model, color: number) => void> = {
-  player: (m, color) => m.part(1, 0.25, 6).star(5, 13, 6.2, 1.7, 1.1, color),
-  shooter: (m, color) => m.part(1, 0.25, 6).box([10.5, 1.7, 3.6], 1.2, color).box([3.6, 1.7, 10.5], 1.2, color, { k: 1 }),
-  chaser: (m, color) => {
-    m.part(0.95, 0.25, 6).ball([9, 3, 9.8], color, { at: [2.4, 0, 0] }).box([4, 2, 5.4], 1.5, color, { at: [-7.8, 0, 0], k: 2 });
-    m.carve(() => m.ball([2.9, 5, 3], CHAR, { at: [0.8, 1.5, 4.1], k: 0.6 }).ball([2.9, 5, 3], CHAR, { at: [0.8, 1.5, -4.1], k: 0.6 }));
-  },
-};
-
-export function shipModel(kind: ShipKind, stage: DamageStage, grain: number): Model {
-  const c = LIVERY[kind];
-  const m = new Model(grain).damage(DAMAGE[stage]);
-  const wreck = stage === 3;
-
-  m.part(2.5, 1.7, 19).hull([57, 13, 24], 7, c.hull, { at: [0, 6, 0] });
-  m.carve(() => m.hull([51, 9, 18.5], 3, c.hull, { at: [0, 24, 0], k: 2 }));
-  m.part(2.2, 0.8, 13).hull([51, 2.6, 18.6], 2, c.deck, { at: [0, 13.5, 0] });
-  m.part(1.9, 0.5, 9);
-  for (const [x, w] of [[36, 11], [27, 14.5], [3, 17.5], [-24, 16.5]] as const) m.box([3.4, 1.6, w], 1.3, c.plank, { at: [x, 16, 0], turn: [0, x % 5, 0] });
-  m.part(1.9, 1, 12).gunwale(58, 24, 3.3, c.rim, { at: [0, 19.5, 0] });
-
-  // Stern castle with a lantern.
-  m.part(2.1, 1.1, 14).box([9.5, 7, 15.5], 4.5, c.hull, { at: [-43, 21, 0] });
-  m.part(1.8, 0.6, 10).box([8, 2, 13], 1.8, c.deck, { at: [-43, 28, 0] });
-  m.part(1.5, 0.3, 6).ball(3.6, 0xf6c445, { at: [-52, 30, 7] });
-  // Pennant over the stern.
-  if (!wreck) m.part(1.4, 0.5, 8).box([8.5, 1.3, 4], 1.2, c.sail, { at: [-58, 33, -3], turn: [0, 12, 0], sag: [0, 2] });
-
-  // Broadside guns stand where the shots leave.
-  m.part(1.7, 0.4, 8);
-  const guns = kind === 'player' ? [-16, 0, 16] : [-9, 11];
-  for (const side of [-1, 1]) for (const x of guns) m.coil(6.5, 3.8, 3.1, IRON, { at: [x, 20.5, side * 26], turn: [0, -side * 90, 0] });
-
-  if (kind === 'player') {
-    m.part(1.6, 0.4, 9).coil(9, 4.3, 3.4, IRON, { at: [50, 25, 0] });
-    m.part(1.6, 0.5, 9).coil(11, 2.6, 1.7, MAST, { at: [64, 20, 0], turn: [0, 0, 6] });
-  } else if (kind === 'shooter') {
-    // The long gun is what the player has to watch.
-    m.part(1.7, 0.6, 10).coil(17, 7.6, 6, 0x565b69, { at: [52, 27, 0] }).loop(0.1, 0.1, 0.1, 7.4, 0x565b69, { at: [69, 27, 0], k: 2 });
-    m.carve(() => m.coil(5, 3.6, 3.6, 0x17171c, { at: [77, 27, 0], k: 1 }));
-    m.part(1.6, 0.3, 8).loop(0.1, 7.6, 0.1, 2, 0xe0a53a, { at: [44, 27, 0], turn: [90, 0, 0] });
-  } else {
-    // Ram and angry eyes.
-    m.part(1.7, 0.6, 10).coil(17, 8.5, 1.4, 0xeee0c2, { at: [58, 17, 0] });
-    for (const s of [-1, 1]) {
-      m.part(1.2, 0.2, 6).ball([5.2, 5.2, 5.2], 0xfbf4e2, { at: [38, 22, s * 11.5] });
-      m.part(0.9, 0, 6).ball(2.4, 0x1c1a22, { at: [41.5, 25.6, s * 10.8] });
-      m.part(1.3, 0.3, 6).coil(5.4, 1.9, 1.5, CHAR, { at: [37, 27, s * 12], turn: [0, s * 58, 0] });
-    }
-  }
-
-  // Masts and rigging. A battered foremast leans; a wreck has lost it.
-  const lean: Vec3 = stage >= 2 ? [16, 0, -9] : [0, 0, 0];
-  if (!wreck) {
-    m.group([25, 14, 0], lean, () => {
-      m.part(1.8, 0.4, 9).coil(16, 3, 2.3, MAST, { at: [10.5, 15, 0], turn: [0, 0, 90] });
-      sail(m, [0, 24, 0], 11.5, kind === 'player' ? 24 : 22, c.sail);
-      m.part(1.4, 0.2, 6).ball(3, 0xe9a930, { at: [10.5, 33, 0] });
-    });
-  } else {
-    m.part(1.8, 0.6, 7).coil(5, 3.2, 2.6, MAST, { at: [25, 18, 0], turn: [0, 0, 84] });
-  }
-  m.group([-10, 14, 0], wreck ? [-22, 8, -12] : [0, 0, 0], () => {
-    m.part(1.8, 0.4, 9).coil(20, 3.3, 2.4, MAST, { at: [15, 19, 0], turn: [0, 0, 90] });
-    sail(m, [-1, 30, 0], 17, kind === 'player' ? 33 : 31, c.sail, () => SIGNS[kind](m, c.sign));
-    m.part(1.4, 0.2, 6).ball(3.3, 0xe9a930, { at: [15, 40, 0] });
-  });
-  return m;
-}
-
-/* ------------------------------------------------------------------ islands */
-
-const SAND = 0xe8bd7c;
-const GRASS = 0x7fa647;
-const ROCK = 0x8f8f98;
-
-/** Middle of the palms of an island, relative to its centre, with the size of each. */
-export function palmSpots(island: IslandConfig, index: number): Array<{ x: number; z: number; size: number; turn: number }> {
-  const { width: w, height: h } = island;
-  if (island.look === 'sand') return [{ x: -w * 0.16, z: -h * 0.13, size: 0.72, turn: index }];
-  return [{ x: w * 0.17, z: -h * 0.17, size: 1.15, turn: index * 1.7 }, { x: -w * 0.2, z: h * 0.14, size: 0.95, turn: index * 2.9 + 1 }];
-}
-
-/** The beach lies inside the collider, so a hull that slides along the shore stays on the water. */
-export function islandModel(island: IslandConfig, index: number, grain: number): Model {
-  const { width: w, height: h, cornerRadius: r, look } = island;
-  const [x, z] = [w / 2, h / 2];
-  const m = new Model(grain);
-  const hand = (k: number) => Math.sin(index * 5.3 + k * 2.1);
-  // Shallow water, then the foam that a thumb rolled along the shore.
-  m.part(5, 2.6, 34).slab([x + 20, 14, z + 20], r + 20, 4, 0x63c3d3, { at: [0, -11.5, 0] });
-  m.part(2.9, 3.4, 11).loop(x - 9, z - 9, Math.max(8, r - 8), 5.6, 0xf6f1e4, { at: [0, 2.5, 0] });
-  m.part(3.8, 4.4, 34).slab([x - 13, 8, z - 13], Math.max(8, r - 12), 7.5, SAND, { at: [0, 3, 0] });
-  m.slab([x * 0.72, 8, z * 0.7], r * 0.7, 7.5, SAND, { at: [hand(1) * 5, 8, hand(2) * 5], k: 12 });
-
-  if (look === 'grass') {
-    m.part(3.4, 4.2, 26).slab([x * 0.62, 7, z * 0.58], r * 0.6, 6, GRASS, { at: [hand(3) * 6, 15, hand(4) * 5] });
-    m.ball([x * 0.36, 13, z * 0.32], 0x91b650, { at: [-w * 0.06, 20, -h * 0.05], k: 9 });
-    m.part(2.3, 2.2, 11).ball([15, 13, 12], ROCK, { at: [w * 0.2, 17, h * 0.2] }).ball([9, 8, 9], 0xa2a1a8, { at: [w * 0.2 + 13, 15, h * 0.2 + 7], k: 2 });
-    if (index % 2 === 0) {
-      // A hut with a palm roof.
-      m.group([-w * 0.05, 30, -h * 0.04], [0, 24, 0], () => {
-        m.part(1.8, 0.7, 10).box([14, 9, 13], 2.5, 0x9c5f34);
-        for (const s of [-1, 1]) {
-          // Three rows of thatch on each side, one over the other.
-          for (let i = 0; i < 3; i++) m.part(1.6, 0.8, 8).box([5.2, 1.7, 19], 1.5, i % 2 ? 0xc98d34 : 0xe0ac48, { at: [s * (15.5 - i * 5.4), 9 + i * 3.4, 0], turn: [0, 0, s * -30] });
-        }
-        m.part(1.6, 0.6, 8).coil(20, 2.4, 2.4, 0x9c5f34, { at: [0, 19.5, 0], turn: [0, 90, 0] });
-      });
-    } else {
-      // A pond, pressed with the thumb.
-      m.part(2.3, 1, 14).ball([22, 4, 15], 0x58b7cf, { at: [-w * 0.05, 32, -h * 0.05] });
-      m.part(1.8, 1.2, 8).loop(23, 16, 15, 3, 0xc9c3b4, { at: [-w * 0.05, 31, -h * 0.05] });
-    }
-    m.part(1.4, 0.4, 5);
-    for (let i = 0; i < 6; i++) m.ball([2.6, 2.4, 2.6], i % 2 ? 0xf3d34a : 0xf08a74, { at: [Math.cos(i * 2.3 + index) * x * 0.42, 21.5, Math.sin(i * 2.3 + index) * z * 0.4] });
-  } else {
-    if (index % 2 === 0) {
-      m.part(2.2, 1.8, 9).ball([11, 10, 10], ROCK, { at: [w * 0.18, 14, h * 0.17] });
-      m.part(1.3, 0.5, 6).star(5, 11, 4.6, 2.4, 1.8, 0xe8744a, { at: [w * 0.18, 18, -h * 0.16], turn: [0, 20, 0] });
-    } else {
-      // X marks the spot, with the footprints that lead there.
-      m.part(1.5, 0.5, 7).coil(11, 2.8, 2.8, 0xc9382d, { at: [w * 0.18, 17.5, -h * 0.1], turn: [0, 45, 0] }).coil(11, 2.8, 2.8, 0xc9382d, { at: [w * 0.18, 17.5, -h * 0.1], turn: [0, -45, 0], k: 1 });
-      m.part(1.5, 0.3, 6);
-      for (let i = 0; i < 4; i++) m.coil(2.6, 1.7, 1.7, 0x9c6a3c, { at: [w * (0.06 - i * 0.075), 17, h * (0.03 + i * 0.05)], turn: [0, -30, 0] });
-    }
-    m.part(1.4, 0.4, 6).ball([5, 3.4, 4.4], 0xf4d9d0, { at: [-w * 0.05, 16.5, h * 0.25] });
-  }
-  m.part(1.5, 0.5, 6);
-  for (let i = 0; i < 5; i++) m.ball([3.4 - (i % 3) * 0.6, 2.8, 3], i % 2 ? 0xcfc4b2 : ROCK, { at: [Math.cos(i * 1.9 + index * 2) * x * 0.74, 12.5, Math.sin(i * 1.9 + index * 2) * z * 0.72] });
-  return m;
-}
-
-export function palmModel(take: number, grain: number): Model {
-  const m = new Model(grain);
-  m.part(2, 0.8, 9);
-  for (let i = 0; i < 6; i++) m.ball([5.4 - i * 0.35, 5.6, 5.4 - i * 0.35], i % 2 ? 0x9a6238 : 0x865230, { at: [i * i * 0.35, 12 + i * 7, 0], k: 1.2 });
-  const top: Vec3 = [9, 50, 0];
-  m.group(top, [0, 0, 0], () => {
-    for (let i = 0; i < 7; i++) {
-      const droop = -12 - ((i * 5 + take * 3) % 4) * 4;
-      m.group([0, i % 2, 0], [0, (i * 360) / 7 + ((i + take) % 3) * 4, 0], () => {
-        m.part(1.7, 0.7, 10).ball([14, 2.7, 6.2], i % 2 ? 0x3f8f47 : 0x4da455, { at: [13, 0, 0], turn: [0, 0, droop * 0.4] });
-        m.ball([13, 2.4, 4.6], i % 2 ? 0x3f8f47 : 0x4da455, { at: [28, -4, 0], turn: [0, 0, droop * 1.6], k: 4 });
-        // The groove of the modelling tool.
-        m.carve(() => m.coil(18, 0.9, 0.7, 0x2f7038, { at: [20, 1.9, 0], turn: [0, 0, droop * 0.7], k: 1 }));
-      });
-    }
-    m.part(1.5, 0.3, 6);
-    for (let i = 0; i < 3; i++) m.ball(3.7, 0x6b3f25, { at: [Math.cos(i * 2.1) * 4.6, 2.6, Math.sin(i * 2.1) * 4.6] });
-  });
-  return m;
-}
-
-/* ------------------------------------------------------------------ effects and signs */
+const WOOD = 0x9a6236;
+const GOLD = 0xf2b632;
+const CREAM = 0xfaf0d8;
+const STONE = [0x9d9a9a, 0xb2aea9, 0x888790] as const;
 
 /** Radius of the coils `ring` and `reticle`. */
 export const RING_RADIUS = 30;
 export const PLAYER_RING_RADIUS = 58;
+
+/** Radius the volcano's cone is modelled for, and the size of the island under it. */
+export const VOLCANO_ISLAND = 270;
+/** Height of the gun over the yard of a fort. */
+export const FORT_TOP = 62;
+
+/** Round tower built stone by stone; a ruin has lost its upper rows. */
+function tower(g: number, rows: number, broken: boolean): Model {
+  const m = new Model(g);
+  for (let row = 0; row < rows; row++) {
+    const r = 27 - row * 0.9;
+    const stones = 10;
+    m.part(2.4, 1.3, 11);
+    for (let i = 0; i < stones; i++) {
+      if (broken && row === rows - 1 && i % 5 < 3) continue;
+      const a = ((i + (row % 2) / 2) / stones) * Math.PI * 2;
+      m.box([5.4, 5.7, 8.6], 2.8, STONE[(i + row) % 3]!, { at: [Math.cos(a) * r, 6 + row * 10.4, Math.sin(a) * r], turn: [0, (-a * 180) / Math.PI, 0], k: 0.8 });
+    }
+  }
+  return m;
+}
+
+/** A box of planks with a symbol pressed out of its lid: what is inside must be read from above. */
+function crate(g: number, paint: number, symbol: (m: Model) => void): Model {
+  const m = new Model(g);
+  m.part(2, 0.9, 11).box([14, 10, 14], 3.4, WOOD, { at: [0, 6, 0] });
+  m.part(1.6, 0.6, 9);
+  for (const s of [-1, 1]) m.box([14.6, 2, 2.6], 1.6, 0xb97c47, { at: [0, 16, s * 11.6] }).box([2.6, 2, 14.6], 1.6, 0xb97c47, { at: [s * 11.6, 16, 0], k: 0.6 });
+  m.part(1.6, 0.5, 9).slab([9.6, 1.8, 9.6], 3.4, 1.6, paint, { at: [0, 15.8, 0] });
+  m.part(1.3, 0.3, 7);
+  symbol(m);
+  return m;
+}
+
+const horseshoe = (m: Model, y: number, s: number) => {
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (0.02 + i / 6.2);
+    m.ball([2.7 * s, 2.3 * s, 2.7 * s], 0xd93a2e, { at: [Math.cos(a) * 5.6 * s, y, 1 - Math.sin(a) * 5.6 * s], k: 1.6 * s });
+  }
+  for (const side of [-1, 1]) m.box([2.5 * s, 2.2 * s, 2.6 * s], 0.9 * s, 0xf4f1ea, { at: [side * 5.6 * s, y, 4 * s], k: 0.3 });
+};
+
+/** Balls that make the mountain: radius, height of the middle, half height. */
+const CONE = [[98, 4, 34], [70, 26, 38], [49, 50, 38], [38, 72, 34]] as const;
+/** Height of its slope this far from the middle. */
+const coneAt = (far: number) => Math.min(94, Math.max(...CONE.map(([r, y, half]) => y + half * Math.sqrt(Math.max(0, 1 - (far / r) ** 2)))));
+
+/** Cone in lumps, darker towards the foot. `heat` opens the crater and lets lava run. */
+function volcano(g: number, heat: 0 | 1 | 2): Model {
+  const m = new Model(g);
+  const lean = heat === 1 ? 2.5 : 0;
+  m.part(4, 4.4, 26);
+  CONE.forEach(([r, y, half], i) => m.ball([r, half, r], [0x5a5059, 0x65585f, 0x716166, 0x7d6a6c][i]!, { at: [lean * i * 0.6, y, 0], k: 16 }));
+  m.carve(() => m.box([60, 30, 60], 6, 0x4a3a3e, { at: [0, 124, 0], k: 3 }).ball([23, 20, 23], 0x3a2c30, { at: [lean * 2, 96, 0], k: 5 }));
+  m.part(2.4, 2, 12);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.698;
+    m.ball([9.5, 6.5, 8], i % 2 ? 0x8c7776 : 0x75656a, { at: [lean * 2 + Math.cos(a) * 28, 92, Math.sin(a) * 28], turn: [0, i * 40, 0], k: 3 });
+  }
+  const lava = heat === 0 ? 0xb8402a : 0xff8a2a;
+  m.part(2.2, 1.8, 10).ball([22, heat === 2 ? 15 : 8, 22], lava, { at: [lean * 2, heat === 0 ? 78 : 84, 0] });
+  if (heat > 0) m.ball([11, 7, 10], 0xffd24a, { at: [lean * 2 + 3, heat === 2 ? 96 : 89, 2], k: 2 });
+  for (const [turn, length] of [[25, 3], [150, 4], [268, 3]] as const) {
+    const a = (turn * Math.PI) / 180;
+    m.part(2.1, 1.6, 9);
+    for (let i = 0; i < length + heat * 2; i++) {
+      const far = 25 + i * 8.5;
+      m.ball([8.4 - i * 0.45, 5.4, 7 - i * 0.3], i % 2 ? lava : heat ? 0xf26a26 : 0x9c3626, { at: [Math.cos(a) * far, coneAt(far) + 1, Math.sin(a) * far], turn: [0, -turn, -40], k: 4 });
+    }
+  }
+  return m;
+}
 
 export const SMALL = {
   /** Foam, smoke, crumbs and shots: tinted per piece. */
@@ -288,5 +140,174 @@ export const SMALL = {
   /** Fillings, 60 and 44 units long at full health. */
   fillPlayer: (g) => new Model(g).part(1.1, 0.4, 9).slab([30, 2.6, 4.5], 4.4, 2.2, 0xffffff),
   fillEnemy: (g) => new Model(g).part(1.1, 0.4, 9).slab([22, 2.6, 4.5], 4.4, 2.2, 0xffffff),
+  /** Wider bars for the galleon and the forts, 92 units long at full health. */
+  barBig: (g) => new Model(g).part(1.5, 0.6, 12).slab([52, 2.6, 8.8], 8.4, 2.2, 0x3a2a2a),
+  fillBig: (g) => new Model(g).part(1.2, 0.5, 10).slab([46, 2.8, 5.8], 5.6, 2.4, 0xffffff),
+
+  /* ---- afloat */
+  barrel: (g) => {
+    const m = new Model(g);
+    m.part(1.9, 0.9, 10).ball([14.6, 17, 14.6], 0xb4632f, { at: [0, 7, 0] });
+    m.carve(() => m.box([20, 8, 20], 2, 0x8d4a24, { at: [0, 25, 0], k: 1.5 }));
+    m.part(1.5, 0.4, 8).loop(12.6, 12.6, 12.6, 1.9, IRON, { at: [0, 15.4, 0] }).loop(13.6, 13.6, 13.6, 1.8, IRON, { at: [0, 5, 0] });
+    m.part(1.5, 0.5, 8).slab([10, 1.8, 10], 9.8, 1.6, 0xd98a4a, { at: [0, 17.4, 0] });
+    // A skull on the lid.
+    m.part(1.1, 0.2, 5).ball([5.4, 2.4, 6], CREAM, { at: [1.6, 20, 0] }).box([2.6, 1.8, 3.4], 1.1, CREAM, { at: [-4.4, 20, 0], k: 1 });
+    m.carve(() => m.ball([1.8, 3.6, 1.8], 0x2a2326, { at: [0.8, 22, 2.5], k: 0.3 }).ball([1.8, 3.6, 1.8], 0x2a2326, { at: [0.8, 22, -2.5], k: 0.3 }));
+    return m;
+  },
+  chest: (g) => {
+    const m = new Model(g);
+    m.part(2, 1, 11).box([19, 9, 13], 3.6, 0x8a4f2a, { at: [0, 7, 0] });
+    m.part(1.7, 1.2, 7);
+    for (let i = 0; i < 11; i++) m.ball([4.4, 3, 4.4], i % 3 ? GOLD : 0xffd766, { at: [-13 + (i % 5) * 6.4, 16 + (i % 2) * 2, -5 + Math.floor(i / 5) * 6], k: 0.5 });
+    m.part(1.3, 0.3, 6).ball(3.2, 0xd8463a, { at: [8, 20, 1] }).ball(2.8, 0x49a4d8, { at: [-6, 20, 3] });
+    m.group([0, 21, -12], [-52, 0, 0], () => m.part(1.9, 0.9, 11).box([19.4, 3.6, 10], 3, 0xa0602f, { at: [0, 0, -3], sag: [3, 0] }));
+    m.part(1.6, 0.4, 8);
+    for (const x of [-12, 12]) m.box([2.3, 9.8, 13.8], 1.6, GOLD, { at: [x, 7, 0] });
+    m.part(1.4, 0.3, 7).box([4, 4.4, 1.8], 1.4, GOLD, { at: [0, 9, 13.6] });
+    return m;
+  },
+  coin: (g) => {
+    const m = new Model(g).part(1.3, 0.5, 7).slab([8, 1.9, 8], 7.8, 1.6, GOLD);
+    m.part(1.2, 0.3, 6).loop(6, 6, 6, 1.2, 0xffd766, { at: [0, 1.7, 0] }).star(5, 4, 1.9, 1.3, 0.7, 0xffe08a, { at: [0, 2, 0] });
+    return m;
+  },
+  crateRepair: (g) => crate(g, 0x5fae45, (m) => m.box([7, 1.8, 1.7], 1, 0xf5e6c4, { at: [-1, 18.4, 0], turn: [0, 40, 0] }).box([2.9, 2.4, 5.4], 1.2, 0x5b606e, { at: [3.6, 18.8, -3], turn: [0, 40, 0] })),
+  crateRapid: (g) => crate(g, 0xe28a2a, (m) => m.coil(6, 4, 1.2, CREAM, { at: [1, 18.6, 0], turn: [0, -30, 0] }).ball([3.9, 2.4, 3.9], 0x33343d, { at: [-4.4, 18.6, 3], k: 0.6 })),
+  crateShield: (g) => crate(g, 0x3d78c8, (m) => {
+    m.slab([5.8, 1.8, 5.8], 2, 1.4, 0xc9ced8, { at: [0, 18.4, 0], turn: [0, 45, 0] });
+    for (let i = 0; i < 4; i++) m.ball(1.2, 0x5b606e, { at: [Math.cos(i * 1.571) * 5, 20.2, Math.sin(i * 1.571) * 5] });
+  }),
+  crateMagnet: (g) => crate(g, 0xf0dba6, (m) => horseshoe(m, 18.6, 1)),
+  bomb: (g) => new Model(g).part(1.4, 0.4, 7).ball(8.4, 0x2b2b34, { at: [0, 0, 0] }).part(1.2, 0.3, 5).coil(3, 2.6, 2.2, 0xd9a441, { at: [2, 9, 0], turn: [0, 0, 70] }),
+  lava: (g) => {
+    const m = new Model(g).part(1.8, 1.4, 8).ball(11.5, 0xff7a26);
+    m.part(1.6, 1.4, 7);
+    for (let i = 0; i < 6; i++) m.ball([5.4, 3.6, 5], 0x4a3436, { at: [Math.cos(i * 1.05) * 8.6, 4 + (i % 2) * 4, Math.sin(i * 1.05) * 8.6], k: 1.5 });
+    return m;
+  },
+  /** Where a bomb comes down: a ring of red pebbles that stays, while a coil closes inside it. */
+  mark: (g) => {
+    const m = new Model(g).part(1.3, 0.6, 6);
+    for (let i = 0; i < 14; i++) m.ball([3.1, 2, 2.3], i % 2 ? 0xe8402c : 0xffd9c4, { at: [Math.cos(i * 0.4488) * RING_RADIUS, 0, Math.sin(i * 0.4488) * RING_RADIUS], turn: [0, 90 - i * 25.7, 0] });
+    return m;
+  },
+
+  /* ---- forts, ports and the volcano */
+  fortTower: (g) => {
+    const m = tower(g, 4, false);
+    m.part(2, 1, 11).slab([24, 3, 24], 23, 2.6, 0xc4ab86, { at: [0, 45, 0] });
+    m.part(2, 1, 9);
+    for (let i = 0; i < 8; i++) m.box([4.6, 5.6, 6], 2.4, STONE[i % 3]!, { at: [Math.cos(i * 0.785) * 26, 51, Math.sin(i * 0.785) * 26], turn: [0, -i * 45, 0] });
+    return m;
+  },
+  fortCracked: (g) => {
+    const m = tower(g, 4, true);
+    return m.part(2, 1.6, 10).slab([22, 3, 22], 20, 2.6, 0xa48f70, { at: [2, 40, 0], turn: [6, 0, -8] }).box([7, 6, 6], 2.8, STONE[1], { at: [31, 6, 18], turn: [20, 30, 0] });
+  },
+  fortRuin: (g) => {
+    const m = tower(g, 2, true);
+    m.part(2.1, 1.4, 10);
+    for (let i = 0; i < 7; i++) m.box([6.4, 5, 5.6], 2.6, STONE[i % 3]!, { at: [Math.cos(i * 1.9) * (12 + i * 4), 5, Math.sin(i * 1.9) * (12 + i * 4)], turn: [i * 23, i * 51, i * 12] });
+    m.part(1.7, 0.6, 9).coil(17, 7.4, 5.8, 0x484c57, { at: [6, 17, -4], turn: [0, 36, -24] });
+    m.stain(() => m.ball([44, 40, 44], 0x2a2326, { at: [0, 10, 0], k: 0.45 }));
+    return m;
+  },
+  fortGun: (g) => {
+    const m = new Model(g).part(1.9, 0.8, 9).box([10, 5, 9], 3, 0x8a5730, { at: [-3, 0, 0] });
+    m.part(1.8, 0.6, 9).coil(19, 8.4, 6.6, 0x4a4e5a, { at: [12, 6, 0], turn: [0, 0, 3] }).loop(0.1, 0.1, 0.1, 8, 0x5c6170, { at: [30, 7, 0], k: 2 });
+    m.carve(() => m.coil(5, 4, 4, 0x17171c, { at: [37, 7, 0], k: 1 }));
+    m.part(1.5, 0.3, 8).loop(0.1, 8, 0.1, 2, 0xd8a13c, { at: [3, 6, 0], turn: [90, 0, 0] });
+    return m;
+  },
+  volcano0: (g) => volcano(g, 0),
+  volcano1: (g) => volcano(g, 1),
+  volcano2: (g) => volcano(g, 2),
+  /** Jetty of a port, from the beach out to sea along x. */
+  pier: (g) => {
+    const m = new Model(g).part(1.9, 0.8, 9);
+    for (let i = 0; i < 9; i++) m.box([3.6, 1.9, 13 + (i % 3)], 1.5, i % 2 ? 0xb98049 : 0xa56f3d, { at: [i * 7.6, 10, (i % 2) * 1.2], turn: [0, (i % 3) * 2 - 2, 0] });
+    m.part(1.7, 0.6, 8);
+    for (const x of [12, 36, 60]) for (const s of [-1, 1]) m.coil(9, 3.4, 3, 0x70472a, { at: [x, 7, s * 14], turn: [0, 0, 90] });
+    m.part(1.4, 0.4, 7).loop(4, 4, 4, 1.9, 0xe2c78f, { at: [59, 13, 5] }).box([5, 5, 5], 1.6, 0x8d5a31, { at: [27, 16, -6], turn: [0, 14, 0] });
+    return m;
+  },
+  flag0: (g) => new Model(g).part(1.5, 0.4, 8).coil(16, 1.9, 1.6, 0x7c4d2b, { at: [0, 16, 0], turn: [0, 0, 90] }).part(1.6, 0.7, 10).box([11, 1.6, 7.4], 1.4, 0xffffff, { at: [12, 30, 0], turn: [18, 6, 0], sag: [1, 3] }),
+  flag1: (g) => new Model(g).part(1.5, 0.4, 8).coil(16, 1.9, 1.6, 0x7c4d2b, { at: [0, 16, 0], turn: [0, 0, 90] }).part(1.6, 0.7, 10).box([10.4, 1.6, 7.4], 1.4, 0xffffff, { at: [11.4, 29, 1], turn: [26, -12, 0], sag: [3, 1] }),
+  bush: (g) => {
+    const m = new Model(g).part(2.2, 1.8, 9);
+    for (const [i, a] of [0, 1.4, 2.7, 4.1, 5.3].entries()) m.ball([8, 7, 7.4], i % 2 ? 0x4e8f3f : 0x5fa348, { at: [Math.cos(a) * 7, 5 + (i % 2) * 3, Math.sin(a) * 7], k: 3 });
+    m.part(1.3, 0.3, 5);
+    for (let i = 0; i < 4; i++) m.ball(1.9, 0xe9543f, { at: [Math.cos(i * 1.7) * 6, 13, Math.sin(i * 1.7) * 6] });
+    return m;
+  },
+
+  /* ---- fitted to a ship */
+  gun: (g) => new Model(g).part(1.5, 0.4, 8).coil(8, 4.2, 3.4, IRON),
+  prow: (g) => new Model(g).part(1.7, 0.6, 9).coil(15, 9, 1.6, 0xb9bfcb, { at: [12, 0, 0] }).loop(0.1, 9, 0.1, 2.2, GOLD, { at: [-2, 0, 0], turn: [90, 0, 0] }),
+  band: (g) => new Model(g).part(1.5, 0.5, 9).box([2.4, 2.6, 25], 1.6, 0x8d93a2).ball([2, 2, 2], 0xd8dce4, { at: [0, 2.4, 14] }).ball([2, 2, 2], 0xd8dce4, { at: [0, 2.4, -14] }),
+  plate: (g) => {
+    const m = new Model(g).part(1.7, 0.8, 10).slab([13, 2.4, 8.4], 3, 2, 0xb6bdca);
+    for (const x of [-9, 9]) for (const z of [-5, 5]) m.ball(1.7, 0x6b7180, { at: [x, 2.4, z], k: 0.3 });
+    return m;
+  },
+  horseshoe: (g) => {
+    const m = new Model(g).part(1.3, 0.3, 7);
+    horseshoe(m, 0, 1.2);
+    return m;
+  },
+  /** One of the crew with a hammer. */
+  sailor: (g) => {
+    const m = new Model(g).part(1.4, 0.5, 6).ball([4.4, 5, 4.4], 0x2f78c4, { at: [0, 4, 0] }).ball(3.6, 0xe9b48a, { at: [0, 10.6, 0], k: 0.4 });
+    m.part(1.2, 0.3, 6).ball([4, 2, 4], 0xd23f30, { at: [0, 13, 0] }).coil(4, 1.2, 1.2, WOOD, { at: [5, 9, 3], turn: [0, -30, 40] }).box([1.8, 1.8, 3], 0.8, IRON, { at: [8.4, 12, 4.8] });
+    return m;
+  },
+  /** Gold rag on the mast of an elite. */
+  pennant: (g) => new Model(g).part(1.5, 0.5, 9).box([15, 1.5, 4.4], 1.3, 0xffc93a, { at: [-15, 0, 0], sag: [2, 1] }).part(1.4, 0.3, 6).ball(3.8, 0xffe08a),
+  star: (g) => new Model(g).part(1.2, 0.3, 6).star(5, 8, 3.6, 2, 1.2, 0xffd84f),
+
+  /* ---- signs at the edge of the picture */
+  arrow: (g) => new Model(g).part(1.5, 0.6, 9).star(3, 17, 8.6, 2.8, 2.2, 0xffffff),
+  sign: (g) => new Model(g).part(1.7, 0.7, 11).slab([18, 2.6, 18], 17, 2.2, 0xffffff),
+  anchor: (g) => {
+    const m = new Model(g).part(1.3, 0.3, 7).coil(9, 2, 2, CREAM, { turn: [0, 90, 0] }).coil(5, 1.9, 1.9, CREAM, { at: [0, 0, -5], k: 0.8 }).loop(2.6, 2.6, 2.6, 1.4, CREAM, { at: [0, 0, -11], k: 0.6 });
+    for (let i = 0; i < 7; i++) m.ball([2.2, 2, 2.2], CREAM, { at: [Math.cos((i / 6) * Math.PI) * 9, 0, 2 + Math.sin((i / 6) * Math.PI) * 7], k: 1.5 });
+    return m;
+  },
+  skull: (g) => {
+    const m = new Model(g).part(1.4, 0.3, 7).ball([9.4, 3.4, 8.4], CREAM, { at: [0, 0, -2] }).box([5.4, 2.4, 4], 1.6, CREAM, { at: [0, 0, 7], k: 2 });
+    m.carve(() => m.ball([2.7, 5, 3], 0x2a2326, { at: [3.8, 2, -0.6], k: 0.5 }).ball([2.7, 5, 3], 0x2a2326, { at: [-3.8, 2, -0.6], k: 0.5 }));
+    return m;
+  },
+  flame: (g) => new Model(g).part(1.4, 0.6, 7).coil(8, 6.4, 1, 0xf28a26, { at: [0, 0, 0], turn: [0, 90, 0] }).part(1.2, 0.4, 6).coil(5, 3.8, 0.8, 0xffd55a, { at: [0, 3, 2], turn: [0, 90, 0] }),
+
+  /* ---- who else lives here */
+  gull0: (g) => gull(g, 16),
+  gull1: (g) => gull(g, -14),
+  fish: (g) => new Model(g).part(1.2, 0.3, 6).ball([6, 2, 2.6], 0xf39a3c).star(3, 3.8, 1.9, 1, 0.7, 0xe2702a, { at: [-7, 0, 0], k: 1 }),
+  fin: (g) => new Model(g).part(1.5, 0.6, 8).coil(9, 7, 0.8, 0x66717f, { at: [-2, 6, 0], turn: [0, 0, 118] }).part(1.4, 0.5, 7).ball([17, 3, 6], 0x57626f, { at: [0, 0, 0] }),
+  bottle: (g) => new Model(g).part(1.4, 0.4, 8).coil(7, 5, 4.6, 0x57a06a).coil(4, 2.6, 2, 0x57a06a, { at: [9, 0, 0], k: 2 }).part(1.2, 0.3, 6).ball(2.2, 0xc58f55, { at: [13.4, 0, 0] }).coil(4, 2.6, 2.6, CREAM, { at: [-1, 3.4, 0] }),
+  whale: (g) => {
+    const m = new Model(g).part(3, 2.2, 18).ball([64, 20, 27], 0x3f6e98, { at: [0, -4, 0] }).ball([30, 13, 17], 0x3f6e98, { at: [-54, -5, 0], k: 14 });
+    m.part(2, 1.2, 10).ball([5, 3, 4], 0x284a69, { at: [30, 15, 0] }).ball([4.4, 4.4, 4.4], CREAM, { at: [44, 5, 20] }).ball([4.4, 4.4, 4.4], CREAM, { at: [44, 5, -20] });
+    m.part(1.2, 0, 5).ball(2.2, 0x1c1a22, { at: [46, 8, 22] }).ball(2.2, 0x1c1a22, { at: [46, 8, -22] });
+    for (const s of [-1, 1]) m.part(2.2, 1.2, 12).ball([18, 3.4, 9], 0x35608a, { at: [2, 0, s * 33], turn: [s * 12, s * 32, 0] });
+    return m;
+  },
+  fluke: (g) => {
+    const m = new Model(g).part(2.4, 1.4, 12).coil(15, 9, 5, 0x3f6e98, { at: [0, 8, 0], turn: [0, 0, 100] });
+    for (const s of [-1, 1]) m.ball([9, 4, 18], 0x35608a, { at: [-4, 24, s * 15], turn: [s * 16, s * 28, 14], k: 5 });
+    return m;
+  },
 } satisfies Record<string, (grain: number) => Model>;
 export type SmallName = keyof typeof SMALL;
+
+function gull(g: number, lift: number): Model {
+  const m = new Model(g).part(1.4, 0.5, 7).ball([9, 3.8, 4], 0xfbf7ee).ball(3.4, 0xfbf7ee, { at: [9, 2, 0], k: 1 }).coil(2.6, 1.5, 0.6, 0xf0982c, { at: [13.6, 1.6, 0] });
+  for (const s of [-1, 1]) m.part(1.4, 0.5, 9).box([4, 1.3, 9], 1.1, 0xf3eee2, { at: [0, 1.5, s * 10], turn: [-s * lift, s * 14, 0] }).ball([3, 1.2, 3.4], 0x4a4c57, { at: [-4, 1.5 + lift * 0.17, s * 19], k: 1 });
+  return m;
+}
+
+/** Model of the crate for each power. */
+export const CRATE: Record<CrateKind, SmallName> = { repair: 'crateRepair', rapid: 'crateRapid', shield: 'crateShield', magnet: 'crateMagnet' };

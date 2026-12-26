@@ -64,7 +64,7 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
     const during = await state(page);
     expect(during.player.speed).toBeGreaterThan(0);
     expect(Math.abs(during.player.heading)).toBeLessThan(0.05);
-    expect(during.playerOnScreen.x).toBeGreaterThan(before.playerOnScreen.x + 20);
+    expect(during.player.x).toBeGreaterThan(before.player.x + 20);
     expect(during.player.cooldowns.left).toBeGreaterThan(0);
     expect(during.player.cooldowns.front).toBeGreaterThan(0);
 

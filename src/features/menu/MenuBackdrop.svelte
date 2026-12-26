@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { planArena } from '../../game/config/arena';
   import { readViewport } from '../../game/config/readViewport';
+  import { prepareNextSea } from '../../game/nextSea';
+  import { clayKit } from '../../game/renderer/clay/ClayKit';
   import { BattleRenderer } from '../../game/renderer/BattleRenderer';
   import { mountClay } from '../../game/renderer/clayHost';
   import { PRESENT_FPS } from '../../game/renderer/stage';
@@ -13,10 +16,12 @@
 
   let sceneEl = $state<HTMLDivElement | null>(null);
 
+  // The next match is modelled while the player reads the menu. If it fails, the loading screen tries again and says so.
+  onMount(() => void clayKit().finish().then(prepareNextSea).catch(() => {}));
+
   $effect(() => {
     const host = sceneEl;
     if (!host) return;
-    // The same plan as the next match: its islands are modelled while the player reads the menu.
     const plan = (width: number, height: number) => planArena(readViewport(width, height));
     return mountClay(
       host,

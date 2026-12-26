@@ -22,7 +22,7 @@ test.describe('15 · The clay scene', () => {
       await openApp(page, { seed: 7, spawnIntervalSec: 10, query });
       await startMatch(page);
       await expect(page.locator('canvas[data-backend]')).toHaveAttribute('data-backend', backend);
-      const from = (await state(page)).playerOnScreen;
+      const { playerOnScreen: from, view: before } = await state(page);
       await expect.poll(() => woodAt(page, from.x, from.y)).toBeGreaterThan(0.1);
 
       await press(page, 'KeyW');
@@ -32,10 +32,9 @@ test.describe('15 · The clay scene', () => {
       });
       await release(page, 'KeyW');
       await advance(page, 100);
-      const to = (await state(page)).playerOnScreen;
-      expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(60);
-      await expect.poll(() => woodAt(page, to.x, to.y)).toBeGreaterThan(0.1);
-      await expect.poll(() => woodAt(page, from.x, from.y)).toBeLessThan(0.02);
+      const { playerOnScreen: to, view: after } = await state(page);
+      expect(before.top - after.top).toBeGreaterThan(60); // the window on the sea went north with the ship…
+      await expect.poll(() => woodAt(page, to.x, to.y)).toBeGreaterThan(0.1); // …and the hull is still under it
       expect(errors).toEqual([]);
     });
   }

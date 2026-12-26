@@ -3,6 +3,7 @@
   import { i18n, fmt, captainLabel } from '../../i18n/index.svelte';
   import { createRankingQuery } from '../../api/queries';
   import { sameConfig, type MatchConfig, type RankingEntry } from '../../api/contracts';
+  import { RULES_VERSION } from '../../game/config/gameplay';
   import { formatDuration } from '../../ui/format';
   import LogPage from './LogPage.svelte';
   import { PAGE_SIZE } from './pageSize';
@@ -26,7 +27,7 @@
     spawnIntervalSec: appState.settings.spawnIntervalSec,
   });
 
-  const query = createRankingQuery(() => ({ page, pageSize: PAGE_SIZE, ...config }));
+  const query = createRankingQuery(() => ({ page, pageSize: PAGE_SIZE, rulesVersion: RULES_VERSION, ...config }));
   /** Turns to the next or the previous setup, round and round. */
   function turn(by: 1 | -1) {
     const at = options.findIndex((o) => sameConfig(o, config));

@@ -1,5 +1,6 @@
-import type { IslandConfig } from './gameplay';
+import type { IslandConfig, PropConfig } from './gameplay';
 import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './controlLayout';
+import { generateWorld } from './worldgen';
 
 /** Every arena has the same area, so enemy density and scores stay comparable between screens. */
 export const ARENA_AREA = 1280 * 720;
@@ -13,8 +14,96 @@ export interface ArenaPlan {
   height: number;
   margin: number;
   islands: IslandConfig[];
+  /** Barrels and chests afloat when the match starts. */
+  props?: PropConfig[];
   playerSpawn: { x: number; y: number; heading: number };
 }
+
+/**
+ * The sea of a real match: made from the seed alone, the same on every screen (see worldgen.ts).
+ * planArena below stays for the small sea behind the menu, which is the shape of the screen.
+ */
+export const planWorld = (seed: number): ArenaPlan => generateWorld(seed);
+
+/** Every screen shows the same amount of sea, in its own shape. */
+export const VIEW_AREA = ARENA_AREA;
+/** Between 9:21 and 21:9 the view is exactly VIEW_AREA; a longer screen keeps its short side and sees more along the other. */
+export const VIEW_ASPECT_MIN = 9 / 21;
+export const VIEW_ASPECT_MAX = 21 / 9;
+/** Farthest visible point from the middle of any allowed view, in units: enemies appear beyond it (spawn.ring). */
+export const VIEW_REACH = Math.hypot(Math.sqrt(VIEW_AREA * VIEW_ASPECT_MAX), Math.sqrt(VIEW_AREA / VIEW_ASPECT_MAX)) / 2;
+
+export interface ViewPlan {
+  /** World units on screen. */
+  width: number;
+  height: number;
+  /** CSS pixels per world unit. */
+  scale: number;
+}
+
+/** How much of the sea a screen shows: the same area for everybody, wide or tall as the screen is. */
+export function planView(screen: { width: number; height: number }): ViewPlan {
+  const aspect = clamp(screen.width / screen.height, VIEW_ASPECT_MIN, VIEW_ASPECT_MAX);
+  const width = Math.sqrt(VIEW_AREA * aspect);
+  const scale = Math.min(screen.width / width, screen.height / (VIEW_AREA / width));
+  return { width: screen.width / scale, height: screen.height / scale, scale };
+}
+
+/** The views that enemies must not appear in: the usual screen shapes between the two limits. */
+export const FAIR_VIEWS: ReadonlyArray<{ width: number; height: number }> = [9 / 21, 9 / 19.5, 9 / 16, 3 / 4, 1, 4 / 3, 16 / 9, 19.5 / 9, 21 / 9].map((aspect) => {
+  const width = Math.sqrt(VIEW_AREA * aspect);
+  return { width, height: VIEW_AREA / width };
+});
+
+/** How the camera frames the ship: a little ahead of the bow, and never far past the limit of the sea. */
+export const CAMERA = {
+  /** The view runs ahead by this many seconds of sailing, up to leadMax units. */
+  leadSec: 0.4,
+  leadMax: 72,
+  /** Sea beyond the limit that may show, so a ship at the rope is not pressed against the edge of the screen. */
+  peek: 96,
+} as const;
+
+/**
+ * Where the middle of the view belongs for a ship (the renderer eases towards it and shakes around it).
+ * A sea smaller than the view, like the one behind the menu, is simply centred.
+ */
+export function frameCamera(arena: { width: number; height: number }, view: { width: number; height: number }, ship: { x: number; y: number; heading: number; speed: number }) {
+  const lead = Math.min(CAMERA.leadMax, Math.max(0, ship.speed) * CAMERA.leadSec);
+  const along = (at: number, size: number, shown: number) => (shown >= size + CAMERA.peek * 2 ? size / 2 : clamp(at, shown / 2 - CAMERA.peek, size - shown / 2 + CAMERA.peek));
+  return {
+    x: along(ship.x + Math.cos(ship.heading) * lead, arena.width, view.width),
+    y: along(ship.y + Math.sin(ship.heading) * lead, arena.height, view.height),
+  };
+}
+
+/**
+ * True when a point of the sea, with `margin` around it, shows on any of the usual screens that follow
+ * this ship. Near the limit the camera is held back and shows more on the open side: this knows it.
+ */
+export function inAnyFairView(arena: { width: number; height: number }, ship: { x: number; y: number; heading: number; speed: number }, x: number, y: number, margin: number): boolean {
+  for (const view of FAIR_VIEWS) {
+    const centre = frameCamera(arena, view, ship);
+    if (Math.abs(x - centre.x) < view.width / 2 + margin && Math.abs(y - centre.y) < view.height / 2 + margin) return true;
+  }
+  return false;
+}
+
+/**
+ * True when a point, with `margin` to spare, shows on every usual screen that follows this ship: the
+ * square that an upright phone and a lying one have in common. Guns that are aimed only open fire
+ * from inside it, so nobody is shot at by something their screen does not show.
+ */
+export function inEveryFairView(arena: { width: number; height: number }, ship: { x: number; y: number; heading: number; speed: number }, x: number, y: number, margin: number): boolean {
+  for (const view of FAIR_VIEWS) {
+    const centre = frameCamera(arena, view, ship);
+    if (Math.abs(x - centre.x) > view.width / 2 - margin || Math.abs(y - centre.y) > view.height / 2 - margin) return false;
+  }
+  return true;
+}
+
+/** A sea that no screen shows whole: the camera follows the ship. The arenas of planArena are the screen itself. */
+export const isOpenSea = (arena: { width: number; height: number }) => arena.width * arena.height > VIEW_AREA * 1.5;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Islands stay this far from the arena edge, so ships can always sail around them. */

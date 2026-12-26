@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { appState } from '../../app/appState.svelte';
+  import { rankOf } from '../../game/config/progression';
   import { i18n, fmt, captainLabel } from '../../i18n/index.svelte';
   import { audio } from '../../game/audio/AudioEngine';
   import { icons } from '../../ui/icons.svelte';
@@ -51,6 +52,9 @@
         <img src={icons.title} alt="Pirate Battle" width="384" height="128" />
       </h1>
       <p class={styles.tagline}><Letters text={fmt(i18n.t.menu.ahoy, { name: captainLabel(appState.player.playerName) })} /></p>
+      {#if appState.captainLog.matches > 0}
+        <p class={styles.rank} data-testid="captain-rank">{i18n.t.result.ranks[rankOf(appState.captainLog)]}</p>
+      {/if}
     </div>
     <div class={styles.commands}>
       <div class={styles.langRow}>

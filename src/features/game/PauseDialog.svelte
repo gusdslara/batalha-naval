@@ -1,17 +1,25 @@
 <script lang="ts">
   import { i18n } from '../../i18n/index.svelte';
-  import type { PauseReason } from '../../game/GameSession';
+  import type { HudState, PauseReason } from '../../game/GameSession';
   import Button from '../../ui/Button.svelte';
   import Modal from '../../ui/Modal.svelte';
+  import OrderList from './OrderList.svelte';
+  import UpgradeList from './UpgradeList.svelte';
   import styles from './PauseDialog.module.css';
 
   let {
     reason,
+    orders,
+    upgrades,
+    maxLevel,
     onResume,
     onRestart,
     onQuit,
   }: {
     reason: PauseReason | null;
+    orders: HudState['orders'];
+    upgrades: HudState['upgrades'];
+    maxLevel: number;
     onResume: () => void;
     onRestart: () => void;
     onQuit: () => void;
@@ -67,5 +75,17 @@
       <Button variant="secondary" onclick={onRestart} text={i18n.t.game.restart} />
       <Button variant="secondary" onclick={() => (confirmQuit = true)} autofocus={stayed} text={i18n.t.game.mainMenu} />
     </div>
+    {#if orders.length}
+      <section class={styles.sheet}>
+        <h3>{i18n.t.game.orders}</h3>
+        <OrderList {orders} />
+      </section>
+    {/if}
+    {#if upgrades.length}
+      <section class={styles.sheet}>
+        <h3>{i18n.t.game.upgrades}</h3>
+        <UpgradeList {upgrades} max={maxLevel} />
+      </section>
+    {/if}
   {/if}
 </Modal>

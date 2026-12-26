@@ -11,7 +11,7 @@ const STICK_DEADZONE = 0.28;
 const TRIGGER_THRESHOLD = 0.35;
 /** An axis of an unknown device counts only after it has been seen this close to its centre. */
 const AXIS_CENTRE = 0.15;
-const FIRE_CONTROLS: ReadonlySet<Control> = new Set(['fireFront', 'fireLeft', 'fireRight']);
+const FIRE_CONTROLS: ReadonlySet<Control> = new Set(['fireFront', 'fireLeft', 'fireRight', 'ability']);
 
 /** Elements that own the keyboard: game keys are never captured while they have focus. */
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -124,8 +124,7 @@ export class InputController {
   enable() {
     if (this.enabled) return;
     this.enabled = true;
-    this.padStale.clear();
-    this.activeGamepad()?.buttons.forEach((b, i) => b.pressed && this.padStale.add(i));
+    this.ignoreHeldPad();
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     this.attachMouseListeners();
@@ -147,6 +146,12 @@ export class InputController {
     this.mouse.clear();
     this.mousePointers.clear();
     this.tapped.clear();
+  }
+
+  /** Pad buttons that are down now do nothing until they are let go and pressed again. */
+  ignoreHeldPad() {
+    this.padStale.clear();
+    this.activeGamepad()?.buttons.forEach((b, i) => b.pressed && this.padStale.add(i));
   }
 
   private tap(control: Control) {
@@ -208,6 +213,7 @@ export class InputController {
       fireFront: held('fireFront'),
       fireLeft: held('fireLeft'),
       fireRight: held('fireRight'),
+      ability: held('ability'),
     };
   }
 
@@ -224,6 +230,7 @@ export class InputController {
       fireFront: held('fireFront'),
       fireLeft: held('fireLeft'),
       fireRight: held('fireRight'),
+      ability: held('ability'),
     };
     this.tapped.clear();
     return state;

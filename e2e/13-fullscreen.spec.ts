@@ -26,12 +26,12 @@ async function expectControlsFit(page: Page, touch: boolean, insets = NO_INSETS)
   const { width, height } = page.viewportSize()!;
   const boxes = await matchBoxes(page);
   const names = boxes.map((b) => b.name);
-  expect(names).toEqual(['health', 'score', 'clock', 'pause', ...(touch ? ['helm', 'fireLeft', 'fireFront', 'fireRight'] : ['weapon 1', 'weapon 2', 'weapon 3'])]);
+  expect(names).toEqual(['health', 'score', 'clock', 'pause', ...(touch ? ['helm', 'fireLeft', 'fireFront', 'fireRight', 'ability'] : ['weapon 1', 'weapon 2', 'weapon 3', 'weapon 4'])]);
   const plan = layoutControls({ width, height, insets, touch });
   expectInside(boxes, plan.safe);
   expectApart(boxes);
-  // The arena keeps its islands out of these rectangles, so the real boxes must stay in them.
-  const planned = { health: plan.hudLeft, score: plan.hudRight, clock: plan.hudRight, pause: plan.hudRight, helm: plan.stick, fireLeft: plan.guns, fireFront: plan.guns, fireRight: plan.guns, 'weapon 1': plan.weapons, 'weapon 2': plan.weapons, 'weapon 3': plan.weapons };
+  // The signs of the compass keep out of these rectangles, so the real boxes must stay in them.
+  const planned = { health: plan.hudLeft, score: plan.hudRight, clock: plan.hudRight, pause: plan.hudRight, helm: plan.stick, fireLeft: plan.guns, fireFront: plan.guns, fireRight: plan.guns, ability: plan.guns, 'weapon 1': plan.weapons, 'weapon 2': plan.weapons, 'weapon 3': plan.weapons, 'weapon 4': plan.weapons };
   for (const box of boxes) {
     const area = planned[box.name as keyof typeof planned];
     if (area) expectInside([box], area);
@@ -39,6 +39,7 @@ async function expectControlsFit(page: Page, touch: boolean, insets = NO_INSETS)
   const sizeOf = (name: string) => Math.min(...boxes.filter((b) => b.name === name).map((b) => Math.min(b.width, b.height)));
   expect(sizeOf('pause')).toBeGreaterThanOrEqual(44);
   if (touch) for (const name of ['helm', 'fireLeft', 'fireFront', 'fireRight']) expect(sizeOf(name)).toBeGreaterThanOrEqual(width < 320 ? 44 : 48);
+  if (touch) expect(sizeOf('ability')).toBeGreaterThanOrEqual(44);
 }
 
 /** Where the words really are: the sheet of clay under them reaches past the edge of its button on purpose. */
@@ -84,7 +85,16 @@ const seedResult = (page: Page, screen: 'menu' | 'result', unsent: boolean) =>
         matchId: 'm1', playerId: 'p1', playerName: 'Grace', endedAt: '2026-01-01T00:00:00.000Z', score: 12, durationMs: 84_000,
         endReason: 'destroyed', config: { sessionTimeSec: 120, spawnIntervalSec: 3 },
       };
-      localStorage.setItem('pirate-battle:last-result:v1', JSON.stringify({ record, seed: 1 }));
+      // A match full of news: the longest result screen there is.
+      const facts = {
+        rulesVersion: 2, seed: 1, score: 1240, durationMs: 84_000, endReason: 'destroyed', sessionTimeSec: 120, spawnIntervalSec: 3,
+        kills: { chaser: 9, shooter: 5, sloop: 2, mortar: 1, galleon: 1 }, sunkBy: {}, elites: 1, boss: true, forts: 1, chests: 3, coins: 40, level: 7,
+        cards: ['hull', 'sails', 'ram', 'magnet', 'hotShot', 'hull', 'twinBow'], bestCombo: 9, bestMultiplier: 5, objectives: 3, objectivesGiven: 3,
+        damageTaken: 100, healed: 0, dashes: 4, pickups: {},
+      };
+      const news = { newFeats: ['broadsider', 'matador', 'galleonSlayer'], rankUp: 'boatswain', newBest: true };
+      localStorage.setItem('pirate-battle:last-result:v1', JSON.stringify({ record, seed: 1, facts, news }));
+      localStorage.setItem('pirate-battle:captain-log:v1', JSON.stringify({ version: 1, matches: 3, feats: { firstBlood: 1 } }));
       const entry = { record, status: 'failed', attempts: 1, nextAttemptAt: 0, lastError: 'An old sentence' };
       localStorage.setItem('pirate-battle:outbox:v1', JSON.stringify(unsent ? { entries: [entry], saved: [] } : { entries: [], saved: ['m1'] }));
       sessionStorage.setItem('batalha-naval:screen:v1', screen);
@@ -124,18 +134,15 @@ test.describe('13 · The game fills any screen', () => {
         await startMatch(page);
         await advance(page, 500);
         await expectCanvasFillsScreen(page);
-        await expectSeaAtEveryEdge(page);
+        await expectSeaAtEveryEdge(page, true);
         await expectControlsFit(page, screen.touch);
 
-        // The arena takes the shape of the screen and keeps its area; nothing of it is off screen.
+        // The same sea on every screen, and as much of it: only the shape of the window differs.
         const s = await state(page);
-        const { width, height } = s.config.arena;
-        expect(Math.abs((width * height) / (1280 * 720) - 1)).toBeLessThan(0.01);
-        expect(s.view.turn).toBe(0);
-        expect(width * s.view.scale).toBeLessThanOrEqual(screen.width + 1);
-        expect(height * s.view.scale).toBeLessThanOrEqual(screen.height + 1);
-        expect(width * s.view.scale).toBeGreaterThan(screen.width * 0.97);
-        expect(height * s.view.scale).toBeGreaterThan(screen.height * 0.97);
+        expect([s.config.arena.width, s.config.arena.height]).toEqual([2880, 2880]);
+        expect(Math.abs((s.view.width * s.view.height) / (1280 * 720) - 1)).toBeLessThan(0.02);
+        expect(s.view.width * s.view.scale).toBeCloseTo(screen.width, 0);
+        expect(s.view.height * s.view.scale).toBeCloseTo(screen.height, 0);
         expect(errors).toEqual([]);
       });
 
@@ -154,12 +161,12 @@ test.describe('13 · The game fills any screen', () => {
           await expectCanvasFillsScreen(page);
           await dialog.getByRole('button', { name: 'Resume' }).tap();
           await expect(dialog).toBeHidden();
-          await expectSeaAtEveryEdge(page);
+          await expectSeaAtEveryEdge(page, true);
           await expectControlsFit(page, true);
 
           const now = await state(page);
-          expect(now.view.turn === 0).toBe(!turned);
-          expect(now.view.scale).toBeGreaterThan(before.view.scale * 0.9); // the field turned with the screen: it did not shrink
+          expect(now.view.width > now.view.height).toBe(turned === (screen.width < screen.height));
+          expect(now.view.scale).toBeCloseTo(before.view.scale, 1); // the window turned: nothing shrank
           expect(now.config.arena).toEqual(before.config.arena);
           expect(now.tick).toBe(before.tick); // no time passed for the match
           expect(now.player).toEqual(before.player);
@@ -180,9 +187,10 @@ test.describe('13 · The game fills any screen', () => {
       for (const angle of [0, Math.PI / 2]) {
         await pointHelm(page, angle);
         await advance(page, 1500); // comes about
-        const from = (await state(page)).playerOnScreen;
+        // The picture is bolted to the ship and never turned: courses on the sea are courses on the screen.
+        const from = (await state(page)).player;
         await advance(page, 400);
-        const to = (await state(page)).playerOnScreen;
+        const to = (await state(page)).player;
         expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeGreaterThan(8);
         expect(Math.atan2(to.y - from.y, to.x - from.x)).toBeCloseTo(angle, 1);
       }
@@ -204,10 +212,7 @@ test.describe('13 · The game fills any screen', () => {
       await expectCanvasFillsScreen(page);
       await expectControlsFit(page, true, insets);
       // No rope and no strip of sea beside the match: ships sail under the notch too.
-      await expectSeaAtEveryEdge(page);
-      const s = await state(page);
-      expect(s.config.arena.width * s.view.scale).toBeGreaterThan(840);
-      expect(s.config.arena.height * s.view.scale).toBeGreaterThan(387);
+      await expectSeaAtEveryEdge(page, true);
     });
   });
 
@@ -226,7 +231,7 @@ test.describe('13 · The game fills any screen', () => {
         await expectControlsFit(page, false);
         const edges = await readEdges(page);
         expect(edges.black).toBeLessThan(CREASES);
-        expect(edges.sea).toBeGreaterThan(0.9);
+        expect(edges.sea).toBeGreaterThan(0.55);
         const s = await state(page);
         expect(s.phase).toBe('running');
         expect(s.config.arena).toEqual(arena);
@@ -235,15 +240,12 @@ test.describe('13 · The game fills any screen', () => {
     });
 
     test('the cannon badges turn into rings while a ship sails under them', async ({ page }) => {
-      await openApp(page, { seed: 7, spawnIntervalSec: 10 });
+      // An idle ship in the middle of the picture: sooner or later somebody comes from the south.
+      await openApp(page, { seed: 7, spawnIntervalSec: 1, query: 'playerHp=9000' });
       await startMatch(page);
       const badges = page.getByRole('list', { name: 'Cannons' });
       await expect(badges).not.toHaveAttribute('data-covered');
-      await page.keyboard.down('KeyD');
-      for (let i = 0; i < 80 && Math.abs((await state(page)).player.heading - Math.PI / 2) > 0.08; i++) await advance(page, 50);
-      await page.keyboard.up('KeyD');
-      await page.keyboard.down('KeyW');
-      for (let i = 0; i < 40 && !(await state(page)).covered.weapons; i++) await advance(page, 250);
+      for (let i = 0; i < 400 && !(await state(page)).covered.weapons; i++) await advance(page, 200);
       expect((await state(page)).covered.weapons).toBe(true);
       await expect(badges).toHaveAttribute('data-covered', 'true');
     });

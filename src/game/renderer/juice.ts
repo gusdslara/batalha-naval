@@ -1,4 +1,6 @@
 import type { ClayKit } from './clay/ClayKit';
+import { PRESENT_FPS } from './stage';
+import { SIGN_HEIGHT } from './table';
 
 /**
  * Presentation-only "game feel": camera kick, directional shake, hit-stop and flash.
@@ -17,8 +19,6 @@ export class Camera {
   private flashTime = 0;
   /** Where the shake has moved the picture, in world units on screen. */
   readonly offset = { x: 0, y: 0 };
-  /** Added to every angle: shots are aimed in field space, the camera moves in screen space. */
-  fieldRotation = 0;
 
   constructor(private readonly enabled: boolean) {}
 
@@ -35,16 +35,16 @@ export class Camera {
     if (angle === undefined) {
       this.shakeDirX = this.shakeDirY = 0;
     } else {
-      this.shakeDirX = Math.cos(angle + this.fieldRotation);
-      this.shakeDirY = Math.sin(angle + this.fieldRotation);
+      this.shakeDirX = Math.cos(angle);
+      this.shakeDirY = Math.sin(angle);
     }
   }
 
   /** Instant nudge that springs back (recoil of the camera, opposite to a shot). */
   kick(angle: number, distance: number) {
     if (!this.enabled) return;
-    this.kickX -= Math.cos(angle + this.fieldRotation) * distance;
-    this.kickY -= Math.sin(angle + this.fieldRotation) * distance;
+    this.kickX -= Math.cos(angle) * distance;
+    this.kickY -= Math.sin(angle) * distance;
   }
 
   /** Freezes ship poses and particles for a few frames on big hits. The simulation keeps running. */
@@ -97,6 +97,9 @@ export class Camera {
   }
 }
 
+/** Asked for at every pose: the picture may have moved since the sign was put down. */
+type Target = () => { x: number; y: number };
+
 interface Floater {
   text: string;
   tint: number;
@@ -114,13 +117,11 @@ interface Floater {
   /** 1 climbs; -1 sinks, for a sign under a bar that is pinned to the top of the screen. */
   climb: 1 | -1;
   /** Optional destination (score counter): the sign flies there after a short hold. */
-  target: { x: number; y: number } | null;
+  target: Target | null;
 }
 
 /** Units per second a damage number climbs. */
 const RISE = 55;
-/** Height of signs over the table: above every mast. */
-export const SIGN_HEIGHT = 96;
 const BACKING = 0x2a1a20;
 
 /** Puts a point of the table and a height into scene coordinates (Studio.over). */
@@ -142,7 +143,7 @@ export function drawSign(kit: ClayKit, over: Over, text: string, x: number, y: n
   });
 }
 
-/** Damage numbers and "+1" signs. Positions are stage space: text is never turned with the field. */
+/** Damage numbers and "+1" signs. They stay over the place where they were put down. */
 export class FloatingText {
   private readonly active: Floater[] = [];
 
@@ -151,18 +152,18 @@ export class FloatingText {
     private readonly cap = 18,
   ) {}
 
-  spawn(kit: ClayKit, text: string, x: number, y: number, tint: number, options: { size?: number; climb?: 1 | -1; target?: { x: number; y: number }; life?: number } = {}) {
+  spawn(kit: ClayKit, text: string, x: number, y: number, tint: number, options: { size?: number; climb?: 1 | -1; /** Middle of the picture. */ middle?: number; target?: Target; life?: number } = {}) {
     if (this.active.length >= this.cap) this.active.shift();
     const size = options.size ?? 1;
     const width = [...text].reduce((sum, char) => sum + (kit.glyph(char)?.advance ?? 14), 0) * size;
-    x = this.freeSpot(x, y, width, size);
+    x = this.freeSpot(x, y, width, size, options.middle ?? 0);
     const life = options.life ?? (options.target ? 1 : 0.8);
     this.active.push({ text, tint, life, maxLife: life, x, y, atX: x, atY: y, tilt: 0, size, scale: size, width, climb: options.climb ?? 1, target: options.target ?? null });
   }
 
-  /** Signs of the same moment stand side by side, towards the middle of the field, never on top of each other. */
-  private freeSpot(x: number, y: number, width: number, size: number) {
-    const side = x > 0 ? -1 : 1;
+  /** Signs of the same moment stand side by side, towards the middle of the picture, never on top of each other. */
+  private freeSpot(x: number, y: number, width: number, size: number, middle: number) {
+    const side = x > middle ? -1 : 1;
     for (let tries = 0; tries < 4; tries++) {
       const other = this.active.find((f) => f.life > f.maxLife * 0.5 && Math.abs(f.atY - y) < 26 * size && Math.abs(f.x - x) < (f.width + width) / 2);
       if (!other) break;
@@ -171,7 +172,17 @@ export class FloatingText {
     return x;
   }
 
+  private clock = 0;
+  /** Signs are moved by hand too: twelve poses a second. */
   update(dt: number, beat: number) {
+    this.clock += dt;
+    const poses = Math.floor(this.clock * PRESENT_FPS + 1e-6);
+    if (poses < 1) return;
+    this.clock -= poses / PRESENT_FPS;
+    this.pose(poses / PRESENT_FPS, beat);
+  }
+
+  private pose(dt: number, beat: number) {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const f = this.active[i]!;
       f.life -= dt;
@@ -182,13 +193,14 @@ export class FloatingText {
       if (this.reducedMotion) continue;
       const t = 1 - f.life / f.maxLife;
       // Pop in (overshoot), then settle; a hand-placed tilt that changes on the 12 fps beat.
-      const pop = t < 0.15 ? 1 + 0.6 * Math.sin((t / 0.15) * Math.PI) : 1;
+      const pop = t < 0.2 ? 1.35 : 1;
       f.tilt = (((beat * 7919 + i * 31) % 7) - 3) * 0.02;
       if (f.target && t > 0.35) {
         const k = (t - 0.35) / 0.65;
         const ease = k * k * k;
-        f.atX = f.x + (f.target.x - f.x) * ease;
-        f.atY = f.y - 24 + (f.target.y - f.y + 24) * ease;
+        const to = f.target();
+        f.atX = f.x + (to.x - f.x) * ease;
+        f.atY = f.y - 24 + (to.y - f.y + 24) * ease;
         f.scale = f.size * (1 - ease * 0.45);
       } else {
         const rise = f.target ? Math.min(1, t / 0.35) * 24 : t * RISE * f.maxLife;

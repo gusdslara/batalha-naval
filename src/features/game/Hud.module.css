@@ -1,5 +1,6 @@
 /* Sizes match the HUD rectangles planned in config/controlLayout.ts: 44px tall on small screens and 48px
-   from 480x480 up, 8px from the safe area, at most 216/232px for the right group (184px on folded phones). */
+   from 480x480 up, 8px from the safe area, the row of coins 24px below the hull, and at most 226/246px for
+   the right group (206px below 480px, 182px on folded phones). */
 .hud {
   zoom: var(--ui);
   --row: 44px;
@@ -36,7 +37,8 @@
 }
 .health img, .counter img { flex: none; width: var(--icon); height: var(--icon); }
 
-.health { flex: 0 1 240px; min-width: 0; gap: 6px; }
+.left { position: relative; flex: 0 1 240px; min-width: 0; }
+.health { gap: 6px; }
 .healthBar {
   position: relative;
   flex: 1;
@@ -59,6 +61,95 @@
   border: 1px solid transparent;
   border-image: var(--strip, var(--skin-strip-good)) calc(13 * var(--dpr, 1)) fill / 13px / 0 stretch;
 }
+
+/* Under the hull: the level with the coins of the next one, the powers of the crates, the orders of the day. */
+.under { position: absolute; top: calc(100% + 3px); left: 0; display: grid; grid-template-columns: 100%; justify-items: start; gap: 9px; width: 100%; }
+.progress { display: flex; align-items: center; gap: 5px; width: 100%; padding: 0 6px 0 4px; }
+.level { flex: none; width: 24px; height: 24px; display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1; animation: pop 0.42s steps(4); }
+.coins {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 13px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  border-image: var(--skin-hollow-strip) calc(13 * var(--dpr, 1)) fill / 10px / 3px round stretch;
+}
+.coins .fill { --strip: var(--skin-strip-warn); }
+.powers { margin: 0; padding: 0 4px; list-style: none; display: flex; gap: 13px; }
+.power { --disc: var(--disc-navy); width: 36px; height: 36px; display: grid; place-items: center; animation: pop 0.42s steps(4); }
+.power b {
+  position: absolute;
+  right: -8px;
+  bottom: -4px;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--disc-brass, var(--clay-brass)) center / 124% 124% no-repeat;
+  border-radius: 50%;
+}
+.power[data-ending] img { animation: ending 0.5s steps(2) infinite; }
+@keyframes ending { 50% { scale: 0.72; } }
+@keyframes pop { 0% { scale: 0.6; } 40% { scale: 1.3; } 70% { scale: 0.92; } }
+.orders { --bg: var(--clay-navy-deep); --radius: 18px; width: max-content; max-width: min(280px, 74vw); padding: 11px 16px 12px 13px; }
+.orders h2 { margin: 0 0 7px; font-size: 13px; line-height: 1.2; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* Sinkings in a row: what the next one is worth, and a fuse that burns down until then. */
+.combo {
+  --radius: 15px;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  min-width: 58px;
+  padding: 6px 12px 8px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1;
+  animation: pop 0.42s steps(4);
+}
+.combo[data-ink] { color: var(--ink); }
+.fuse { justify-self: stretch; height: 5px; border-radius: 3px; background: currentcolor; transform-origin: left; animation: burn var(--fuse) steps(24) forwards; }
+.fuse[data-paused] { animation-play-state: paused; }
+@keyframes burn { to { transform: scaleX(0); } }
+
+/* What just happened, or is about to: a strip slapped onto the top of the sea. */
+.banner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + var(--row) + 22px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  display: grid;
+  justify-items: center;
+}
+.banner span:global(.clay) {
+  --radius: 18px;
+  max-width: 100%;
+  padding: 10px 24px;
+  font-size: clamp(1rem, 2.4vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-align: center;
+  animation: hang 0.34s step-end;
+}
+@keyframes hang {
+  0% { transform: translateY(-120px) rotate(-3deg); }
+  30% { transform: translateY(-30px) rotate(-2deg); }
+  58% { transform: translateY(5px) scale(1.05, 0.9); }
+  80% { transform: scale(0.98, 1.04); }
+}
+@media (max-width: 719px) and (min-height: 480px) {
+  .banner { top: calc(env(safe-area-inset-top, 0px) + var(--row) + 92px); }
+}
+
 .health[data-tone='warn'] .fill { --strip: var(--skin-strip-warn); }
 .health[data-tone='bad'] .fill { --strip: var(--skin-strip-bad); }
 /* Dark clay under the digits keeps them readable over every health colour. */
@@ -73,12 +164,12 @@
   white-space: nowrap;
 }
 
-.right { flex: none; display: flex; align-items: center; gap: 7px; }
+.right { position: relative; flex: none; display: flex; align-items: center; gap: 7px; }
 /* The digits of Fredoka differ in width even as tabular figures: a fixed box keeps the plates still. */
 .time { display: inline-block; min-width: 3.55ch; text-align: center; }
 .counter { gap: 5px; font-size: 1rem; }
 .value { font-weight: 700; font-variant-numeric: tabular-nums; }
-.score { display: inline-block; min-width: 2.1ch; text-align: center; }
+.score { display: inline-block; min-width: 3.4ch; text-align: center; }
 @media (min-width: 480px) and (min-height: 480px) {
   .counter { font-size: 1.125rem; }
   .healthBar { height: 20px; border-radius: 10px; }
@@ -99,9 +190,9 @@
 .pause:disabled { --disc: var(--disc-spent); cursor: var(--cursor, default); }
 
 /* A live ship is under the plate: the slab is lifted off and only a coil around it stays. */
-.health[data-covered] > :global(.mold), .right[data-covered] :global(.mold) { visibility: hidden; }
-.health[data-covered]::before, .right[data-covered] .counter::before { visibility: hidden; }
-.health[data-covered]::after, .right[data-covered] .counter::after {
+.left[data-covered] .health > :global(.mold), .right[data-covered] :global(.mold) { visibility: hidden; }
+.left[data-covered] .health::before, .right[data-covered] .counter::before { visibility: hidden; }
+.left[data-covered] .health::after, .right[data-covered] .counter::after {
   content: '';
   position: absolute;
   inset: -14px;
@@ -109,6 +200,12 @@
   border-image: var(--skin-ring-navy) calc(34 * var(--dpr, 1)) fill / 34px / 0 round stretch;
 }
 .right[data-covered] .pause, .weapons[data-covered] .weapon { --disc: var(--disc-ring-brass); }
+
+/* Where the row is tight, the star gives its place to the digits. */
+@media (max-width: 479px) {
+  .counter:has(.score) img { display: none; }
+  .counter:has(.score) { padding-inline: 11px; }
+}
 
 /* Folded phones: the plates come closer and the heart goes, so the digits of the health keep their room. */
 @media (max-width: 319px) {
@@ -154,5 +251,7 @@
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bump { animation: none; }
+  .bump, .level, .power, .power img, .combo, .banner span:global(.clay) { animation: none; }
+  /* The fuse is information: it keeps burning. */
+  .fuse { animation-duration: var(--fuse) !important; }
 }

@@ -1,3 +1,5 @@
+import type { ChoiceId, CrateKind, ObjectiveId } from '../game/config/gameplay';
+import type { FeatId, RankId } from '../game/config/progression';
 import type { Locale } from './types';
 
 export interface Messages {
@@ -35,6 +37,10 @@ export interface Messages {
     gamepadBow: string;
     gamepadBroadsides: string;
     gamepadPause: string;
+    dash: string;
+    gamepadDash: string;
+    keyShift: string;
+    ariaDash: string;
     mouseHint: string;
     touchHelm: string;
     touchCannons: string;
@@ -111,6 +117,29 @@ export interface Messages {
     announceEndSunk: string;
     announcePaused: string;
     announceResumed: string;
+    dash: string;
+    weaponDash: string;
+    level: string;
+    coins: string;
+    combo: string;
+    chooseCard: string;
+    chestCard: string;
+    cardLevel: string;
+    orders: string;
+    upgrades: string;
+    warnElite: string;
+    warnBoss: string;
+    warnVolcano: string;
+    bossDown: string;
+    fortDown: string;
+    portOn: string;
+    portEmpty: string;
+    portHint: string;
+    orderDone: string;
+    cards: Record<ChoiceId, { name: string; text: string }>;
+    crates: Record<CrateKind, string>;
+    objectives: Record<ObjectiveId, string>;
+    chestOne: string;
   };
   result: {
     noMatch: string;
@@ -126,6 +155,15 @@ export interface Messages {
     setup: string;
     playAgain: string;
     mainMenu: string;
+    bestCombo: string;
+    sunk: string;
+    orders: string;
+    cards: string;
+    newBest: string;
+    rankUp: string;
+    feat: string;
+    ranks: Record<RankId, string>;
+    feats: Record<FeatId, string>;
   };
   records: {
     saved: string;
@@ -170,6 +208,10 @@ export interface Messages {
     errUnreachable: string;
     errServer: string;
     errGeneric: string;
+    oldRules: string;
+    feats: string;
+    featsNote: string;
+    featDone: string;
   };
   lab: {
     title: string;
@@ -215,7 +257,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       ranking: 'Ranking',
       history: 'Histórico',
       lastVoyage: 'Última viagem:',
-      sunkIn: '{score} afundado(s) em {time} · {reason}',
+      sunkIn: '{score} pontos em {time} · {reason}',
       reasonTimeUp: 'tempo esgotado',
       reasonDestroyed: 'afundado',
       waitingSyncOne: '1 partida aguardando envio',
@@ -235,9 +277,13 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       gamepadBow: 'A / RT: canhão da proa',
       gamepadBroadsides: 'LB / RB: canhões da esquerda / direita',
       gamepadPause: 'Start: pausar',
+      dash: 'Arrancada (abalroa)',
+      gamepadDash: 'Y: arrancada',
+      keyShift: 'Shift',
+      ariaDash: 'Arrancada',
       mouseHint: 'O mouse só atira: botão esquerdo (proa), do meio (esquerda) e direito (direita).',
       touchHelm: 'Leme (esq.): aponte para onde navegar',
-      touchCannons: 'Canhões (dir.): esquerda, proa e direita',
+      touchCannons: 'Canhões (dir.); acima deles, a arrancada',
       touchHint: 'Navegue e atire ao mesmo tempo — funciona na vertical e na horizontal.',
       ariaForward: 'Navegar à frente',
       ariaTurnLeft: 'Virar à esquerda (bombordo)',
@@ -304,13 +350,60 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       leave: 'Sair',
       stay: 'Ficar',
       announceStart: 'Partida iniciada. {sec} segundos no relógio.',
-      announceScore: '{score} navios afundados.',
+      announceScore: '{score} pontos.',
       announceLowHealth: 'Casco crítico! Vida baixa.',
       announceTimeWarning: '{sec} segundos restantes.',
       announceEndTimeUp: 'Tempo esgotado. Pontuação final: {score}.',
       announceEndSunk: 'Seu navio foi afundado. Pontuação final: {score}.',
       announcePaused: 'Jogo pausado.',
       announceResumed: 'Jogo retomado.',
+      dash: 'Arrancada',
+      weaponDash: 'Arrancada (Shift)',
+      level: 'Nível {n}',
+      coins: 'Moedas para o próximo nível',
+      combo: 'Combo ×{n}',
+      chooseCard: 'Escolha uma melhoria',
+      chestCard: 'Tesouro! Escolha uma',
+      cardLevel: 'Nível {n} de {max}',
+      orders: 'Ordens do dia',
+      upgrades: 'Melhorias',
+      warnElite: 'Navio de elite à vista!',
+      warnBoss: 'O galeão está chegando!',
+      warnVolcano: 'O vulcão vai entrar em erupção!',
+      bossDown: 'Galeão afundado!',
+      fortDown: 'Forte destruído!',
+      portOn: 'Consertando…',
+      portEmpty: 'Porto sem material',
+      portHint: 'Reduza a velocidade para consertar',
+      orderDone: 'Ordem cumprida! +{n}',
+      cards: {
+        twinBow: { name: 'Proa dupla', text: 'Mais balas na proa' },
+        hotShot: { name: 'Bala incandescente', text: 'Os tiros incendeiam' },
+        fastReload: { name: 'Recarga rápida', text: 'Canhões mais velozes' },
+        fullBattery: { name: 'Bateria cheia', text: 'Mais um canhão por lado' },
+        hull: { name: 'Casco reforçado', text: 'Mais vida' },
+        sails: { name: 'Velas novas', text: 'Mais velocidade e leme' },
+        ram: { name: 'Esporão', text: 'Arrancada mais forte e frequente' },
+        trailBarrel: { name: 'Barris de rastro', text: 'A arrancada larga barris' },
+        magnet: { name: 'Ímã', text: 'Moedas vêm de mais longe' },
+        carpenter: { name: 'Carpinteiro', text: 'O casco se conserta sozinho' },
+        patchUp: { name: 'Remendo', text: 'Conserta 30 agora' },
+        bounty: { name: 'Butim', text: '50 pontos agora' },
+      },
+      crates: { repair: 'Conserto', rapid: 'Pólvora seca', shield: 'Chapas de ferro', magnet: 'Ímã' },
+      objectives: {
+        sink: 'Afunde {n} navios',
+        broadside: 'Afunde {n} com a bordada',
+        level: 'Chegue ao nível {n}',
+        fort: 'Destrua um forte',
+        chest: 'Abra {n} baús',
+        barrel: 'Afunde {n} com barris',
+        combo: 'Alcance combo ×{n}',
+        ram: 'Abalroe e afunde {n}',
+        untouched: '{n} s sem levar dano',
+        boss: 'Afunde o galeão',
+      },
+      chestOne: 'Abra um baú',
     },
     result: {
       noMatch: 'Nenhuma partida concluída ainda.',
@@ -326,6 +419,30 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       setup: 'Configuração: {session}s de partida · inimigos a cada {spawn}s',
       playAgain: 'Jogar novamente',
       mainMenu: 'Menu Principal',
+      bestCombo: 'Melhor combo',
+      sunk: 'Afundados',
+      orders: 'Ordens cumpridas',
+      cards: 'Melhorias',
+      newBest: 'Novo recorde nesta configuração!',
+      rankUp: 'Nova patente: {rank}',
+      feat: 'Feito: {feat}',
+      ranks: { cabinBoy: 'Grumete', sailor: 'Marinheiro', boatswain: 'Contramestre', captain: 'Capitão', commodore: 'Comodoro', admiral: 'Almirante' },
+      feats: {
+        firstBlood: 'Primeiro afundamento',
+        survivor: 'Sobreviveu até o fim',
+        broadsider: '5 afundados de bordada numa partida',
+        rammer: '3 abalroados numa partida',
+        powderMonkey: '3 afundados com barris',
+        matador: '3 perseguidores jogados na praia',
+        chain: 'Combo ×5',
+        fortBreaker: 'Destruiu um forte',
+        treasureHunter: '3 baús numa partida',
+        galleonSlayer: 'Afundou o galeão',
+        untouchable: 'Fim da partida com 20 de dano ou menos',
+        orders: 'Todas as ordens do dia',
+        oldSalt: 'Nível 8 numa partida',
+        veteran: '25 partidas',
+      },
     },
     records: {
       saved: 'Salvo no diário de bordo',
@@ -370,6 +487,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       errUnreachable: 'Não foi possível alcançar o porto.',
       errServer: 'O servidor respondeu {status}.',
       errGeneric: 'Algo deu errado.',
+      oldRules: 'Regras antigas',
+      feats: 'Feitos',
+      featsNote: '{done} de {all} feitos · patente: {rank}',
+      featDone: 'feito',
     },
     lab: {
       title: 'Lab de Rede',
@@ -414,7 +535,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       ranking: 'Ranking',
       history: 'Match History',
       lastVoyage: 'Last voyage:',
-      sunkIn: '{score} sunk in {time} · {reason}',
+      sunkIn: '{score} points in {time} · {reason}',
       reasonTimeUp: 'time up',
       reasonDestroyed: 'destroyed',
       waitingSyncOne: '1 match waiting to sync',
@@ -434,9 +555,13 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       gamepadBow: 'A / RT: bow cannon',
       gamepadBroadsides: 'LB / RB: left / right cannons',
       gamepadPause: 'Start: pause',
+      dash: 'Dash (rams)',
+      gamepadDash: 'Y: dash',
+      keyShift: 'Shift',
+      ariaDash: 'Dash',
       mouseHint: 'The mouse only fires: left button (bow), middle (left side) and right (right side).',
       touchHelm: 'Helm (left): point where you want to sail',
-      touchCannons: 'Cannons (right): left side, bow, right side',
+      touchCannons: 'Cannons (right); above them, the dash',
       touchHint: 'Steer and fire at the same time — works in portrait and landscape.',
       ariaForward: 'Sail forward',
       ariaTurnLeft: 'Turn to port (left)',
@@ -503,13 +628,60 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       leave: 'Leave',
       stay: 'Stay',
       announceStart: 'Match started. {sec} seconds on the clock.',
-      announceScore: '{score} ships sunk.',
+      announceScore: '{score} points.',
       announceLowHealth: 'Hull critical! Health low.',
       announceTimeWarning: '{sec} seconds left.',
       announceEndTimeUp: 'Time is up. Final score {score}.',
       announceEndSunk: 'Your ship was sunk. Final score {score}.',
       announcePaused: 'Game paused.',
       announceResumed: 'Game resumed.',
+      dash: 'Dash',
+      weaponDash: 'Dash (Shift)',
+      level: 'Level {n}',
+      coins: 'Coins to the next level',
+      combo: 'Combo ×{n}',
+      chooseCard: 'Choose an upgrade',
+      chestCard: 'Treasure! Choose one',
+      cardLevel: 'Level {n} of {max}',
+      orders: 'Orders of the day',
+      upgrades: 'Upgrades',
+      warnElite: 'Elite ship sighted!',
+      warnBoss: 'The galleon is coming!',
+      warnVolcano: 'The volcano is about to erupt!',
+      bossDown: 'Galleon sunk!',
+      fortDown: 'Fort destroyed!',
+      portOn: 'Repairing…',
+      portEmpty: 'Port out of supplies',
+      portHint: 'Slow down to repair',
+      orderDone: 'Order fulfilled! +{n}',
+      cards: {
+        twinBow: { name: 'Twin bow', text: 'More shots ahead' },
+        hotShot: { name: 'Hot shot', text: 'Shots set ships on fire' },
+        fastReload: { name: 'Fast reload', text: 'Quicker cannons' },
+        fullBattery: { name: 'Full battery', text: 'One more gun per side' },
+        hull: { name: 'Reinforced hull', text: 'More health' },
+        sails: { name: 'New sails', text: 'Faster, turns better' },
+        ram: { name: 'Ram', text: 'Stronger, quicker dash' },
+        trailBarrel: { name: 'Trail barrels', text: 'The dash drops barrels' },
+        magnet: { name: 'Magnet', text: 'Coins come from farther' },
+        carpenter: { name: 'Carpenter', text: 'The hull mends itself' },
+        patchUp: { name: 'Patch up', text: 'Repairs 30 now' },
+        bounty: { name: 'Bounty', text: '50 points now' },
+      },
+      crates: { repair: 'Repairs', rapid: 'Dry powder', shield: 'Iron plates', magnet: 'Magnet' },
+      objectives: {
+        sink: 'Sink {n} ships',
+        broadside: 'Sink {n} with broadsides',
+        level: 'Reach level {n}',
+        fort: 'Destroy a fort',
+        chest: 'Open {n} chests',
+        barrel: 'Sink {n} with barrels',
+        combo: 'Reach combo ×{n}',
+        ram: 'Ram and sink {n}',
+        untouched: '{n} s without damage',
+        boss: 'Sink the galleon',
+      },
+      chestOne: 'Open a chest',
     },
     result: {
       noMatch: 'No completed match yet.',
@@ -525,6 +697,30 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       setup: 'Setup: {session}s session · {spawn}s spawns',
       playAgain: 'Play Again',
       mainMenu: 'Main Menu',
+      bestCombo: 'Best combo',
+      sunk: 'Ships sunk',
+      orders: 'Orders fulfilled',
+      cards: 'Upgrades',
+      newBest: 'New best for this setup!',
+      rankUp: 'New rank: {rank}',
+      feat: 'Feat: {feat}',
+      ranks: { cabinBoy: 'Cabin boy', sailor: 'Sailor', boatswain: 'Boatswain', captain: 'Captain', commodore: 'Commodore', admiral: 'Admiral' },
+      feats: {
+        firstBlood: 'First sinking',
+        survivor: 'Survived to the end',
+        broadsider: '5 sunk by broadside in one match',
+        rammer: '3 rammed in one match',
+        powderMonkey: '3 sunk with barrels',
+        matador: '3 chasers run ashore',
+        chain: 'Combo ×5',
+        fortBreaker: 'Destroyed a fort',
+        treasureHunter: '3 chests in one match',
+        galleonSlayer: 'Sank the galleon',
+        untouchable: 'Finished with 20 damage or less',
+        orders: 'Every order of the day',
+        oldSalt: 'Level 8 in one match',
+        veteran: '25 matches',
+      },
     },
     records: {
       saved: 'Saved to the captain’s log',
@@ -569,6 +765,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       errUnreachable: 'The harbour could not be reached.',
       errServer: 'The server answered {status}.',
       errGeneric: 'Something went wrong.',
+      oldRules: 'Old rules',
+      feats: 'Feats',
+      featsNote: '{done} of {all} feats · rank: {rank}',
+      featDone: 'done',
     },
     lab: {
       title: 'Network Lab',
@@ -613,7 +813,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       ranking: 'Classement',
       history: 'Historique',
       lastVoyage: 'Dernier voyage :',
-      sunkIn: '{score} coulé(s) en {time} · {reason}',
+      sunkIn: '{score} points en {time} · {reason}',
       reasonTimeUp: 'temps écoulé',
       reasonDestroyed: 'détruit',
       waitingSyncOne: '1 partie en attente de synchro',
@@ -633,9 +833,13 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       gamepadBow: 'A / RT : canon de proue',
       gamepadBroadsides: 'LB / RB : canons de gauche / de droite',
       gamepadPause: 'Start : pause',
+      dash: 'Ruée (éperonne)',
+      gamepadDash: 'Y : ruée',
+      keyShift: 'Maj',
+      ariaDash: 'Ruée',
       mouseHint: 'La souris ne fait que tirer : bouton gauche (proue), central (gauche) et droit (droite).',
       touchHelm: 'Barre (gauche) : pointez vers où naviguer',
-      touchCannons: 'Canons (droite) : gauche, proue, droite',
+      touchCannons: 'Canons (à droite) ; au-dessus, la ruée',
       touchHint: 'Naviguez et tirez en même temps — portrait et paysage.',
       ariaForward: 'Avancer',
       ariaTurnLeft: 'Virer à bâbord (gauche)',
@@ -702,13 +906,60 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       leave: 'Quitter',
       stay: 'Rester',
       announceStart: 'Partie commencée. {sec} secondes au compteur.',
-      announceScore: '{score} navires coulés.',
+      announceScore: '{score} points.',
       announceLowHealth: 'Coque critique ! Santé faible.',
       announceTimeWarning: '{sec} secondes restantes.',
       announceEndTimeUp: 'Temps écoulé. Score final : {score}.',
       announceEndSunk: 'Votre navire a coulé. Score final : {score}.',
       announcePaused: 'Jeu en pause.',
       announceResumed: 'Jeu repris.',
+      dash: 'Ruée',
+      weaponDash: 'Ruée (Maj)',
+      level: 'Niveau {n}',
+      coins: 'Pièces avant le prochain niveau',
+      combo: 'Combo ×{n}',
+      chooseCard: 'Choisissez une amélioration',
+      chestCard: 'Trésor ! Choisissez',
+      cardLevel: 'Niveau {n} sur {max}',
+      orders: 'Ordres du jour',
+      upgrades: 'Améliorations',
+      warnElite: "Navire d'élite en vue !",
+      warnBoss: 'Le galion arrive !',
+      warnVolcano: 'Le volcan va entrer en éruption !',
+      bossDown: 'Galion coulé !',
+      fortDown: 'Fort détruit !',
+      portOn: 'Réparation…',
+      portEmpty: 'Port à court de matériel',
+      portHint: 'Ralentissez pour réparer',
+      orderDone: 'Ordre accompli ! +{n}',
+      cards: {
+        twinBow: { name: 'Double proue', text: "Plus de boulets à l'avant" },
+        hotShot: { name: 'Boulet rouge', text: 'Les tirs mettent le feu' },
+        fastReload: { name: 'Recharge rapide', text: 'Canons plus vifs' },
+        fullBattery: { name: 'Pleine batterie', text: 'Un canon de plus par bord' },
+        hull: { name: 'Coque renforcée', text: 'Plus de vie' },
+        sails: { name: 'Voiles neuves', text: 'Plus rapide et maniable' },
+        ram: { name: 'Éperon', text: 'Ruée plus forte et fréquente' },
+        trailBarrel: { name: 'Barils de sillage', text: 'La ruée largue des barils' },
+        magnet: { name: 'Aimant', text: 'Les pièces viennent de plus loin' },
+        carpenter: { name: 'Charpentier', text: 'La coque se répare seule' },
+        patchUp: { name: 'Rafistolage', text: 'Répare 30 tout de suite' },
+        bounty: { name: 'Butin', text: '50 points tout de suite' },
+      },
+      crates: { repair: 'Réparation', rapid: 'Poudre sèche', shield: 'Plaques de fer', magnet: 'Aimant' },
+      objectives: {
+        sink: 'Coulez {n} navires',
+        broadside: 'Coulez-en {n} à la bordée',
+        level: 'Atteignez le niveau {n}',
+        fort: 'Détruisez un fort',
+        chest: 'Ouvrez {n} coffres',
+        barrel: 'Coulez-en {n} avec des barils',
+        combo: 'Atteignez un combo ×{n}',
+        ram: 'Éperonnez et coulez-en {n}',
+        untouched: '{n} s sans dégâts',
+        boss: 'Coulez le galion',
+      },
+      chestOne: 'Ouvrez un coffre',
     },
     result: {
       noMatch: 'Aucune partie terminée pour le moment.',
@@ -724,6 +975,30 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       setup: 'Config : {session}s partie · ennemis toutes les {spawn}s',
       playAgain: 'Rejouer',
       mainMenu: 'Menu Principal',
+      bestCombo: 'Meilleur combo',
+      sunk: 'Navires coulés',
+      orders: 'Ordres accomplis',
+      cards: 'Améliorations',
+      newBest: 'Nouveau record pour ce réglage !',
+      rankUp: 'Nouveau grade : {rank}',
+      feat: 'Exploit : {feat}',
+      ranks: { cabinBoy: 'Mousse', sailor: 'Matelot', boatswain: "Maître d'équipage", captain: 'Capitaine', commodore: 'Commodore', admiral: 'Amiral' },
+      feats: {
+        firstBlood: 'Premier naufrage',
+        survivor: "A tenu jusqu'au bout",
+        broadsider: '5 coulés à la bordée en une partie',
+        rammer: '3 éperonnés en une partie',
+        powderMonkey: '3 coulés avec des barils',
+        matador: '3 poursuivants jetés à la côte',
+        chain: 'Combo ×5',
+        fortBreaker: 'A détruit un fort',
+        treasureHunter: '3 coffres en une partie',
+        galleonSlayer: 'A coulé le galion',
+        untouchable: 'Partie finie avec 20 dégâts ou moins',
+        orders: 'Tous les ordres du jour',
+        oldSalt: 'Niveau 8 en une partie',
+        veteran: '25 parties',
+      },
     },
     records: {
       saved: 'Enregistré au journal de bord',
@@ -768,6 +1043,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       errUnreachable: 'Impossible d’atteindre le port.',
       errServer: 'Le serveur a répondu {status}.',
       errGeneric: 'Une erreur est survenue.',
+      oldRules: 'Anciennes règles',
+      feats: 'Exploits',
+      featsNote: '{done} exploits sur {all} · grade : {rank}',
+      featDone: 'accompli',
     },
     lab: {
       title: 'Labo Réseau',
@@ -812,7 +1091,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       ranking: 'Clasificación',
       history: 'Historial',
       lastVoyage: 'Último viaje:',
-      sunkIn: '{score} hundido(s) en {time} · {reason}',
+      sunkIn: '{score} puntos en {time} · {reason}',
       reasonTimeUp: 'tiempo agotado',
       reasonDestroyed: 'destruido',
       waitingSyncOne: '1 partida esperando sincronización',
@@ -832,9 +1111,13 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       gamepadBow: 'A / RT: cañón de proa',
       gamepadBroadsides: 'LB / RB: cañones de la izquierda / derecha',
       gamepadPause: 'Start: pausa',
+      dash: 'Embestida',
+      gamepadDash: 'Y: embestida',
+      keyShift: 'Mayús',
+      ariaDash: 'Embestida',
       mouseHint: 'El ratón solo dispara: botón izquierdo (proa), central (izquierda) y derecho (derecha).',
       touchHelm: 'Timón (izq.): apunta hacia donde navegar',
-      touchCannons: 'Cañones (der.): izquierda, proa, derecha',
+      touchCannons: 'Cañones (der.); encima, la embestida',
       touchHint: 'Dirige y dispara a la vez — funciona en vertical y horizontal.',
       ariaForward: 'Navegar adelante',
       ariaTurnLeft: 'Girar a babor (izquierda)',
@@ -901,13 +1184,60 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       leave: 'Salir',
       stay: 'Quedarse',
       announceStart: 'Partida iniciada. {sec} segundos en el reloj.',
-      announceScore: '{score} barcos hundidos.',
+      announceScore: '{score} puntos.',
       announceLowHealth: '¡Casco crítico! Salud baja.',
       announceTimeWarning: 'Quedan {sec} segundos.',
       announceEndTimeUp: 'Tiempo agotado. Puntuación final: {score}.',
       announceEndSunk: 'Tu barco fue hundido. Puntuación final: {score}.',
       announcePaused: 'Juego en pausa.',
       announceResumed: 'Juego reanudado.',
+      dash: 'Embestida',
+      weaponDash: 'Embestida (Mayús)',
+      level: 'Nivel {n}',
+      coins: 'Monedas para el próximo nivel',
+      combo: 'Combo ×{n}',
+      chooseCard: 'Elige una mejora',
+      chestCard: '¡Tesoro! Elige una',
+      cardLevel: 'Nivel {n} de {max}',
+      orders: 'Órdenes del día',
+      upgrades: 'Mejoras',
+      warnElite: '¡Barco de élite a la vista!',
+      warnBoss: '¡Llega el galeón!',
+      warnVolcano: '¡El volcán va a entrar en erupción!',
+      bossDown: '¡Galeón hundido!',
+      fortDown: '¡Fuerte destruido!',
+      portOn: 'Reparando…',
+      portEmpty: 'Puerto sin material',
+      portHint: 'Reduce la velocidad para reparar',
+      orderDone: '¡Orden cumplida! +{n}',
+      cards: {
+        twinBow: { name: 'Proa doble', text: 'Más balas al frente' },
+        hotShot: { name: 'Bala roja', text: 'Los disparos incendian' },
+        fastReload: { name: 'Recarga rápida', text: 'Cañones más veloces' },
+        fullBattery: { name: 'Batería completa', text: 'Un cañón más por banda' },
+        hull: { name: 'Casco reforzado', text: 'Más vida' },
+        sails: { name: 'Velas nuevas', text: 'Más rápido y ágil' },
+        ram: { name: 'Espolón', text: 'Embestida más fuerte y frecuente' },
+        trailBarrel: { name: 'Barriles de estela', text: 'La embestida suelta barriles' },
+        magnet: { name: 'Imán', text: 'Las monedas vienen de más lejos' },
+        carpenter: { name: 'Carpintero', text: 'El casco se repara solo' },
+        patchUp: { name: 'Remiendo', text: 'Repara 30 ahora' },
+        bounty: { name: 'Botín', text: '50 puntos ahora' },
+      },
+      crates: { repair: 'Reparación', rapid: 'Pólvora seca', shield: 'Planchas de hierro', magnet: 'Imán' },
+      objectives: {
+        sink: 'Hunde {n} barcos',
+        broadside: 'Hunde {n} con andanadas',
+        level: 'Llega al nivel {n}',
+        fort: 'Destruye un fuerte',
+        chest: 'Abre {n} cofres',
+        barrel: 'Hunde {n} con barriles',
+        combo: 'Alcanza combo ×{n}',
+        ram: 'Embiste y hunde {n}',
+        untouched: '{n} s sin daños',
+        boss: 'Hunde el galeón',
+      },
+      chestOne: 'Abre un cofre',
     },
     result: {
       noMatch: 'Aún no hay partidas completadas.',
@@ -923,6 +1253,30 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       setup: 'Config.: {session}s partida · enemigos cada {spawn}s',
       playAgain: 'Jugar de nuevo',
       mainMenu: 'Menú Principal',
+      bestCombo: 'Mejor combo',
+      sunk: 'Hundidos',
+      orders: 'Órdenes cumplidas',
+      cards: 'Mejoras',
+      newBest: '¡Nuevo récord con esta configuración!',
+      rankUp: 'Nuevo rango: {rank}',
+      feat: 'Hazaña: {feat}',
+      ranks: { cabinBoy: 'Grumete', sailor: 'Marinero', boatswain: 'Contramaestre', captain: 'Capitán', commodore: 'Comodoro', admiral: 'Almirante' },
+      feats: {
+        firstBlood: 'Primer hundimiento',
+        survivor: 'Sobrevivió hasta el final',
+        broadsider: '5 hundidos con andanadas en una partida',
+        rammer: '3 embestidos en una partida',
+        powderMonkey: '3 hundidos con barriles',
+        matador: '3 perseguidores estrellados en la costa',
+        chain: 'Combo ×5',
+        fortBreaker: 'Destruyó un fuerte',
+        treasureHunter: '3 cofres en una partida',
+        galleonSlayer: 'Hundió el galeón',
+        untouchable: 'Partida terminada con 20 de daño o menos',
+        orders: 'Todas las órdenes del día',
+        oldSalt: 'Nivel 8 en una partida',
+        veteran: '25 partidas',
+      },
     },
     records: {
       saved: 'Guardado en el diario de a bordo',
@@ -967,6 +1321,10 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       errUnreachable: 'No se pudo alcanzar el puerto.',
       errServer: 'El servidor respondió {status}.',
       errGeneric: 'Algo salió mal.',
+      oldRules: 'Reglas antiguas',
+      feats: 'Hazañas',
+      featsNote: '{done} de {all} hazañas · rango: {rank}',
+      featDone: 'lograda',
     },
     lab: {
       title: 'Lab de Red',

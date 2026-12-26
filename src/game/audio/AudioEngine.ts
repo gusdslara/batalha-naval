@@ -25,6 +25,20 @@ export interface LoopHandle {
 
 type Bus = 'sfx' | 'ambience';
 
+export interface PlayOptions {
+  volume?: number;
+  /** Playback rate before the jitter: 0.5 is an octave down. */
+  pitch?: number;
+  pitchJitter?: number;
+  bus?: Bus;
+  /** Seconds to wait. */
+  after?: number;
+}
+
+/** The same file at most this many times at once, and never twice within this many seconds. */
+const VOICES = 3;
+const APART = 0.04;
+
 /**
  * Web Audio engine. Decodes WAVs lazily, plays one-shots with slight pitch variation so repeated
  * cannon fire doesn't sound mechanical, and keeps separate SFX/ambience buses. Audio is optional:
@@ -39,6 +53,8 @@ export class AudioEngine {
   /** The page is in the background: nothing may sound until it comes back. */
   private hidden = false;
   private readonly loops = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>();
+  /** Per file: how many are sounding or waiting, and when the last one starts. */
+  private readonly voices = new Map<string, { sounding: number; last: number }>();
 
   private ensureContext(): AudioContext | null {
     if (this.context) return this.context;
@@ -110,7 +126,7 @@ export class AudioEngine {
     for (const name of names) void this.buffer(name);
   }
 
-  play(name: string | readonly string[], options: { volume?: number; pitchJitter?: number; bus?: Bus } = {}) {
+  play(name: string | readonly string[], options: PlayOptions = {}) {
     const context = this.context;
     if (!context || context.state !== 'running' || this.settings.muted) return;
     const pick = typeof name === 'string' ? name : name[Math.floor(Math.random() * name.length)]!;
@@ -118,15 +134,24 @@ export class AudioEngine {
       const bus = this.buses[options.bus ?? 'sfx'];
       // Suspended while the sound was loading: starting it now would play it late, after the return.
       if (!buffer || !bus || context.state !== 'running') return;
+      const voice = this.voices.get(pick) ?? { sounding: 0, last: -Infinity };
+      const when = context.currentTime + (options.after ?? 0);
+      if (voice.sounding >= VOICES || Math.abs(when - voice.last) < APART) return;
+      this.voices.set(pick, voice);
+      voice.sounding += 1;
+      voice.last = when;
       const source = context.createBufferSource();
       source.buffer = buffer;
       const jitter = options.pitchJitter ?? 0.05;
-      source.playbackRate.value = 1 + (Math.random() * 2 - 1) * jitter;
+      source.playbackRate.value = (options.pitch ?? 1) * (1 + (Math.random() * 2 - 1) * jitter);
       const gain = context.createGain();
       gain.gain.value = options.volume ?? 1;
       source.connect(gain).connect(bus);
-      source.start();
-      source.onended = () => gain.disconnect();
+      source.start(when);
+      source.onended = () => {
+        voice.sounding -= 1;
+        gain.disconnect();
+      };
     });
   }
 
@@ -198,4 +223,5 @@ export const GAME_SOUNDS = [
   'cannonball_water_hit_1', 'cannonball_water_hit_2', 'ship_collision', 'ship_explosion_1', 'ship_explosion_2',
   'ship_sinking', 'score_point', 'health_low', 'time_warning', 'game_start', 'game_pause', 'game_resume',
   'game_complete', 'game_over', 'ocean_ambience_loop', 'ship_sailing_loop',
+  'ui_open', 'ui_close', 'ui_click', 'ui_hover', 'ui_back',
 ] as const;

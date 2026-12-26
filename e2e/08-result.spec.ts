@@ -24,7 +24,7 @@ test.describe('8 · Result screen and persistence after refresh', () => {
     await expect(page.getByTestId('record-status')).toContainText('Saved');
 
     await page.getByRole('button', { name: 'Main Menu' }).click();
-    await expect(page.getByTestId('last-voyage')).toContainText(`${final.score} sunk in ${duration}`);
+    await expect(page.getByTestId('last-voyage')).toContainText(`${final.score} points in ${duration}`);
     await page.reload();
     await expect(page.getByTestId('last-voyage')).toBeVisible();
   });

@@ -26,12 +26,15 @@ export interface ControlLayout {
   gap: number;
   side: number;
   bow: number;
+  dash: number;
   stickSize: number;
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Uneven edge and shadow around a control: islands keep clear of it too. */
 const LIP = 8;
+/** Row with the level and its coins under the hull plate. */
+const COINS = 24;
 
 /**
  * Growth of plates, menus and dialogs on large screens without touch, where the sea and its ships grow
@@ -55,6 +58,7 @@ export function layoutControls(v: ViewportInfo): ControlLayout {
   const gap = size(0.02, 6, 12, 4);
   const side = size(0.145, 48, 72, 44);
   const bow = Math.round(side * 1.16);
+  const dash = Math.max(44, Math.round(side * 0.86));
   const stickSize = size(0.3, 104, 156, 80);
   const ui = uiScale(v.width, v.height, v.fingerFirst ?? v.touch);
   const right = safe.x + safe.width;
@@ -62,26 +66,28 @@ export function layoutControls(v: ViewportInfo): ControlLayout {
 
   const small = vmin < 480;
   const height = (small ? 60 : 64) * ui;
-  const rightWidth = narrow > 0 ? 184 : (small ? 216 : 232) * ui;
+  // Below 480px the star beside the score is left out, on folded phones the plates come closer too (Hud.module.css).
+  const rightWidth = narrow > 0 ? 182 : v.width < 480 ? 206 : (small ? 226 : 246) * ui;
   const hudBand = safe.width < 560;
   const leftWidth = hudBand ? Math.max(1, safe.width - rightWidth) : 264 * ui;
 
   const gunsWidth = side * 2 + bow + gap * 2;
-  const gunsHeight = bow + Math.round(side * 0.5);
+  const gunsHeight = Math.max(bow + Math.round(side * 0.5), side + gap + dash);
   return {
     safe,
-    hudLeft: { x: safe.x, y: safe.y, width: leftWidth, height },
+    hudLeft: { x: safe.x, y: safe.y, width: leftWidth, height: height + COINS * ui },
     hudRight: { x: right - Math.min(rightWidth, safe.width), y: safe.y, width: Math.min(rightWidth, safe.width), height },
     hudBand,
     pad,
     gap,
     side,
     bow,
+    dash,
     stickSize,
     stick: v.touch ? { x: safe.x, y: bottom - pad - stickSize - LIP, width: pad + stickSize + LIP, height: pad + stickSize + LIP } : null,
     guns: v.touch ? { x: right - pad - gunsWidth - LIP, y: bottom - pad - gunsHeight - LIP, width: pad + gunsWidth + LIP, height: pad + gunsHeight + LIP } : null,
-    // Three discs of 48px, 14px apart and 16px above the edge (Hud.module.css).
-    weapons: v.touch ? null : { x: safe.x + safe.width / 2 - 94 * ui, y: bottom - 72 * ui, width: 188 * ui, height: 72 * ui },
+    // Four discs of 48px, 14px apart and 16px above the edge (Hud.module.css).
+    weapons: v.touch ? null : { x: safe.x + safe.width / 2 - 125 * ui, y: bottom - 72 * ui, width: 250 * ui, height: 72 * ui },
   };
 }
 
@@ -91,5 +97,6 @@ export const controlVars = (c: ControlLayout): Record<string, string> => ({
   '--ctl-gap': `${c.gap}px`,
   '--ctl-side': `${c.side}px`,
   '--ctl-bow': `${c.bow}px`,
+  '--ctl-dash': `${c.dash}px`,
   '--ctl-stick': `${c.stickSize}px`,
 });

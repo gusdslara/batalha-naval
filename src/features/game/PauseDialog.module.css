@@ -7,3 +7,5 @@
   .actions { grid-template-columns: 1fr 1fr; }
   .actions .wide { grid-column: 1 / -1; }
 }
+.sheet { margin-top: var(--space-4); }
+.sheet h3 { margin: 0 0 7px; font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; }

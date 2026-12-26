@@ -1,19 +1,21 @@
 import type { EndReason, MatchConfig } from '../api/contracts';
 import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './config/controlLayout';
-import type { GameplayConfig } from './config/gameplay';
+import type { ChoiceId, CrateKind, GameplayConfig, ObjectiveId, UpgradeId } from './config/gameplay';
 import { audio, type LoopHandle } from './audio/AudioEngine';
+import { BattleSounds } from './audio/battleSounds';
 import { Store } from './bridge/store';
-import { buzz } from './haptics';
+import { buzz, knockOf } from './haptics';
 import { keepAwake } from './keepAwake';
 import { i18n, fmt } from '../i18n/index.svelte';
 import { InputController } from './input/InputController';
 import type { Control } from './input/bindings';
 import { BattleRenderer } from './renderer/BattleRenderer';
 import type { ClayApp } from './renderer/clayHost';
-import { screenToFieldAngle, turnDirection } from './renderer/stage';
 import type { Ticker } from './renderer/Ticker';
 import { FixedStepLoop } from './simulation/FixedStepLoop';
-import type { GameEvent, InputState, WeaponSlot, World } from './simulation/types';
+import { comboWindow } from './simulation/scoring';
+import { summarize, type MatchFacts } from './simulation/summary';
+import type { GameEvent, InputState, TimedEffect, WeaponSlot, World } from './simulation/types';
 import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld, stepWrecks } from './simulation/world';
 
 export type PauseReason = 'manual' | 'focus' | 'hidden' | 'orientation' | 'gamepad';
@@ -27,6 +29,31 @@ export interface CoveredControls {
   weapons: boolean;
 }
 
+/** What has a reload ring: the three batteries and the dash. */
+export type ReloadSlot = WeaponSlot | 'dash';
+
+/** A card on the table. Fillers have no level. */
+export interface ChoiceCard {
+  id: ChoiceId;
+  /** The level it would bring, 1 to max; null for the fillers. */
+  level: number | null;
+  max: number;
+}
+
+export type BannerTone = 'alarm' | 'good' | 'plain';
+export interface Banner {
+  serial: number;
+  text: string;
+  tone: BannerTone;
+}
+
+export interface OrderState {
+  id: ObjectiveId;
+  target: number;
+  progress: number;
+  done: boolean;
+}
+
 export interface HudState {
   phase: 'running' | 'paused' | 'ended';
   pauseReason: PauseReason | null;
@@ -35,11 +62,25 @@ export interface HudState {
   maxHp: number;
   remainingSec: number;
   endReason: EndReason | null;
-  weaponsReady: Record<WeaponSlot, boolean>;
+  weaponsReady: Record<ReloadSlot, boolean>;
   /** Increments on every shot of that weapon: the UI restarts the reload animation with it as a key. */
-  fireSerial: Record<WeaponSlot, number>;
-  /** Reload time per weapon (static for the match), used by the HUD reload rings. */
-  cooldownSec: Record<WeaponSlot, number>;
+  fireSerial: Record<ReloadSlot, number>;
+  /** Length of the reload that is running, per weapon: cards and crates change it. */
+  cooldownSec: Record<ReloadSlot, number>;
+  level: number;
+  xp: number;
+  /** Coins the next level costs. */
+  toNext: number;
+  /** Sinkings in a row and what they multiply the score by. `sec` is the time to the next one. */
+  combo: { count: number; multiplier: number; sec: number };
+  /** Whole seconds left of each crate power. */
+  effects: Record<TimedEffect, number>;
+  orders: readonly OrderState[];
+  /** Upgrades taken so far, with their level. */
+  upgrades: ReadonlyArray<{ id: UpgradeId; level: number }>;
+  /** Cards on the table: the sea stands still until one is taken. A new object for every deal. */
+  choice: { reason: 'level' | 'chest'; cards: readonly ChoiceCard[] } | null;
+  banner: Banner | null;
   covered: CoveredControls;
   /** Discrete, screen-reader friendly message. Never updated per frame. */
   announcement: string;
@@ -51,6 +92,7 @@ export interface MatchSummary {
   endReason: EndReason;
   config: MatchConfig;
   seed: number;
+  facts: MatchFacts;
 }
 
 export interface SessionOptions {
@@ -65,12 +107,14 @@ export interface SessionOptions {
   onEnded: (summary: MatchSummary) => void;
 }
 
-const SLOTS: readonly WeaponSlot[] = ['front', 'left', 'right'];
+const SLOTS: readonly ReloadSlot[] = ['front', 'left', 'right', 'dash'];
+const EFFECTS: readonly TimedEffect[] = ['rapid', 'shield', 'magnet'];
+const BANNER_MS = 2200;
+/** Level of the sea while everything waits. */
+const SEA_WAITING = 0.25;
 const NOTHING_COVERED: CoveredControls = { hudLeft: false, hudRight: false, stick: false, guns: false, weapons: false };
 /** Radius of a ship with its sails, in world units, when testing what it hides behind. */
 const SHIP_REACH = 46;
-
-const deviceAngle = () => globalThis.screen?.orientation?.angle ?? 0;
 
 const circleTouches = (r: Rect | null, x: number, y: number, radius: number) =>
   r !== null && Math.hypot(x - Math.min(r.x + r.width, Math.max(r.x, x)), y - Math.min(r.y + r.height, Math.max(r.y, y))) < radius;
@@ -91,25 +135,42 @@ export class GameSession {
   private readonly timers: Array<{ left: number; run: () => void }> = [];
   private destroyed = false;
   private endNotified = false;
+  private readonly sounds: BattleSounds;
+  private bannerSerial = 0;
+  private harbourHinted = false;
+  /** The deal the HUD is showing: world.choice is a new object for each one. */
+  private shownChoice: World['choice'] = null;
+  private seaLevel = 0.7;
   private ocean: LoopHandle | null = null;
   private sailing: LoopHandle | null = null;
   private letSleep: (() => void) | null = null;
   private controls: ControlLayout;
   /** Course from the direction stick, as an angle on screen; null while nobody holds it. */
   private touchCourse: { angle: number; thrust: number } | null = null;
-  /** The device angle the arena was planned for. */
-  private readonly startAngle = deviceAngle();
+  /** Card picked on the choice screen, handed to the rules on the next step. */
+  private pendingChoice: number | null = null;
+  /** Fingers steer: shots get the small aim help. */
+  private thumbs: boolean;
+  /** Whether the screen stands or lies: when that changes, everything has moved from under the thumbs. */
+  private upright: boolean;
 
   constructor(private readonly options: SessionOptions) {
     const { app, config, seed, reducedMotion, readView, scoreAnchor } = options;
     this.world = createWorld(config, seed);
+    this.sounds = new BattleSounds(this.world);
     this.input = new InputController(() => this.togglePause());
-    this.controls = layoutControls(readView(app.screen.width, app.screen.height));
+    const view = readView(app.screen.width, app.screen.height);
+    this.controls = layoutControls(view);
+    this.thumbs = view.touch;
+    this.upright = view.height > view.width;
     this.renderer = new BattleRenderer(app, {
       reducedMotion,
       arena: { ...config.arena, playerSpawn: config.player.spawn },
-      turnDirection: () => turnDirection(this.startAngle, deviceAngle()),
       scoreAnchor,
+      taken: () => {
+        const { hudLeft, hudRight, stick, guns, weapons } = this.controls;
+        return [hudLeft, hudRight, stick, guns, weapons].filter((r) => r !== null);
+      },
     });
     this.renderer.setWorld(this.world);
     this.loop = new FixedStepLoop(() => this.step());
@@ -122,9 +183,18 @@ export class GameSession {
       maxHp: player.maxHp,
       remainingSec: Math.ceil(remainingMs(this.world) / 1000),
       endReason: null,
-      weaponsReady: { front: true, left: true, right: true },
-      fireSerial: { front: 0, left: 0, right: 0 },
-      cooldownSec: { front: config.player.front.cooldown, left: config.player.broadside.cooldown, right: config.player.broadside.cooldown },
+      weaponsReady: { front: true, left: true, right: true, dash: true },
+      fireSerial: { front: 0, left: 0, right: 0, dash: 0 },
+      cooldownSec: { front: config.player.front.cooldown, left: config.player.broadside.cooldown, right: config.player.broadside.cooldown, dash: config.player.dash.cooldown },
+      level: this.world.progress.level,
+      xp: 0,
+      toNext: this.world.progress.toNext,
+      combo: { count: 0, multiplier: 1, sec: comboWindow(config) },
+      effects: { rapid: 0, shield: 0, magnet: 0 },
+      orders: this.world.objectives.map((o) => ({ ...o })),
+      upgrades: [],
+      choice: null,
+      banner: null,
       covered: NOTHING_COVERED,
       announcement: fmt(i18n.t.game.announceStart, { sec: config.sessionTimeSec }),
     });
@@ -160,8 +230,8 @@ export class GameSession {
       this.runTimers(ticker.deltaMS);
     }
     if (this.destroyed) return; // a timer may have left the match
-    const alpha = phase === 'paused' ? 1 : Math.min(1, Math.max(0, this.loop.alpha));
-    this.renderer.render(alpha, ticker.deltaMS, phase === 'paused' ? 'paused' : 'live');
+    const alpha = phase === 'paused' || this.world.phase === 'choosing' ? 1 : Math.min(1, Math.max(0, this.loop.alpha));
+    this.renderer.render(alpha, ticker.deltaMS, phase === 'paused' || this.world.phase === 'choosing' ? 'paused' : 'live');
     if (phase === 'running') this.syncCovered();
   };
 
@@ -178,61 +248,72 @@ export class GameSession {
   }
 
   private readInput(): InputState {
-    const held = this.input.read();
+    // The rules turn a deaf ear while the cards fall; the screen has its own guard, so an answer is kept until they listen.
+    const listening = this.world.phase === 'choosing' && (this.world.choice?.lock ?? 0) <= 0;
+    const choose = listening ? this.pendingChoice : null;
+    if (listening) this.pendingChoice = null;
+    const held = { ...this.input.read(), choose, assist: this.thumbs };
     if (!this.touchCourse) return held;
     const { angle, thrust } = this.touchCourse;
-    // Converted on every step: the stick means "that way on my screen", however the field is drawn.
-    return { ...held, steer: { heading: screenToFieldAngle(angle, this.renderer.fieldTurn), thrust } };
+    return { ...held, steer: { heading: angle, thrust } };
+  }
+
+  /** Takes one of the cards on the table (index into world.choice.options). Ignored when none is. */
+  chooseUpgrade(index: number) {
+    if (this.world.phase === 'choosing') this.pendingChoice = index;
   }
 
   private handleEvents(events: GameEvent[]) {
     this.renderer.handleEvents(events);
     this.eventLog.push(...events);
     if (this.eventLog.length > 500) this.eventLog.splice(0, this.eventLog.length - 500);
-    const hud = this.store.getSnapshot();
-    const fireSerial = { ...hud.fireSerial };
-    let fired = false;
+    for (const { name, ...how } of this.sounds.cues(events)) audio.play(name, how);
+    const { game } = i18n.t;
     for (const e of events) {
+      const knock = knockOf(e, this.world.player);
+      if (knock !== null) buzz(knock);
       switch (e.type) {
         case 'fired':
-          if (e.kind === 'player' && e.weapon !== 'enemy') {
-            fireSerial[e.weapon] += 1;
-            fired = true;
-            audio.play(e.weapon === 'front' ? ['cannon_fire_1', 'cannon_fire_2', 'cannon_fire_3'] : 'cannon_broadside');
-          } else {
-            audio.play(['cannon_fire_1', 'cannon_fire_2', 'cannon_fire_3'], { volume: 0.55 });
-          }
+          if (e.kind === 'player' && e.weapon !== 'enemy') this.startReload(e.weapon, this.world.player.cooldowns[e.weapon]);
           break;
-        case 'shipHit':
-          audio.play(['ship_wood_hit_1', 'ship_wood_hit_2'], { volume: e.kind === 'player' ? 1 : 0.8 });
-          if (e.kind === 'player') buzz(35);
+        case 'dashed':
+          this.startReload('dash', this.world.ability.cooldown);
           break;
-        case 'splash':
-          audio.play(['cannonball_water_hit_1', 'cannonball_water_hit_2'], { volume: 0.45 });
+        case 'scored': {
+          // The counter may gain a few points many times a second: only round numbers are read out.
+          const before = this.store.getSnapshot().score;
+          if (Math.floor(e.score / 100) > Math.floor(before / 100)) this.store.set({ announcement: fmt(game.announceScore, { score: e.score }) });
           break;
-        case 'islandImpact':
-          audio.play('ship_collision', { volume: 0.35 });
-          break;
-        case 'destroyed':
-          audio.play(['ship_explosion_1', 'ship_explosion_2']);
-          audio.play('ship_sinking', { volume: 0.45 });
-          break;
-        case 'chaserRammed':
-          audio.play('ship_collision'); // its explosion comes with 'destroyed'
-          buzz([60, 30, 60]);
-          break;
-        case 'scored':
-          audio.play('score_point', { volume: 0.7 });
-          if (e.score % 5 === 0) this.store.set({ announcement: fmt(i18n.t.game.announceScore, { score: e.score }) });
-          break;
+        }
         case 'lowHealth':
-          audio.play('health_low', { pitchJitter: 0 });
-          buzz([40, 60, 40]);
-          this.store.set({ announcement: i18n.t.game.announceLowHealth });
+          this.store.set({ announcement: game.announceLowHealth });
           break;
         case 'timeWarning':
-          audio.play('time_warning', { pitchJitter: 0 });
-          this.store.set({ announcement: fmt(i18n.t.game.announceTimeWarning, { sec: this.world.config.timeWarningSec }) });
+          this.store.set({ announcement: fmt(game.announceTimeWarning, { sec: this.world.config.timeWarningSec }) });
+          break;
+        case 'warning':
+          this.hang(e.what === 'boss' ? game.warnBoss : game.warnElite, 'alarm');
+          break;
+        case 'eruptionWarning': {
+          const { player, config } = this.world;
+          if (Math.hypot(e.x - player.x, e.y - player.y) < config.volcano.range) this.hang(game.warnVolcano, 'alarm');
+          break;
+        }
+        case 'bossDefeated':
+          this.hang(game.bossDown, 'good');
+          break;
+        case 'fortDestroyed':
+          this.hang(game.fortDown, 'good');
+          break;
+        case 'repairing':
+          if (e.on) this.hang(game.portOn, 'good');
+          else if (e.why === 'empty') this.hang(game.portEmpty, 'plain');
+          break;
+        case 'objectiveDone':
+          this.hang(fmt(game.orderDone, { n: e.bonus }), 'good');
+          break;
+        case 'pickupTaken':
+          if (e.kind !== 'coin' && e.kind !== 'chest') this.hang(game.crates[e.kind satisfies CrateKind], 'plain');
           break;
         case 'ended':
           this.onEnded(e.reason);
@@ -241,21 +322,102 @@ export class GameSession {
           break;
       }
     }
-    if (fired) this.store.set({ fireSerial });
+  }
+
+  private startReload(slot: ReloadSlot, sec: number) {
+    const { fireSerial, cooldownSec } = this.store.getSnapshot();
+    this.store.set({ fireSerial: { ...fireSerial, [slot]: fireSerial[slot] + 1 }, cooldownSec: { ...cooldownSec, [slot]: sec } });
+  }
+
+  /** Hangs a strip of clay at the top of the sea for a moment. The newest one takes the place of the last. */
+  private hang(text: string, tone: BannerTone) {
+    const serial = (this.bannerSerial += 1);
+    this.store.set({ banner: { serial, text, tone }, announcement: text });
+    this.after(BANNER_MS, () => {
+      if (this.store.getSnapshot().banner?.serial === serial) this.store.set({ banner: null });
+    });
   }
 
   private syncHud() {
-    const p = this.world.player;
-    const ready = this.store.getSnapshot().weaponsReady;
-    const nextReady = { front: p.cooldowns.front <= 0, left: p.cooldowns.left <= 0, right: p.cooldowns.right <= 0 };
-    const changed = SLOTS.some((s) => ready[s] !== nextReady[s]);
+    const { player: p, ability, progress, combo, effects, objectives, upgrades, config } = this.world;
+    const hud = this.store.getSnapshot();
+    const ready = { front: p.cooldowns.front <= 0, left: p.cooldowns.left <= 0, right: p.cooldowns.right <= 0, dash: ability.cooldown <= 0 };
+    const left = { rapid: Math.ceil(effects.rapid), shield: effects.shieldHp > 0 ? Math.ceil(effects.shield) : 0, magnet: Math.ceil(effects.magnet) };
+    const taken = Object.values(upgrades).reduce((sum, level) => sum + level, 0);
     this.store.set({
       score: this.world.score,
       hp: p.hp,
+      maxHp: p.maxHp,
       remainingSec: Math.ceil(remainingMs(this.world) / 1000),
-      ...(changed ? { weaponsReady: nextReady } : {}),
+      level: progress.level,
+      xp: progress.xp,
+      toNext: progress.toNext,
+      // Objects only when something in them changed: the store tells the screen about every new one.
+      ...(SLOTS.some((s) => hud.weaponsReady[s] !== ready[s]) ? { weaponsReady: ready } : {}),
+      ...(combo.count !== hud.combo.count || combo.multiplier !== hud.combo.multiplier
+        ? { combo: { count: combo.count, multiplier: combo.multiplier, sec: comboWindow(config) } }
+        : {}),
+      ...(EFFECTS.some((e) => hud.effects[e] !== left[e]) ? { effects: left } : {}),
+      ...(objectives.some((o, i) => o.progress !== hud.orders[i]?.progress || o.done !== hud.orders[i]?.done) ? { orders: objectives.map((o) => ({ ...o })) } : {}),
+      ...(taken !== hud.upgrades.reduce((sum, u) => sum + u.level, 0)
+        ? { upgrades: (Object.keys(upgrades) as UpgradeId[]).filter((id) => upgrades[id] > 0).map((id) => ({ id, level: upgrades[id] })) }
+        : {}),
     });
-    this.sailing?.setLevel(this.store.getSnapshot().phase === 'running' ? (p.speed / this.world.config.player.maxSpeed) * 0.8 : 0);
+    this.syncChoice();
+    this.syncLoops();
+    this.hintHarbour();
+  }
+
+  /** A damaged ship that rushes through a harbour is told, once per visit, that repairs need a slow ship. */
+  private hintHarbour() {
+    const { player, sites, config, phase } = this.world;
+    if (phase !== 'running') return;
+    const inside = sites.some(({ kind, stock, island, ...site }) => {
+      if (kind !== 'port' || stock <= 0) return false;
+      const { x, y } = config.arena.islands[island]?.harbour ?? site;
+      return Math.hypot(x - player.x, y - player.y) < config.port.radius;
+    });
+    const rushing = player.hp < player.maxHp && player.speed > config.player.maxSpeed * config.port.maxSpeedRatio;
+    if (inside && rushing && !this.harbourHinted) this.hang(i18n.t.game.portHint, 'plain');
+    this.harbourHinted = inside && (rushing || this.harbourHinted);
+  }
+
+  /** Lays the cards on the screen, or takes them off, when the rules do. */
+  private syncChoice() {
+    const { choice, upgrades, config } = this.world;
+    if (choice === this.shownChoice) return;
+    this.shownChoice = choice;
+    if (!choice) {
+      // The button that took the card is still down: it must not fire the bow cannon too.
+      this.input.ignoreHeldPad();
+      this.store.set({ choice: null });
+      return;
+    }
+    this.pendingChoice = null;
+    const { chestCard, chooseCard, cards } = i18n.t.game;
+    const dealt = choice.options.map<ChoiceCard>((id) => ({
+      id,
+      level: id === 'patchUp' || id === 'bounty' ? null : upgrades[id] + 1,
+      max: config.upgrades.maxLevel,
+    }));
+    this.store.set({
+      choice: { reason: choice.reason, cards: dealt },
+      announcement: `${choice.reason === 'chest' ? chestCard : chooseCard}: ${dealt.map((c) => cards[c.id].name).join(', ')}`,
+    });
+  }
+
+  /** The two loops under everything: the water along the hull and the open sea. */
+  private syncLoops() {
+    const { phase } = this.store.getSnapshot();
+    const waiting = phase === 'paused' || this.world.phase === 'choosing';
+    const { player, ability, config } = this.world;
+    const sail = ability.left > 0 ? 1 : Math.min(1, player.speed / config.player.maxSpeed) * 0.8;
+    this.sailing?.setLevel(phase === 'running' && !waiting ? sail : 0);
+    const sea = waiting ? SEA_WAITING : this.sounds.sea;
+    if (sea !== this.seaLevel) {
+      this.seaLevel = sea;
+      this.ocean?.setLevel(sea);
+    }
   }
 
   /** Tells the UI which controls hide a living ship, only when that changes. */
@@ -298,6 +460,7 @@ export class GameSession {
         endReason: reason,
         config: { sessionTimeSec: config.sessionTimeSec, spawnIntervalSec: config.spawn.intervalSec },
         seed,
+        facts: summarize(this.world),
       });
     } catch (error) {
       // A record that cannot be stored must not stop the match from ending.
@@ -322,10 +485,9 @@ export class GameSession {
     this.touchCourse = null;
     this.loop.reset();
     audio.play('game_pause', { pitchJitter: 0 });
-    this.ocean?.setLevel(0.25);
-    this.sailing?.setLevel(0);
     this.options.app.ticker.maxFPS = 12; // only the stop-motion boil moves while paused
     this.store.set({ phase: 'paused', pauseReason: reason, announcement: i18n.t.game.announcePaused });
+    this.syncLoops();
   }
 
   /** Resuming always requires an explicit player action (button, Enter or P). */
@@ -334,9 +496,9 @@ export class GameSession {
     this.options.app.ticker.maxFPS = 0;
     this.loop.reset();
     this.input.enable();
-    this.ocean?.setLevel(0.7);
     audio.play('game_resume', { pitchJitter: 0 });
     this.store.set({ phase: 'running', pauseReason: null, announcement: i18n.t.game.announceResumed });
+    this.syncLoops();
   }
 
   togglePause() {
@@ -361,15 +523,19 @@ export class GameSession {
   /** Fingers took over, or left: other plates cover the sea now. Nothing held on another device is dropped. */
   refreshControls() {
     const { width, height } = this.options.app.screen;
-    this.controls = layoutControls(this.options.readView(width, height));
+    const view = this.options.readView(width, height);
+    this.controls = layoutControls(view);
+    this.thumbs = view.touch;
   }
 
-  /** Same arena, new place on the canvas. Only a real turn of the field pauses the match. */
+  /** Same sea, other window on it. Only turning the device pauses the match. */
   resize(width: number, height: number) {
     this.controls = layoutControls(this.options.readView(width, height));
-    const turned = this.renderer.resize(width, height);
-    // The controls have just moved from under the thumbs.
-    if (turned) this.pause('orientation');
+    this.renderer.resize(width, height);
+    const upright = height > width;
+    const turned = upright !== this.upright;
+    this.upright = upright;
+    if (turned && this.thumbs) this.pause('orientation');
   }
 
   /* ------------------------------------------------------------------ test hooks */
@@ -419,7 +585,7 @@ export class GameSession {
     return this.eventLog;
   }
 
-  /** How the field is drawn right now (tests check rotation and full-screen cover with it). */
+  /** What the canvas shows of the sea right now (tests check the camera and full-screen cover with it). */
   view() {
     return { ...this.renderer.placement };
   }

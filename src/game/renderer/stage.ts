@@ -1,17 +1,7 @@
+import { CAMERA, frameCamera, isOpenSea, planView } from '../config/arena';
+
 /** Stop-motion beat: visuals are presented at 12 fps ("on twos") while the simulation runs at a fixed 60 Hz. */
 export const PRESENT_FPS = 12;
-
-/** Quarter turns of the drawn field: 0 upright, 1 clockwise, -1 counter-clockwise. */
-export type Turn = 0 | 1 | -1;
-
-export interface StagePlacement {
-  /** CSS pixels per world unit. */
-  scale: number;
-  turn: Turn;
-  /** Canvas position of the arena centre, which is the origin of stage space. */
-  cx: number;
-  cy: number;
-}
 
 interface Size {
   width: number;
@@ -22,54 +12,50 @@ interface Point {
   y: number;
 }
 
-/** The turned fit must be this much larger before the field turns, so near-square views never flicker. */
-const TURN_GAIN = 1.15;
+/** What the canvas shows of the sea, in field (simulation) units. The scene uses the same units, with height added. */
+export interface Placement {
+  /** CSS pixels per unit. */
+  scale: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 /**
- * Largest centred fit of the arena on the whole screen; turned by 90 degrees when that is clearly
- * larger. `dir` is the way to turn when a turn starts now; a turned field keeps its direction.
+ * Places the picture. A small sea is shown whole, in the middle of the screen; of an open one every
+ * screen shows the same amount of water around `centre`.
  */
-export function placeArena(screen: Size, arena: Size, current: Turn = 0, dir: 1 | -1 = -1): StagePlacement {
-  const upright = Math.min(screen.width / arena.width, screen.height / arena.height);
-  const turned = Math.min(screen.width / arena.height, screen.height / arena.width);
-  const turn = current !== 0 ? (upright >= turned ? 0 : current) : turned > upright * TURN_GAIN ? dir : 0;
-  return { scale: turn ? turned : upright, turn, cx: screen.width / 2, cy: screen.height / 2 };
+export function placeView(screen: Size, arena: Size, centre: Point = { x: arena.width / 2, y: arena.height / 2 }): Placement {
+  const scale = isOpenSea(arena) ? planView(screen).scale : Math.min(screen.width / arena.width, screen.height / arena.height);
+  const [width, height] = [screen.width / scale, screen.height / scale];
+  return { scale, left: centre.x - width / 2, top: centre.y - height / 2, width, height };
+}
+
+/** Seconds the view takes to swing ahead of a ship that has turned. */
+const LEAD_EASE = 0.45;
+
+/**
+ * Camera of a sea that no screen shows whole. It is bolted to the ship, so the hull never swims on the
+ * screen; only the look ahead of the bow swings round slowly.
+ */
+export class FollowCamera {
+  private lead: Point | null = null;
+
+  /** The next picture is taken from the right place at once. */
+  settle() {
+    this.lead = null;
+  }
+
+  /** Middle of the view. `dt` 0 keeps the camera where it is looking. */
+  centre(arena: Size, view: Size, ship: Point & { heading: number; speed: number }, dt: number): Point {
+    const far = Math.min(CAMERA.leadMax, Math.max(0, ship.speed) * CAMERA.leadSec);
+    const [x, y] = [Math.cos(ship.heading) * far, Math.sin(ship.heading) * far];
+    const k = 1 - Math.exp(-dt / LEAD_EASE);
+    const lead = (this.lead = this.lead ? { x: this.lead.x + (x - this.lead.x) * k, y: this.lead.y + (y - this.lead.y) * k } : { x, y });
+    return frameCamera(arena, view, { x: ship.x + lead.x, y: ship.y + lead.y, heading: 0, speed: 0 });
+  }
 }
 
 /** Bars and digits grow as the world shrinks, up to half as large again, so phones can read them. */
 export const labelScaleFor = (scale: number) => Math.min(1.5, Math.max(1, 0.7 / scale));
-
-/** Field (simulation) point to stage space: origin at the arena centre, axes along the screen. */
-export function toStage(arena: Size, turn: Turn, x: number, y: number): Point {
-  const dx = x - arena.width / 2;
-  const dy = y - arena.height / 2;
-  return turn ? { x: -turn * dy, y: turn * dx } : { x: dx, y: dy };
-}
-
-/** Inverse of `toStage`. */
-export function toField(arena: Size, turn: Turn, x: number, y: number): Point {
-  const d = turnVector(turn, x, y);
-  return { x: d.x + arena.width / 2, y: d.y + arena.height / 2 };
-}
-
-/** A direction or offset given on screen ("down", "towards the lamp"), expressed in field space. */
-export function turnVector(turn: Turn, x: number, y: number): Point {
-  return turn ? { x: turn * y, y: -turn * x } : { x, y };
-}
-
-/** Rotation of the drawn field in radians: screen angle = field angle + fieldRotation(turn). */
-export const fieldRotation = (turn: Turn) => (turn * Math.PI) / 2;
-
-/** Angle on screen (0 = right, clockwise, radians) to a simulation heading in (-PI, PI]. */
-export function screenToFieldAngle(angle: number, turn: Turn): number {
-  const a = angle - fieldRotation(turn);
-  return Math.atan2(Math.sin(a), Math.cos(a));
-}
-
-/**
- * Which way the field turns when the device goes from `start` to `now` (screen.orientation.angle),
- * so that the sea stays still on the table while the device turns around it.
- */
-export function turnDirection(start: number, now: number): 1 | -1 {
-  return (((now - start) % 360) + 360) % 360 === 270 ? 1 : -1;
-}

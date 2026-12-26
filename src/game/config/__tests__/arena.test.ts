@@ -4,7 +4,7 @@ import { roundedRectSdf } from '../../simulation/collision';
 import { EMPTY_INPUT } from '../../simulation/types';
 import { createWorld, drainEvents, stepWorld } from '../../simulation/world';
 import { ARENA_AREA, ASPECT_MAX, ASPECT_MIN, LANE_CLEARANCE, planArena } from '../arena';
-import { controlVars, layoutControls, uiScale, type Rect, type ViewportInfo } from '../controlLayout';
+import { controlVars, layoutControls, uiScale, type Rect } from '../controlLayout';
 import { createMatchConfig, DEFAULT_GAMEPLAY } from '../gameplay';
 import { VIEWPORTS } from './viewports';
 
@@ -15,16 +15,6 @@ const gapBetween = (a: Rect, b: Rect) => {
   return dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy);
 };
 const HULL = DEFAULT_GAMEPLAY.player.radius;
-
-/** HUD and control rectangles in arena units. */
-function zonesInArena(view: ViewportInfo): Rect[] {
-  const plan = planArena(view);
-  const { hudLeft, hudRight, stick, guns } = layoutControls(view);
-  const scale = Math.min(view.width / plan.width, view.height / plan.height);
-  const ox = (view.width - plan.width * scale) / 2;
-  const oy = (view.height - plan.height * scale) / 2;
-  return [hudLeft, hudRight, stick, guns].filter((r) => r !== null).map((r) => ({ x: (r.x - ox) / scale, y: (r.y - oy) / scale, width: r.width / scale, height: r.height / scale }));
-}
 
 test('1280x720 without touch is the classic arena', () => {
   const plan = planArena({ width: 1280, height: 720, insets: { top: 0, right: 0, bottom: 0, left: 0 }, touch: false });
@@ -56,9 +46,6 @@ describe.each(VIEWPORTS.map(([name, view]) => ({ name, view })))('$name', ({ vie
     }
   });
 
-  test('islands stay clear of the HUD and the controls', () => {
-    for (const zone of zonesInArena(view)) for (const island of plan.islands) expect(gapBetween(island, zone)).toBeGreaterThanOrEqual(0);
-  });
 
   test('the player starts in open water with a free lane to the north', () => {
     const { x, y, heading } = plan.playerSpawn;
@@ -113,7 +100,7 @@ test('plates and menus grow with large windows, never under fingers', () => {
 
 test('the CSS variables carry the same sizes in pixels', () => {
   const c = layoutControls(VIEWPORTS.find(([name]) => name === 'touch 360x640')![1]);
-  expect(controlVars(c)).toEqual({ '--ctl-pad': '14px', '--ctl-gap': '7px', '--ctl-side': '52px', '--ctl-bow': '60px', '--ctl-stick': '108px' });
+  expect(controlVars(c)).toEqual({ '--ctl-pad': '14px', '--ctl-gap': '7px', '--ctl-side': '52px', '--ctl-bow': '60px', '--ctl-dash': '45px', '--ctl-stick': '108px' });
 });
 
 test('a match copies the plan and leaves the defaults alone', () => {

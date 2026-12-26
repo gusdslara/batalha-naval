@@ -10,6 +10,7 @@ import iconTurnRight from '../../assets/png/default/ui/controls/icon_turn_right.
 import iconFireFront from '../../assets/png/default/ui/controls/icon_fire_front.png';
 import iconFireLeft from '../../assets/png/default/ui/controls/icon_fire_left.png';
 import iconFireRight from '../../assets/png/default/ui/controls/icon_fire_right.png';
+import { glyphs } from './glyphs';
 
 /** Original art: the stencil for the clay version, and the fallback if baking fails. */
 export const packArt = {
@@ -24,6 +25,22 @@ export const packArt = {
   iconFireFront,
   iconFireLeft,
   iconFireRight,
+  iconDash: glyphs.dash,
+  iconCheck: glyphs.check,
+  fxRapid: glyphs.zap,
+  fxShield: glyphs.shield,
+  cardTwinBow: iconFireFront,
+  cardHotShot: glyphs.flame,
+  cardFastReload: glyphs.reload,
+  cardFullBattery: iconFireLeft,
+  cardHull: glyphs.shieldPlus,
+  cardSails: glyphs.sailboat,
+  cardRam: glyphs.dash,
+  cardTrailBarrel: iconFireRight,
+  cardMagnet: glyphs.magnet,
+  cardCarpenter: glyphs.hammer,
+  cardPatchUp: glyphs.bandage,
+  cardBounty: glyphs.coins,
 };
 export type ArtName = keyof typeof packArt;
 export type IconName = Exclude<ArtName, 'title'>;

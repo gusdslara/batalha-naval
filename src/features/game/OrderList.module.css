@@ -1,0 +1,5 @@
+.list { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13px; line-height: 1.25; text-align: start; }
+.list li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 7px; }
+.mark { width: 20px; height: 20px; display: grid; place-items: center; background: var(--disc-hollow, #1a2440) center / 116% 116% no-repeat; border-radius: 50%; }
+.count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.list li[data-done] { color: #c9efab; }

@@ -1,6 +1,8 @@
 import { audio } from '../game/audio/AudioEngine';
 import { loadSettings, saveSettings, type GameSettings } from '../game/config/settings';
+import type { CaptainLog } from '../game/config/progression';
 import type { MatchSummary } from '../game/GameSession';
+import { loadCaptainLog, recordFacts } from '../features/records/captainLog';
 import { loadLastResult, saveLastResult, type LastResult } from '../features/records/lastResult';
 import { outbox } from '../features/records/outbox';
 import { loadPlayer, newId, savePlayer, type PlayerProfile } from './player';
@@ -28,6 +30,7 @@ class AppStateStore {
   screen = $state<Screen>(initialScreen(initialLastResult !== null));
   settings = $state<GameSettings>(loadSettings());
   player = $state<PlayerProfile>(loadPlayer());
+  captainLog = $state.raw<CaptainLog>(loadCaptainLog());
   matchNonce = $state(0);
 
   navigate = (next: Screen) => {
@@ -51,8 +54,14 @@ class AppStateStore {
   };
 
   recordMatch = (summary: MatchSummary) => {
+    const { facts } = summary;
+    const { log, news } = recordFacts(this.captainLog, facts);
+    this.captainLog = log;
+    const { kills, elites, forts, chests, objectives, cards, bestMultiplier, level, boss } = facts;
     const result: LastResult = {
       seed: summary.seed,
+      facts,
+      news,
       record: {
         matchId: newId(),
         playerId: this.player.playerId,
@@ -62,6 +71,9 @@ class AppStateStore {
         durationMs: summary.durationMs,
         endReason: summary.endReason,
         config: summary.config,
+        rulesVersion: facts.rulesVersion,
+        seed: summary.seed,
+        stats: { kills, elites, forts, chests, objectives, cards, bestMultiplier, level, boss },
       },
     };
     saveLastResult(result);

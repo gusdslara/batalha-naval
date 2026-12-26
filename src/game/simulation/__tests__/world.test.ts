@@ -10,9 +10,10 @@ const run = (world: ReturnType<typeof createWorld>, steps: number, held: Partial
   for (let i = 0; i < steps; i++) stepWorld(world, input(held));
 };
 const quietWorld = (seed = 1) => {
-  // No spawns: isolates player-only behaviour.
+  // No spawns, no galleon: isolates player-only behaviour.
   const world = createWorld(config(), seed);
   world.nextSpawnTick = Infinity;
+  world.director.boss = 'done';
   return world;
 };
 const addEnemy = (world: ReturnType<typeof createWorld>, kind: 'chaser' | 'shooter', x: number, y: number): Ship => {
@@ -30,7 +31,7 @@ describe('determinism', () => {
     const a = createWorld(config(60, 1), 42);
     const b = createWorld(config(60, 1), 42);
     for (let i = 0; i < 1200; i++) {
-      const held = input({ forward: i % 200 < 150, turnLeft: i % 90 < 30, fireFront: i % 7 === 0, fireLeft: i % 50 === 0 });
+      const held = input({ forward: i % 200 < 150, turnLeft: i % 90 < 30, fireFront: i % 7 === 0, fireLeft: i % 50 === 0, ability: i % 400 === 0, choose: i % 3 });
       stepWorld(a, held);
       stepWorld(b, held);
     }
@@ -142,7 +143,7 @@ describe('weapons', () => {
     expect(world.projectiles.filter((p) => p.vx > 0)).toHaveLength(3);
   });
 
-  test('a projectile damages exactly once and is removed; a kill scores exactly one point', () => {
+  test('a projectile damages exactly once and is removed; a kill is paid exactly once', () => {
     const world = quietWorld();
     const enemy = addEnemy(world, 'shooter', 640, 230);
     enemy.cooldowns.front = 999;
@@ -154,7 +155,8 @@ describe('weapons', () => {
     for (let i = 0; i < 10 && enemy.alive; i++) run(world, 30, { fireFront: true });
     expect(enemy.alive).toBe(false);
     run(world, 120, { fireFront: true });
-    expect(world.score).toBe(1);
+    expect(world.score).toBe(world.config.score.values.shooter);
+    expect(world.kills.shooter).toBe(1);
   });
 });
 

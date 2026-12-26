@@ -25,8 +25,11 @@ test.describe('3 · Movement, rotation, arena limits and islands', () => {
     expect((await state(page)).player.speed).toBe(0);
   });
 
-  test('cannot leave the visible arena', async ({ page }) => {
+  test('sails out of the first picture, but not past the limit of the sea', async ({ page }) => {
+    const { view } = await state(page);
     await hold(page, 'KeyW', 6000);
+    expect((await state(page)).player.y).toBeLessThan(view.top); // the open sea goes on where the picture ended
+    await hold(page, 'KeyW', 9000); // seed 11: nothing lies between the start and the northern limit
     const s = await state(page);
     expect(s.player.y).toBeGreaterThanOrEqual(s.player.radius);
     expect(s.player.y).toBeLessThan(s.player.radius + 12);
@@ -34,11 +37,12 @@ test.describe('3 · Movement, rotation, arena limits and islands', () => {
 
   test('cannot sail through an island and slides along its shore', async ({ page }) => {
     const s0 = await state(page);
-    const island = s0.config.arena.islands.find((i) => i.id === 'north-west')!;
+    const island = s0.config.arena.islands.find((i) => i.id === 'rock-14')!; // the nearest one
+    expect(island).toBeDefined();
     await aimAt(page, island.x + island.width / 2, island.y + island.height / 2);
     await press(page, 'KeyW');
     let minDistance = Infinity;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 50; i++) {
       await advance(page, 100);
       const s = await state(page);
       minDistance = Math.min(minDistance, islandDistance(s.player.x, s.player.y, island));

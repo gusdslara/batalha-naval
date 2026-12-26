@@ -1,7 +1,9 @@
 import { delay, http, HttpResponse, type HttpResponseResolver } from 'msw';
 import type { ApiError, MatchRecord } from '../api/contracts';
 import { API_TIMEOUT_MS } from '../api/http';
+import { RULES_VERSION } from '../game/config/gameplay';
 import { createRng } from '../game/simulation/random';
+import { faultOf } from './checkRecord';
 import { emptyPage, insertMatch, queryHistory, queryRanking } from './db';
 import { consumeScenarioParam, readLabState, type ScenarioId } from './scenarios';
 
@@ -60,7 +62,7 @@ const getRanking: HttpResponseResolver = async ({ request }) => {
   const pageSize = Math.min(intParam(url, 'pageSize', 10), 50);
   if (readLabState().scenario === 'empty') return HttpResponse.json(emptyPage(pageSize));
   const config = { sessionTimeSec: intParam(url, 'sessionTimeSec', 120), spawnIntervalSec: intParam(url, 'spawnIntervalSec', 3) };
-  return HttpResponse.json(queryRanking(config, intParam(url, 'page', 1), pageSize));
+  return HttpResponse.json(queryRanking(config, intParam(url, 'page', 1), pageSize, intParam(url, 'rulesVersion', RULES_VERSION)));
 };
 
 const getHistory: HttpResponseResolver<{ playerId: string }> = async ({ request, params }) => {
@@ -81,6 +83,8 @@ const postMatch: HttpResponseResolver = async ({ request }) => {
   const body = (await request.json()) as MatchRecord;
   const key = request.headers.get('Idempotency-Key');
   if (!key || key !== body.matchId) return error(400, 'missing_idempotency_key', 'Idempotency-Key must match matchId.');
+  const fault = faultOf(body);
+  if (fault) return error(422, fault, 'This record cannot be true.');
   const result = insertMatch(body);
   if (scenario === 'timeout-after-save') {
     // The record is stored, but the client never sees the response: its retry must not duplicate it.

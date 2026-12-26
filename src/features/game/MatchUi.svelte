@@ -2,6 +2,7 @@
   import { audio } from '../../game/audio/AudioEngine';
   import { i18n } from '../../i18n/index.svelte';
   import type { GameSession } from '../../game/GameSession';
+  import ChoiceDialog from './ChoiceDialog.svelte';
   import Hud from './Hud.svelte';
   import PauseDialog from './PauseDialog.svelte';
   import TouchControls from './TouchControls.svelte';
@@ -36,7 +37,11 @@
 <Hud {hud} onPause={pause} />
 <TouchControls {session} {hud} />
 {#if hud.phase === 'paused'}
-  <PauseDialog reason={hud.pauseReason} onResume={resume} {onRestart} {onQuit} />
+  <PauseDialog reason={hud.pauseReason} orders={hud.orders} upgrades={hud.upgrades} maxLevel={session.world.config.upgrades.maxLevel} onResume={resume} {onRestart} {onQuit} />
+{:else if hud.choice}
+  {#key hud.choice}
+    <ChoiceDialog choice={hud.choice} onPick={(index) => session.chooseUpgrade(index)} onPause={pause} />
+  {/key}
 {/if}
 {#if hud.phase === 'ended'}
   <div class={styles.endBanner} aria-hidden="true">
