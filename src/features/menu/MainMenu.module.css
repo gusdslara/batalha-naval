@@ -264,3 +264,31 @@
 @media (max-height: 340px) and (min-width: 480px) {
   .title img { max-width: var(--title-w, 150px); }
   .panel { padding-block: 12px; }}
+
+/* The adventure comes first and takes the whole row; the two lesser commands share the next one. */
+.actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.actions .first { grid-column: 1 / -1; }
+.panel .actions button:not(.first) { padding-inline: 10px; font-size: 0.875rem; letter-spacing: 0.02em; }
+@media (max-width: 479px), (max-height: 420px) {
+  .panel .actions button:not(.first) { padding-inline: 6px; font-size: 0.8125rem; letter-spacing: 0; }
+}
+/* Short phones on their side: one more row has to fit in the right column. */
+@media (max-height: 420px) and (min-width: 480px) {
+  .commands { gap: 6px; }
+  .actions, .tabs { gap: 6px; }
+  .panel .actions button { min-height: 44px; }
+  .panel .actions button:not(.first) { padding: 4px 6px; font-size: 0.75rem; line-height: 1.1; }
+}
+/* A returning player with a mouse in the smallest window: the adventure's row is paid for by the title and the buttons. */
+@media (hover: hover) and (pointer: fine) and (max-height: 620px) and (max-width: 479px) {
+  .panel:has(.pending) .title img { max-width: var(--title-w, 150px); }
+  .panel:has(.pending) .actions button { min-height: 44px; }
+}
+.guideHead { font-weight: 700; color: var(--clay-brass); }
+/* The keys of the adventure are one more paragraph: tall windows make room for it between the rows. */
+@media (hover: hover) and (pointer: fine) and (min-height: 861px) {
+  .panel { gap: 8px; }
+  .commands, .extras { gap: 8px; }
+  .controls dl { gap: 3px; }
+  .extraHint { margin-top: 4px; line-height: 1.3; }
+}

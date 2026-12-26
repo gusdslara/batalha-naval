@@ -1,5 +1,6 @@
 import type { ArenaPlan } from './arena';
 import type { IslandKind } from './islandKinds';
+import type { PirateKind } from '../simulation/crew/types';
 import type { GameSettings } from './settings';
 
 /**
@@ -112,7 +113,106 @@ export interface BroadsiderConfig {
   windup: number;
 }
 
+/** Everything about pirates on foot. Lengths are the units of the sea: a pirate is about ten of them tall. */
+export interface CrewConfig {
+  /** Mates besides the captain. */
+  mates: {
+    count: number;
+    /** Seconds the wheel must be free before the mate takes it, and seconds a mate keeps off a post a player took from it. */
+    helmAfter: number;
+    shySec: number;
+    /** Seconds a mate stays at a post with nothing left to do there, and between two strolls. */
+    lingerSec: number;
+    idleSec: readonly [number, number];
+    /** Enemies inside this distance are the crew's business. */
+    alarm: number;
+    /** A mate at the wheel sails this share of full sail, round the enemy at this distance. */
+    thrust: number;
+    orbit: number;
+  };
+  radius: number;
+  /** Units per second on a floor, and in the water. */
+  walk: number;
+  run: number;
+  swim: number;
+  /** Units/s² towards the wanted speed: on a floor, in the air, in the water. */
+  accel: number;
+  airAccel: number;
+  swimAccel: number;
+  /** Radians per second the body turns towards where it goes. */
+  turn: number;
+  /** Speed upwards at the start of a jump, and what pulls it down again. */
+  jump: number;
+  gravity: number;
+  /** The highest step taken on board without a jump. */
+  stepDeck: number;
+  /** Feet above this share of the rail's height clear it. */
+  vault: number;
+  /** Water shallower than this is waded through. */
+  wade: number;
+  /** Landing faster than this knocks a pirate flat for thudSec. */
+  hardFall: number;
+  thudSec: number;
+  /** How near a wheel, a gun or a ladder must be for the context button. */
+  reach: number;
+  climbSec: number;
+  soakedSec: number;
+  /** A swimmer farther than this from the ship for rescueSec is fished out, and is back on deck respawnSec later. */
+  rescueFar: number;
+  rescueSec: number;
+  respawnSec: number;
+  /** Speed upwards of somebody who comes back out of the barrel. */
+  popUp: number;
+  /** The small guns on the rail. `slew`: radians per second they can be swung. */
+  swivel: WeaponConfig & { slew: number };
+  /** How each of the cast moves, as shares of the numbers above. */
+  kinds: Record<PirateKind, { pace: number; jump: number }>;
+  /** Holes and water. */
+  hull: {
+    /** Damage that opens one more hole, and how many can be open at once. */
+    holeEvery: number;
+    maxHoles: number;
+    /** Places on the main deck where the planks give way, in the order they go. */
+    slots: ReadonlyArray<readonly [number, number]>;
+    /** Share of the hull one open hole lets in per second. */
+    leak: number;
+    /** At a full hull: share of the top speed and of the turn rate that is lost. */
+    drag: number;
+    turnDrag: number;
+    /** Share of the walking pace lost on a flooded deck. */
+    wade: number;
+    /** Seconds of hammering for one patch, of filling a bucket, and of the swing that empties it. */
+    patchSec: number;
+    scoopSec: number;
+    throwSec: number;
+    hammerEvery: number;
+    /** Share of the hull one bucket holds, the least water worth scooping, and from which level it stands on deck everywhere. */
+    bucket: number;
+    minScoop: number;
+    awash: number;
+    /** Where the bucket goes down into the hold. */
+    hatch: readonly [number, number];
+    /** How near the rail a bucket goes overboard; thrown anywhere else, this share runs back into the hold. */
+    railReach: number;
+    spill: number;
+    /** How far the water flies at somebody, and how long a mate hurries after it. */
+    soakReach: number;
+    pepSec: number;
+    /** Mates start bailing above this level, and the ship's carpenter (the 'hand') goes for a hole that has been open this long. */
+    bailFrom: number;
+    mateAfter: number;
+  };
+}
+
 export interface GameplayConfig {
+  /**
+   * 'battle': the quick battle, where the player is the ship and the clock runs out.
+   * 'adventure': a voyage with a crew on deck and no clock; it ends when the ship is lost or the captain retires.
+   */
+  mode: 'battle' | 'adventure';
+  crew: CrewConfig;
+  /** Voyages only: seconds until the first galleon, and from one to the next. */
+  voyage: { bossFirstSec: number; bossEverySec: number };
   sessionTimeSec: number;
   arena: { width: number; height: number; margin: number; islands: IslandConfig[]; props?: PropConfig[] };
   player: ShipHullConfig & {
@@ -369,6 +469,67 @@ export const WORLD_GEN = {
 export type BaseGameplayConfig = Omit<GameplayConfig, 'sessionTimeSec' | 'spawn'> & { spawn: Omit<GameplayConfig['spawn'], 'intervalSec'> };
 
 export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
+  mode: 'battle',
+  crew: {
+    mates: { count: 3, helmAfter: 2.5, shySec: 6, lingerSec: 4, idleSec: [2.5, 7], alarm: 760, thrust: 0.55, orbit: 230 },
+    radius: 2.4,
+    walk: 12.5,
+    run: 25,
+    swim: 11,
+    accel: 190,
+    airAccel: 55,
+    swimAccel: 40,
+    turn: 11,
+    jump: 41,
+    gravity: 118,
+    stepDeck: 4.5,
+    vault: 0.62,
+    wade: 3.6,
+    hardFall: 58,
+    thudSec: 0.55,
+    reach: 7.5,
+    climbSec: 1.3,
+    soakedSec: 6,
+    rescueFar: 330,
+    rescueSec: 3,
+    respawnSec: 3,
+    popUp: 30,
+    swivel: { damage: 14, projectileSpeed: 540, projectileLifetime: 0.8, cooldown: 2.4, slew: 2.6 },
+    kinds: {
+      captain: { pace: 1, jump: 1 },
+      brute: { pace: 0.82, jump: 0.8 },
+      beanpole: { pace: 1.08, jump: 1.05 },
+      oldsalt: { pace: 0.74, jump: 0.72 },
+      cook: { pace: 0.9, jump: 0.85 },
+      gunner: { pace: 0.95, jump: 0.95 },
+      kid: { pace: 1.15, jump: 1.18 },
+      skeleton: { pace: 1, jump: 1.1 },
+    },
+    hull: {
+      holeEvery: 22,
+      maxHoles: 5,
+      slots: [[-10, 8], [6, -8], [18, 7], [-2, -8], [24, -6], [12, 8], [-14, -7], [0, 7]],
+      leak: 0.011,
+      drag: 0.5,
+      turnDrag: 0.35,
+      wade: 0.3,
+      patchSec: 2.4,
+      scoopSec: 0.6,
+      throwSec: 0.5,
+      hammerEvery: 0.4,
+      bucket: 0.035,
+      minScoop: 0.03,
+      awash: 0.3,
+      hatch: [8, 0],
+      railReach: 6,
+      spill: 0.7,
+      soakReach: 10,
+      pepSec: 8,
+      bailFrom: 0.15,
+      mateAfter: 6,
+    },
+  },
+  voyage: { bossFirstSec: 300, bossEverySec: 420 },
   arena: {
     width: ARENA_WIDTH,
     height: ARENA_HEIGHT,
@@ -585,6 +746,30 @@ export function createMatchConfig(settings: GameSettings, overrides: { playerMax
     ...base,
     sessionTimeSec: settings.sessionTimeSec,
     spawn: { ...base.spawn, intervalSec: settings.spawnIntervalSec },
+  }) as GameplayConfig;
+}
+
+/** What a voyage changes: no clock, fewer ships and more time between them, so there is room to walk the deck. */
+export const VOYAGE = {
+  /** Only scales the orders of the day; a voyage has no clock. */
+  nominalSec: 600,
+  spawnIntervalSec: 9,
+  initialDelay: 14,
+  afloat: [
+    { fromSec: 0, ships: 1 },
+    { fromSec: 90, ships: 2 },
+    { fromSec: 300, ships: 3 },
+  ],
+} as const;
+
+/** The frozen config of a voyage (see createMatchConfig for a quick battle). */
+export function createVoyageConfig(overrides: { playerMaxHp?: number; arena?: ArenaPlan; mates?: number } = {}): GameplayConfig {
+  const base = createMatchConfig({ sessionTimeSec: VOYAGE.nominalSec, spawnIntervalSec: VOYAGE.spawnIntervalSec }, overrides);
+  return Object.freeze({
+    ...base,
+    mode: 'adventure',
+    crew: overrides.mates === undefined ? base.crew : { ...base.crew, mates: { ...base.crew.mates, count: overrides.mates } },
+    spawn: { ...base.spawn, initialDelay: VOYAGE.initialDelay, afloat: VOYAGE.afloat.map((step) => ({ ...step })) },
   }) as GameplayConfig;
 }
 

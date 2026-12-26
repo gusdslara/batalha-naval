@@ -131,6 +131,25 @@ Pure, deterministic, and always after damage. All in `src/game/simulation/terrai
 
 Every island of the 60 seas that were checked has at least one landing. An answer costs about half a microsecond. `land.version` counts changes, for whoever keeps something derived from the ground. For shores alone `collision.ts` has `shoreDistance` and `shoreNormal`.
 
+## 5d. Adventure: a crew on the same sea
+
+`config.mode === 'adventure'` (`createVoyageConfig`) gives the world a `crew`; in a quick battle `world.crew` is `null` and none of this runs. Everything is in `src/game/simulation/crew/`, pure and deterministic like the rest of the rules.
+
+- **Actors** (`types.ts`, `actors.ts`): every pirate is an `Actor` with an id, a kind, a mode (`post | walk | air | swim | climb | barrel`) and a place in a frame: the deck of a ship (x to the bow, z to starboard, y up) or the sea. Each step every actor gets a `PirateInput` (move, run, jump, use, act, aim): the player's from the devices, a mate's from its own head. Nothing else moves a pirate, so a later online game only has to carry those inputs.
+- **Deck** (`deck.ts`): a `DeckPlan` per hull: floor heights, rail, pillars (masts, the wheel), posts (wheel, deck guns, ladder) and berths. `floorAt`, `toRail`, `toSea` and `toDeck` are the ground API of a ship; on land the pirates use the ground API of the islands (§5c).
+- **Posts** (`posts.ts`): `usable(world, crew, actor)` answers what the one context button would do here: take or leave the wheel or a gun, climb the ladder, patch, scoop or throw. The input of the ship is the input of **whoever holds the wheel** (`stepCrewMinds` returns it); a free wheel sails nowhere.
+- **Mates** (`mates.ts`): a mind picks a goal (the wheel when it is free, a gun when an enemy is in its arc, a hole, the hatch, the rail, or a stroll), walks there and presses the same context button. It gives the wheel back to the player's pirate.
+- **Hull** (`hull.ts`): `strainHull` is called by `damagePlayer`: every `holeEvery` points open a hole at the next of eight fixed places. `stepHull` lets water in (`leak` per open hole per second) and reports a full hold, which sinks the ship (`cause: 'flood'`). `weighed` is the hull the helm steers while there is water in her; `wading` slows the pirates. Patching, scooping and throwing are `Task`s that root the actor; walking drops them.
+- **Events**: `{ type: 'pirate', what, actor, kind, x, y, height, mine }` for everything a pirate does (jump, land, thud, overboard, splash, climb, post, hole, hammer, patched, scoop, throw, pour, soaked…), and `helm` when the wheel changes hands. Sounds, haptics, banners and the animator read these.
+- **Ends**: a voyage ends `'destroyed'` or `'retired'` (the captain ends it from the pause). `recordMatch` ignores it; `recordVoyage` writes `pirate-battle:voyages:v1`.
+
+### Puppets and the deck camera
+
+- `renderer/clay/pirates.ts` models the pieces in the kiln (heads, hats, torsos, shared limbs, hands, boots, hook, peg leg, parrot, eyes, lids, brows, four mouths, wheel, swivel gun, bucket, hammer, hole, patch) and holds a `Build` per kind: proportions, colours, gait.
+- `renderer/puppet.ts` is the armature: a `Pose` (hips, lean, twist, hands and feet as targets, mouth, lids, brow) is turned into placed pieces with two-bone IK. `strip(keys, t)` reads key poses; `mixPose` blends.
+- `renderer/crewView.ts` is the animator: it picks a clip per actor from its mode and task, **holds each picture for a twelfth of a second** (the rules and the camera run at 60 Hz, only the pose is stepped), adds anticipation, overshoot, a swinging hat and blinks, and lets hands hold what they use (`gripL` / `gripR`). It also owns the deck camera: behind the pirate, turned by the player, in front of masts, under the sails, never under the planks, and tall enough on a higher deck to see over its edge. `Studio.low` blends between the table camera and this one.
+- In the deck view `BattleRenderer.shows()` drops small things that are far away or outside the lens, so the picture from deck height costs about what the table costs.
+
 ## 6. Rendering and resources
 
 - **The kiln** (`kiln/`, Rust → `src/clay/kiln.wasm`, 100 KB) models everything. A recipe (`src/clay/shape.ts`) lists soft shapes: balls, coils, slabs, hulls. The kiln joins them as signed distances, adds hand-made unevenness, and extracts a mesh (surface nets) with colour and contact shade on its vertices. It also bakes the seamless fingerprint tile and lit 2D reliefs for the interface. It has no dependencies and no `wasm-bindgen`: numbers in, buffers out.
@@ -161,6 +180,7 @@ Details:
 
 - Keyboard and mouse listeners are attached only while a match is running, and ignore events coming from form fields or dialogs. The menus stay fully keyboard-accessible, and `Space`/arrows never scroll or click buttons during play.
 - `TouchHelm` is a pure state machine without DOM: one finger owns the stick until it lifts, with a dead zone of 18 %; from 45 % of the travel the ship also sails. Cannons use pointer capture, so every finger is tracked on its own. `touch-action: none` prevents browser gestures.
+- **A pirate on foot** (adventure): `readCrew()` reads the second set of bindings (`CREW_KEYS`, `CREW_PAD` in `bindings.ts`) and `GameSession` turns stick and keys into a walk direction as the camera sees it. At the wheel the bindings of the ship apply unchanged; `F` / `X` / the brass plate is the one context button everywhere. The mouse turns the camera once it is captured (a click) or while the right button is held; on glass a drag on the sea does it. `CrewHud.svelte` shows what the context button does with the key of the device in use.
 - The dash (`ability`) is the one extra action: `Shift` or `K`, `Y` on a gamepad, and a button above the right cannon on touch screens.
 - **Cards**: while `HudState.choice` is set, `ChoiceDialog` is open. It keeps `keydown` to itself but lets `keyup` pass, so a ship that was sailing goes on sailing when the cards leave. Buttons that also fire (`Space`, `A`) are ignored for the first 0.9 s, and a gamepad button that took a card must be let go before it fires again.
 - Pausing disables input and clears everything held. `syncCovered()` tells the UI which controls hide a living ship, so they can fade.
@@ -180,6 +200,7 @@ Details:
 | `pirate-battle:player:v1` | `playerId` (UUID), captain name | first visit / Options |
 | `pirate-battle:audio:v1` | volumes, mute | Options |
 | `pirate-battle:last-result:v1` | last completed `MatchRecord`, its facts and what was new in it | `recordMatch` |
+| `pirate-battle:voyages:v1` | adventures: count, best score, longest, the last one | `recordVoyage` |
 | `pirate-battle:captain-log:v1` | feats, rank, best score per setup | `recordMatch` |
 | `pirate-battle:outbox:v1` | pending submissions + recently saved ids | outbox |
 | `pirate-battle:mock-db:v1` | the mock server's confirmed records | MSW handlers |
@@ -245,6 +266,7 @@ stateDiagram-v2
 
 - **Unit** (`bun test src`): rules, whole matches played by bots, sea generation, loop, navigation, control plans, camera, sounds, record checks, input, outbox, translations. Fast, deterministic, no browser.
 - **E2E** (Playwright): real production build, real MSW worker, real inputs (keyboard, CDP multi-touch), real rendering. It builds into `dist-e2e/` and serves on port 4183, so a running `dist/` preview is never touched. The only instrumentation is `window.__PIRATE_BATTLE_TEST__` (enabled by `?testMode=1`): read state, freeze/advance the clock, read recent events. With `manualClock=1` matches start frozen at tick 0, so every run with the same seed is identical. The profiler alone adds `playerHp=N` (a gameplay-config value, test mode only) so its bot always plays the full three minutes. A small bot policy (`e2e/support/bot.ts`) plays full matches through the keyboard.
+- **Adventure** (`e2e/18-crew.spec.ts`, `e2e/19-hull.spec.ts`, helpers in `e2e/support/crew.ts`): the same real inputs on the three projects. The test API adds the crew to the snapshot (actors, wheel, guns, hull, camera), `?mates=N` to sail with fewer mates, `frameCrew` for the photographer and `strike(n)`, a hit on the hull at a known moment.
 - **Full screen** (`e2e/13-fullscreen.spec.ts`): reads the painted pixels at the four edges and the boxes of all controls on ten screen shapes, before and after a turn of the device. One test injects a brown bar to prove that the check would notice it.
 - **Visual regression**: menu, arena (seeded, frozen clock) and result, with reduced motion to freeze the boil; baselines are versioned per project.
 
@@ -259,6 +281,9 @@ Balancing was tuned with bots that play whole matches headless, thousands of ste
 - Bots are not people: these numbers are a starting point, to be corrected by watching players.
 
 ## Known limitations
+
+- The adventure stops at the ship: there is no fighting on foot, no landing on islands and no boarding yet. The actors, the context button and the ground API were written with those in mind.
+- Crewmates are played by the computer; there is no networking code. Every actor already takes its own input per step.
 
 - Ranking/history are client-side mocks by design (per brief); "other players" are fixtures.
 - Audio starts after the first user gesture (browser policy).

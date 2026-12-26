@@ -3,6 +3,7 @@ import { stepsIn, STEP_MS, STEP_SEC } from './clock';
 import { strikeLand } from './breakage';
 import { segmentHitsCircle } from './collision';
 import { blast, damageEnemy, damagePlayer, destroyEnemy, spawnProjectile } from './combat';
+import { abandon, createCrew, stepCrewBodies, stepCrewMinds, weighed } from './crew';
 import { updateDirector } from './director';
 import { updateEnemy } from './enemies';
 import { approach, clamp, dist2, wrapAngle, angleTo } from './math';
@@ -14,7 +15,8 @@ import { isOpenWater } from './navigation';
 import { integrate, makeShip, separate, steer } from './ships';
 import { createSites, makeBarrel, updateBarrels, updateShells, updateSites } from './sites';
 import { createLand, shotMeetsLand } from './terrain';
-import type { DamageCause, EnemyKind, GameEvent, InputState, Ship, WeaponSlot, World } from './types';
+import { EMPTY_INPUT } from './types';
+import type { DamageCause, EndCause, EnemyKind, GameEvent, InputState, Ship, WeaponSlot, World } from './types';
 
 export { STEP_MS, STEP_SEC } from './clock';
 export { SHOOTER_WINDUP_SEC } from './enemies';
@@ -49,12 +51,13 @@ export function createWorld(config: GameplayConfig, seed: number): World {
     barrels: [],
     pickups: [],
     sites: createSites(config),
+    crew: null,
     land: createLand(config.arena),
     nextId: 2,
     nextSpawnTick: stepsIn(config.spawn.initialDelay),
     spawnCount: 0,
     spawnedByKind: noKills(),
-    director: { beat: 0, phase: 'build', pending: [], boss: 'waiting', mercyLeft: config.director.mercy, mercyTick: 0 },
+    director: { beat: 0, phase: 'build', pending: [], boss: 'waiting', bossTick: stepsIn(config.voyage.bossFirstSec), mercyLeft: config.director.mercy, mercyTick: 0 },
     ability: { cooldown: 0, left: 0, rammed: [], barrelsLeft: 0, barrelIn: 0 },
     effects: { rapid: 0, shield: 0, shieldHp: 0, magnet: 0 },
     progress: { level: 0, xp: 0, toNext: xpForLevel(config, 0), owed: [] },
@@ -91,6 +94,7 @@ export function createWorld(config: GameplayConfig, seed: number): World {
     if (prop.kind === 'barrel') world.barrels.push(makeBarrel(world, prop.x, prop.y, false));
     else spawnPickup(world, 'chest', prop.x, prop.y).ttl = Infinity; // the chests of the map wait for ever
   }
+  if (config.mode === 'adventure') world.crew = createCrew(world);
   world.events = []; // the things of the map were not "spawned": they have always been there
   // The chart of this sea is drawn now, while the match loads, and not in the middle of the first chase.
   isOpenWater(config.arena, spawn.x, spawn.y);
@@ -98,7 +102,8 @@ export function createWorld(config: GameplayConfig, seed: number): World {
 }
 
 export const elapsedMs = (world: World) => world.tick * STEP_MS;
-export const remainingMs = (world: World) => Math.max(0, world.config.sessionTimeSec * 1000 - elapsedMs(world));
+/** Infinity on a voyage: it has no clock. */
+export const remainingMs = (world: World) => (world.config.mode === 'adventure' ? Infinity : Math.max(0, world.config.sessionTimeSec * 1000 - elapsedMs(world)));
 
 export function drainEvents(world: World): GameEvent[] {
   const events = world.events;
@@ -218,7 +223,8 @@ function updateDash(world: World, input: InputState, dt: number): boolean {
 /** Moves the player: helm order (direction stick) or tank steering, where a held turn key wins. */
 function steerPlayer(world: World, input: InputState, dt: number) {
   const p = world.player;
-  const { hull } = world.build;
+  // Water in the hold makes her slow and stiff.
+  const hull = weighed(world.build.hull, world);
   const { dash } = world.config.player;
   const order = input.steer ?? null;
   let turn = (input.turnRight ? 1 : 0) - (input.turnLeft ? 1 : 0);
@@ -369,7 +375,7 @@ function updateProjectiles(world: World, dt: number) {
         if (target.kind === 'player') {
           damagePlayer(world, shot.damage, hx, hy, shot.ownerId < 0 ? 'fort' : 'enemy');
         } else {
-          const cause: DamageCause = !mine ? (shot.ownerId < 0 ? 'fort' : 'enemy') : shot.weapon === 'front' ? 'cannon' : 'broadside';
+          const cause: DamageCause = !mine ? (shot.ownerId < 0 ? 'fort' : 'enemy') : shot.weapon === 'front' ? 'cannon' : shot.weapon === 'swivel' ? 'swivel' : 'broadside';
           damageEnemy(world, target, shot.damage, hx, hy, cause, mine);
           if (shot.burn && target.alive) target.burn = { left: hotShot.seconds, dps: Math.max(shot.burn, target.burn?.dps ?? 0), next: target.burn?.next ?? BURN_TICK_SEC };
         }
@@ -446,6 +452,14 @@ export function stepWrecks(world: World, dt = STEP_SEC): void {
   if (gone) world.enemies = world.enemies.filter((e) => e.alive || e.sinkingFor < world.config.wreckLifetime);
 }
 
+/** One step after the end: wrecks go under, and a crew whose ship is gone ends up in the water. */
+export function stepAftermath(world: World, dt = STEP_SEC): void {
+  stepWrecks(world, dt);
+  if (!world.crew) return;
+  stepCrewMinds(world, world.crew, EMPTY_INPUT, dt);
+  stepCrewBodies(world, world.crew, dt);
+}
+
 /**
  * Advances the world by exactly one fixed step. Pure TypeScript: no DOM, no renderer.
  * While cards are on the table (phase 'choosing') a step only reads `input.choose`: nothing moves and
@@ -462,15 +476,17 @@ export function stepWorld(world: World, input: InputState): void {
 
   holdPose(p);
   for (const ship of world.enemies) holdPose(ship);
+  // On a voyage the ship obeys whoever holds her wheel: this player, a mate, or nobody.
+  const helm = world.crew ? stepCrewMinds(world, world.crew, input, dt) : input;
 
   // Player. Dry powder (the 'rapid' crate) makes the reload run faster, not the shots stronger.
   const reload = world.effects.rapid > 0 ? dt / world.config.pickups.rapid.cooldownFactor : dt;
   p.cooldowns.front = Math.max(0, p.cooldowns.front - reload);
   p.cooldowns.left = Math.max(0, p.cooldowns.left - reload);
   p.cooldowns.right = Math.max(0, p.cooldowns.right - reload);
-  steerPlayer(world, input, dt);
+  steerPlayer(world, helm, dt);
   integrate(world, p, dt);
-  firePlayerWeapons(world, input);
+  firePlayerWeapons(world, helm);
 
   // Enemies
   for (const enemy of world.enemies) {
@@ -482,6 +498,13 @@ export function stepWorld(world: World, input: InputState): void {
   stepWrecks(world, dt);
 
   resolveShipContacts(world);
+  if (world.crew && stepCrewBodies(world, world.crew, dt) && p.alive) {
+    // The hold is full: she goes down, whatever is left of her planks.
+    p.hp = 0;
+    p.alive = false;
+    p.sinkingFor = 0;
+    world.events.push({ type: 'destroyed', shipId: p.id, kind: 'player', x: p.x, y: p.y, byPlayer: false, cause: 'flood', elite: false });
+  }
   updateSites(world, dt);
   updateProjectiles(world, dt);
   updateShells(world, dt);
@@ -501,11 +524,12 @@ export function stepWorld(world: World, input: InputState): void {
     world.events.push({ type: 'timeWarning' });
   }
   if (!p.alive) endMatch(world, 'destroyed');
+  else if (input.retire && world.crew) endMatch(world, 'retired');
   else if (remainingMs(world) <= 0) endMatch(world, 'time_up');
   else openChoiceIfOwed(world);
 }
 
-function endMatch(world: World, reason: 'destroyed' | 'time_up') {
+function endMatch(world: World, reason: EndCause) {
   world.phase = 'ended';
   world.endReason = reason;
   // Ships that are still afloat stop here. Their last step must not stay open, or every later frame
@@ -516,5 +540,6 @@ function endMatch(world: World, reason: 'destroyed' | 'time_up') {
   world.projectiles = [];
   world.shells = [];
   world.choice = null;
+  if (world.crew && reason === 'destroyed') abandon(world, world.crew);
   world.events.push({ type: 'ended', reason });
 }

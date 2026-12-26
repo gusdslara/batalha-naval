@@ -51,7 +51,7 @@ test.describe('1 · Options: navigation, validation and persistence', () => {
     test.skip(isMobile, 'keyboard flow');
     await openApp(page);
     // The four languages come first, then the commands in reading order.
-    for (const name of ['PT', 'EN', 'FR', 'ES', 'Play', 'Options']) {
+    for (const name of ['PT', 'EN', 'FR', 'ES', 'Adventure', 'Quick Battle', 'Options']) {
       await page.keyboard.press('Tab');
       await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
     }

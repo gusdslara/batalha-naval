@@ -1,6 +1,7 @@
 import type { EndReason } from '../../api/contracts';
 import type { ChoiceId, CrateKind, EnemyKind, GameplayConfig, ObjectiveId, PickupKind, ShipHullConfig, UpgradeId } from '../config/gameplay';
 import type { Clay, ThingType } from '../config/islandKinds';
+import type { Crew, PirateEvent, PirateInput, PirateKind } from './crew/types';
 import type { Rng } from './random';
 import type { Land } from './terrain';
 
@@ -9,7 +10,7 @@ export type ShipKind = 'player' | EnemyKind;
 export type WeaponSlot = 'front' | 'left' | 'right';
 
 /** What sank or hurt a ship. Only some of them count for the player (see `byPlayer`). */
-export type DamageCause = 'cannon' | 'broadside' | 'ram' | 'burn' | 'barrel' | 'crash' | 'enemy' | 'fort' | 'shell' | 'lava' | 'collision';
+export type DamageCause = 'cannon' | 'broadside' | 'swivel' | 'ram' | 'burn' | 'barrel' | 'crash' | 'enemy' | 'fort' | 'shell' | 'lava' | 'collision' | 'flood';
 
 export interface Ship {
   id: number;
@@ -57,7 +58,8 @@ export interface Ship {
 export interface Projectile {
   id: number;
   owner: 'player' | 'enemy';
-  weapon: WeaponSlot | 'enemy';
+  /** 'swivel': one of the small guns on the rail, fired by whoever stands at it. */
+  weapon: WeaponSlot | 'enemy' | 'swivel';
   /** Who fired it: a ship id, or -(island index + 1) for a fort. A shot never hits its own ship. */
   ownerId: number;
   x: number;
@@ -166,6 +168,13 @@ export interface InputState {
   choose?: number | null;
   /** Thumbs get a little help with the aim (see player.aimAssist). */
   assist?: boolean;
+  /* ---- a voyage with a crew (config.mode 'adventure'). The fields above only reach the ship while this player's pirate holds her wheel. */
+  /** What the player's own pirate is told in this step. */
+  pirate?: PirateInput | null;
+  /** Let go of this pirate and take the next of the crew. True for one step. */
+  swap?: boolean;
+  /** The captain ends the voyage. */
+  retire?: boolean;
 }
 
 export const EMPTY_INPUT: Readonly<InputState> = Object.freeze({
@@ -179,12 +188,15 @@ export const EMPTY_INPUT: Readonly<InputState> = Object.freeze({
   choose: null,
 });
 
+/** How a match ended. 'retired': the captain of a voyage called it a day. */
+export type EndCause = EndReason | 'retired';
+
 export type ScoreReason = EnemyKind | 'fort' | 'chest' | 'objective' | 'bounty';
 export type TimedEffect = 'rapid' | 'shield' | 'magnet';
 export type DirectorPhase = 'build' | 'peak' | 'relief';
 
 export type GameEvent =
-  | { type: 'fired'; shipId: number; kind: ShipKind | 'fort'; weapon: WeaponSlot | 'enemy'; x: number; y: number; angle: number; /** Enemy shots: distance to the player when fired. */ range?: number }
+  | { type: 'fired'; shipId: number; kind: ShipKind | 'fort'; weapon: WeaponSlot | 'enemy' | 'swivel'; x: number; y: number; angle: number; /** Enemy shots: distance to the player when fired. */ range?: number; /** Swivel guns: who pulled the cord. */ gunner?: number }
   | { type: 'shipHit'; shipId: number; kind: ShipKind; x: number; y: number; damage: number; hp: number; cause: DamageCause }
   | { type: 'splash'; x: number; y: number }
   | { type: 'islandImpact'; x: number; y: number; /** Over the water. */ height: number; clay: Clay; island: number; thing: ThingType | null; /** Its number among the things of the island, or -1. */ thingId: number }
@@ -199,7 +211,12 @@ export type GameEvent =
   | { type: 'scored'; score: number; points: number; multiplier: number; reason: ScoreReason; x: number; y: number }
   | { type: 'lowHealth' }
   | { type: 'timeWarning' }
-  | { type: 'ended'; reason: EndReason }
+  | { type: 'ended'; reason: EndCause }
+  /* ---- the crew */
+  /** Something a pirate did. `mine`: it is the one the player moves. */
+  | { type: 'pirate'; what: PirateEvent; actor: number; kind: PirateKind; x: number; y: number; height: number; mine: boolean }
+  /** The wheel of a ship changed hands; actor 0: nobody holds it. */
+  | { type: 'helm'; ship: number; actor: number; mine: boolean }
   /* ---- the dash */
   | { type: 'dashed'; x: number; y: number; angle: number }
   | { type: 'dashReady' }
@@ -295,7 +312,7 @@ export interface World {
   tick: number;
   /** 'choosing': the rules wait for InputState.choose; nothing moves and no time passes. */
   phase: 'running' | 'choosing' | 'ended';
-  endReason: EndReason | null;
+  endReason: EndCause | null;
   score: number;
   kills: Record<EnemyKind, number>;
   player: Ship;
@@ -305,6 +322,8 @@ export interface World {
   barrels: Barrel[];
   pickups: Pickup[];
   sites: Site[];
+  /** The pirates of a voyage and the decks they walk on; null in a quick battle, where the player is the ship. */
+  crew: Crew | null;
   /** The islands as they are now, damage included; same order as config.arena.islands. See terrain.ts. */
   land: Land[];
   nextId: number;
@@ -319,6 +338,8 @@ export interface World {
     /** Ships that are on their way: announced or the rest of a group. */
     pending: Array<{ kind: EnemyKind; elite: boolean; tick: number; x: number; y: number; warned: boolean }>;
     boss: 'waiting' | 'warned' | 'afloat' | 'done';
+    /** Voyages only: the step from which the next galleon may be announced. */
+    bossTick: number;
     mercyLeft: number;
     /** Step from which the next repair crate may be sent. */
     mercyTick: number;

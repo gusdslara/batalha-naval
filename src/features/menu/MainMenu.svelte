@@ -61,7 +61,8 @@
         <LanguageSwitcher />
       </div>
       <div class={styles.actions}>
-        <Button onclick={appState.startMatch} text={i18n.t.menu.play} />
+        <Button class={styles.first} onclick={appState.startAdventure} text={i18n.t.voyage.adventure} />
+        <Button variant="secondary" onclick={appState.startBattle} text={i18n.t.voyage.quickBattle} />
         <Button variant="secondary" onclick={() => appState.navigate('options')} text={i18n.t.menu.options} />
       </div>
       <div class={styles.tabs} role="group" aria-label={i18n.t.menu.captainsLog}>
@@ -106,6 +107,11 @@
                 ? i18n.t.menu.reasonTimeUp
                 : i18n.t.menu.reasonDestroyed,
           }).trim()}
+        </p>
+      {/if}
+      {#if appState.voyages.last}
+        <p class={styles.lastVoyage} data-testid="last-adventure">
+          {fmt(i18n.t.voyage.lastAdventure, { score: appState.voyages.last.score, time: formatDuration(appState.voyages.last.durationMs) })}
         </p>
       {/if}
       <ControlsGuide />

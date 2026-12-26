@@ -161,3 +161,96 @@ describe('gamepad', () => {
     expect(input.read()).toMatchObject({ forward: false, turnLeft: false, turnRight: true });
   });
 });
+
+describe('a pirate on foot (voyage)', () => {
+  beforeEach(() => {
+    input.crewMode = true;
+  });
+
+  test('outside a voyage the hands tell a pirate nothing, and F, S and Tab stay free', () => {
+    input.crewMode = false;
+    expect(page.emit('keydown', { code: 'KeyF' })).toBe(false);
+    expect(page.emit('keydown', { code: 'KeyS' })).toBe(false);
+    expect(page.emit('keydown', { code: 'Tab' })).toBe(false);
+    page.emit('keydown', { code: 'KeyW' });
+    expect(input.readCrew()).toMatchObject({ x: 0, y: 0, use: false, jump: false, swap: false });
+  });
+
+  test('W/A/S/D and the arrows walk as the screen shows, and never faster on a diagonal', () => {
+    page.emit('keydown', { code: 'KeyW' });
+    expect(input.readCrew()).toMatchObject({ x: 0, y: 1 });
+    page.emit('keydown', { code: 'ArrowRight' });
+    const diagonal = input.readCrew();
+    expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(1, 6);
+    page.emit('keyup', { code: 'KeyW' });
+    page.emit('keyup', { code: 'ArrowRight' });
+    page.emit('keydown', { code: 'KeyS' });
+    expect(input.readCrew()).toMatchObject({ x: 0, y: -1 });
+  });
+
+  test('the old bindings keep working for the ship at the same time', () => {
+    page.emit('keydown', { code: 'KeyW' });
+    page.emit('keydown', { code: 'Space' });
+    page.emit('keydown', { code: 'ShiftLeft' });
+    const ship = input.read();
+    expect(ship).toMatchObject({ forward: true, fireFront: true, ability: true });
+    expect(input.readCrew()).toMatchObject({ y: 1, jump: true, run: true });
+  });
+
+  test('a short tap on F, Tab or V between two steps is seen exactly once', () => {
+    for (const code of ['KeyF', 'Tab', 'KeyV']) {
+      expect(page.emit('keydown', { code })).toBe(true);
+      page.emit('keyup', { code });
+    }
+    expect(input.readCrew()).toMatchObject({ use: true, swap: true, camera: true });
+    expect(input.readCrew()).toMatchObject({ use: false, swap: false, camera: false });
+  });
+
+  test('a held Tab swaps once, not on every step', () => {
+    page.emit('keydown', { code: 'Tab' });
+    expect(input.readCrew().swap).toBe(true);
+    page.emit('keydown', { code: 'Tab', repeat: true });
+    expect(input.readCrew().swap).toBe(false);
+  });
+
+  test('gamepad: the stick walks, A jumps, X is the context button and no longer fires the bow gun, Back swaps once', () => {
+    pads = [pad({ axes: [0.9, -0.1, 0, 0], pressed: [0, 2, 8] })];
+    const hands = input.readCrew();
+    expect(hands.x).toBeGreaterThan(0.8);
+    expect(hands).toMatchObject({ jump: true, use: true, swap: true });
+    expect(input.readCrew().swap).toBe(false);
+    pads = [pad({ pressed: [2] })];
+    expect(input.read().fireFront).toBe(false);
+    input.crewMode = false;
+    expect(input.read().fireFront).toBe(true);
+  });
+
+  test('gamepad: the right stick turns the camera; Q and E do it on a keyboard', () => {
+    pads = [pad({ axes: [0, 0, 1, 0] })];
+    expect(input.takeLook(0.1).yaw).toBeGreaterThan(0.2);
+    pads = [];
+    expect(input.takeLook(0.1).yaw).toBe(0);
+    page.emit('keydown', { code: 'KeyQ' });
+    expect(input.takeLook(0.1).yaw).toBeLessThan(-0.2);
+  });
+
+  test('touch: the stick walks, a button is seen even when it is let go before the step, and a drag turns the camera once', () => {
+    input.setTouchMove(0, 1);
+    input.setCrewTouch('jump', true);
+    input.setCrewTouch('jump', false);
+    expect(input.readCrew()).toMatchObject({ y: 1, jump: true });
+    expect(input.readCrew().jump).toBe(false);
+    input.addLook(0.3, -0.1);
+    expect(input.takeLook(0)).toEqual({ yaw: 0.3, pitch: -0.1 });
+    expect(input.takeLook(0)).toEqual({ yaw: 0, pitch: 0 });
+  });
+
+  test('disabled (paused): nothing gets through, and nothing is left held afterwards', () => {
+    page.emit('keydown', { code: 'KeyW' });
+    input.setTouchMove(1, 0);
+    input.disable();
+    expect(input.readCrew()).toMatchObject({ x: 0, y: 0 });
+    input.enable();
+    expect(input.readCrew()).toMatchObject({ x: 0, y: 0 });
+  });
+});

@@ -1,4 +1,4 @@
-import type { EndReason, MatchConfig } from '../api/contracts';
+import type { MatchConfig } from '../api/contracts';
 import { layoutControls, type ControlLayout, type Rect, type ViewportInfo } from './config/controlLayout';
 import type { ChoiceId, CrateKind, GameplayConfig, ObjectiveId, UpgradeId } from './config/gameplay';
 import { audio, type LoopHandle } from './audio/AudioEngine';
@@ -8,15 +8,17 @@ import { buzz, knockOf } from './haptics';
 import { keepAwake } from './keepAwake';
 import { i18n, fmt } from '../i18n/index.svelte';
 import { InputController } from './input/InputController';
-import type { Control } from './input/bindings';
+import type { Control, CrewButton } from './input/bindings';
 import { BattleRenderer } from './renderer/BattleRenderer';
 import type { ClayApp } from './renderer/clayHost';
 import type { Ticker } from './renderer/Ticker';
 import { FixedStepLoop } from './simulation/FixedStepLoop';
 import { comboWindow } from './simulation/scoring';
 import { summarize, type MatchFacts } from './simulation/summary';
-import type { GameEvent, InputState, TimedEffect, WeaponSlot, World } from './simulation/types';
-import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepWorld, stepWrecks } from './simulation/world';
+import { damagePlayer } from './simulation/combat';
+import { openHoles, actorOf, seatOf, seatState, usable, type PirateKind, type SeatState, type Use } from './simulation/crew';
+import type { EndCause, GameEvent, InputState, TimedEffect, WeaponSlot, World } from './simulation/types';
+import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepAftermath, stepWorld } from './simulation/world';
 
 export type PauseReason = 'manual' | 'focus' | 'hidden' | 'orientation' | 'gamepad';
 
@@ -54,14 +56,39 @@ export interface OrderState {
   done: boolean;
 }
 
+/** The pirate under the player's hands, for prompts and controls. */
+export interface CrewHud {
+  state: SeatState;
+  kind: PirateKind;
+  /** What the context button would do right now, or null when nothing is in reach. */
+  use: Use['what'] | null;
+  /** The camera stands on deck. */
+  deck: boolean;
+  /** Seconds until the gun in hand can fire again; 0 when ready or when there is none. */
+  gunReady: boolean;
+  /** Somebody else holds the wheel. */
+  mateSteers: boolean;
+  /** Open holes in the hull, and how full the hold is, in whole percent. */
+  holes: number;
+  water: number;
+  /** A full bucket in the hands. */
+  carry: boolean;
+}
+
 export interface HudState {
+  /** 'adventure': a voyage with a crew and no clock. */
+  mode: 'battle' | 'adventure';
+  /** Null in a quick battle. */
+  crew: CrewHud | null;
+  /** Whole seconds played: a voyage shows these instead of a countdown. */
+  elapsedSec: number;
   phase: 'running' | 'paused' | 'ended';
   pauseReason: PauseReason | null;
   score: number;
   hp: number;
   maxHp: number;
   remainingSec: number;
-  endReason: EndReason | null;
+  endReason: EndCause | null;
   weaponsReady: Record<ReloadSlot, boolean>;
   /** Increments on every shot of that weapon: the UI restarts the reload animation with it as a key. */
   fireSerial: Record<ReloadSlot, number>;
@@ -89,7 +116,10 @@ export interface HudState {
 export interface MatchSummary {
   score: number;
   durationMs: number;
-  endReason: EndReason;
+  mode: 'battle' | 'adventure';
+  endReason: EndCause;
+  /** A voyage that ended with the hold full of water. */
+  flooded: boolean;
   config: MatchConfig;
   seed: number;
   facts: MatchFacts;
@@ -153,12 +183,17 @@ export class GameSession {
   private thumbs: boolean;
   /** Whether the screen stands or lies: when that changes, everything has moved from under the thumbs. */
   private upright: boolean;
+  /** One-shot orders from the screen to the pirate, handed to the rules on the next step. */
+  private wantSwap = false;
+  private wantRetire = false;
 
   constructor(private readonly options: SessionOptions) {
     const { app, config, seed, reducedMotion, readView, scoreAnchor } = options;
     this.world = createWorld(config, seed);
     this.sounds = new BattleSounds(this.world);
     this.input = new InputController(() => this.togglePause());
+    this.input.crewMode = this.world.crew !== null;
+    this.input.onUnlock = () => this.pause('manual');
     const view = readView(app.screen.width, app.screen.height);
     this.controls = layoutControls(view);
     this.thumbs = view.touch;
@@ -176,12 +211,15 @@ export class GameSession {
     this.loop = new FixedStepLoop(() => this.step());
     const player = this.world.player;
     this.store = new Store<HudState>({
+      mode: config.mode,
+      crew: this.crewHud(),
+      elapsedSec: 0,
       phase: 'running',
       pauseReason: null,
       score: 0,
       hp: player.hp,
       maxHp: player.maxHp,
-      remainingSec: Math.ceil(remainingMs(this.world) / 1000),
+      remainingSec: this.remainingSec(),
       endReason: null,
       weaponsReady: { front: true, left: true, right: true, dash: true },
       fireSerial: { front: 0, left: 0, right: 0, dash: 0 },
@@ -196,8 +234,34 @@ export class GameSession {
       choice: null,
       banner: null,
       covered: NOTHING_COVERED,
-      announcement: fmt(i18n.t.game.announceStart, { sec: config.sessionTimeSec }),
+      announcement: config.mode === 'adventure' ? i18n.t.voyage.announce : fmt(i18n.t.game.announceStart, { sec: config.sessionTimeSec }),
     });
+  }
+
+  /** A voyage has no clock: 0 stands for "no countdown". */
+  private remainingSec() {
+    const ms = remainingMs(this.world);
+    return Number.isFinite(ms) ? Math.ceil(ms / 1000) : 0;
+  }
+
+  private crewHud(): CrewHud | null {
+    const { crew } = this.world;
+    const me = crew ? seatOf(crew) : null;
+    if (!crew || !me) return null;
+    const state = seatState(crew);
+    const deck = crew.decks[0]!;
+    const gun = state === 'gun' ? deck.guns.find((g) => g.actor === me.id) : null;
+    return {
+      state,
+      kind: me.kind,
+      use: this.world.phase === 'ended' ? null : (usable(this.world, crew, me)?.what ?? null),
+      deck: this.renderer?.crew.low > 0.5,
+      gunReady: !gun || gun.cooldown <= 0,
+      mateSteers: deck.helm !== 0 && deck.helm !== me.id && actorOf(crew, deck.helm) !== null,
+      holes: openHoles(deck),
+      water: Math.round(deck.water * 100),
+      carry: me.carry,
+    };
   }
 
   attachMouseTarget(el: HTMLElement | null) {
@@ -225,6 +289,11 @@ export class GameSession {
     // Start is polled once per frame, outside the simulation step, so a pause never cuts a step in half.
     this.input.pollGamepadPause();
     const { phase } = this.store.getSnapshot();
+    if (this.world.crew && phase === 'running') {
+      // The camera answers the hand on every frame, not only on every step.
+      const look = this.input.takeLook(Math.min(0.1, ticker.deltaMS / 1000));
+      if (look.yaw || look.pitch) this.renderer.crew.look(look.yaw, look.pitch);
+    }
     if (!this.manualClock) {
       if (phase !== 'paused') this.loop.advance(ticker.deltaMS);
       this.runTimers(ticker.deltaMS);
@@ -237,8 +306,10 @@ export class GameSession {
 
   private step() {
     if (this.world.phase === 'ended') {
-      // The rules have stopped; the last wrecks still go under.
-      stepWrecks(this.world);
+      // The rules have stopped; the last wrecks still go under, and the crew with them.
+      stepAftermath(this.world);
+      const after = drainEvents(this.world);
+      if (after.length) this.renderer.handleEvents(after);
       return;
     }
     stepWorld(this.world, this.readInput());
@@ -252,10 +323,55 @@ export class GameSession {
     const listening = this.world.phase === 'choosing' && (this.world.choice?.lock ?? 0) <= 0;
     const choose = listening ? this.pendingChoice : null;
     if (listening) this.pendingChoice = null;
-    const held = { ...this.input.read(), choose, assist: this.thumbs };
+    const ship = { ...this.input.read(), choose, assist: this.thumbs };
+    const { crew } = this.world;
+    const held: InputState = crew ? { ...ship, ...this.readCrew(ship) } : ship;
     if (!this.touchCourse) return held;
     const { angle, thrust } = this.touchCourse;
     return { ...held, steer: { heading: angle, thrust } };
+  }
+
+  /** What the player's pirate is told: the hands say left and right of the screen, the rules want the sea chart. */
+  private readCrew(ship: InputState): Pick<InputState, 'pirate' | 'swap' | 'retire'> {
+    const hands = this.input.readCrew();
+    const view = this.renderer.crew;
+    if (hands.camera) view.deckAtHelm = !view.deckAtHelm;
+    const [c, s] = [Math.cos(view.yaw), Math.sin(view.yaw)];
+    const atGun = this.store.getSnapshot().crew?.state === 'gun';
+    const swap = hands.swap || this.wantSwap;
+    const retire = this.wantRetire;
+    this.wantSwap = this.wantRetire = false;
+    return {
+      pirate: {
+        moveX: c * hands.y - s * hands.x,
+        moveY: s * hands.y + c * hands.x,
+        run: hands.run,
+        jump: hands.jump,
+        use: hands.use,
+        // At a gun everything that fires the bow gun of the ship fires this one.
+        act: hands.act || (atGun && ship.fireFront),
+        aim: view.yaw,
+      },
+      swap,
+      retire,
+    };
+  }
+
+  /** The player takes over the next pirate of the crew. */
+  swapPirate() {
+    if (this.world.crew && this.store.getSnapshot().phase === 'running') this.wantSwap = true;
+  }
+
+  /** The captain calls it a day: the voyage ends with what it has earned. */
+  retire() {
+    if (!this.world.crew || this.world.phase === 'ended') return;
+    this.wantRetire = true;
+    this.resume();
+  }
+
+  /** Looks through the eyes of the crew, or from above, while at the wheel. */
+  toggleCamera() {
+    this.renderer.crew.deckAtHelm = !this.renderer.crew.deckAtHelm;
   }
 
   /** Takes one of the cards on the table (index into world.choice.options). Ignored when none is. */
@@ -274,7 +390,16 @@ export class GameSession {
       if (knock !== null) buzz(knock);
       switch (e.type) {
         case 'fired':
-          if (e.kind === 'player' && e.weapon !== 'enemy') this.startReload(e.weapon, this.world.player.cooldowns[e.weapon]);
+          if (e.kind === 'player' && e.weapon !== 'enemy' && e.weapon !== 'swivel') this.startReload(e.weapon, this.world.player.cooldowns[e.weapon]);
+          break;
+        case 'helm':
+          if (e.ship === this.world.player.id && e.actor !== 0 && !e.mine && this.world.phase === 'running') this.hang(i18n.t.voyage.mateAtWheel, 'plain');
+          break;
+        case 'pirate':
+          if (e.what === 'hole') this.hang(i18n.t.voyage.holed, 'alarm');
+          else if (e.what === 'patched' && openHoles(this.world.crew!.decks[0]!) === 0) this.hang(i18n.t.voyage.patched, 'good');
+          else if (e.mine && e.what === 'overboard') this.hang(i18n.t.voyage.overboard, 'alarm');
+          else if (e.mine && e.what === 'fished') this.hang(i18n.t.voyage.fished, 'plain');
           break;
         case 'dashed':
           this.startReload('dash', this.world.ability.cooldown);
@@ -351,7 +476,8 @@ export class GameSession {
       score: this.world.score,
       hp: p.hp,
       maxHp: p.maxHp,
-      remainingSec: Math.ceil(remainingMs(this.world) / 1000),
+      remainingSec: this.remainingSec(),
+      elapsedSec: Math.floor(elapsedMs(this.world) / 1000),
       level: progress.level,
       xp: progress.xp,
       toNext: progress.toNext,
@@ -369,6 +495,22 @@ export class GameSession {
     this.syncChoice();
     this.syncLoops();
     this.hintHarbour();
+    this.syncCrew();
+  }
+
+  /** The pirate's plate changes only when something on it does. */
+  private syncCrew() {
+    const next = this.crewHud();
+    const now = this.store.getSnapshot().crew;
+    if (!next || !now) return;
+    if (next.kind !== now.kind) this.hang(fmt(i18n.t.voyage.you, { kind: i18n.t.voyage.kinds[next.kind] }), 'plain');
+    if ((Object.keys(next) as Array<keyof CrewHud>).some((key) => next[key] !== now[key])) this.store.set({ crew: next });
+    // Steps on the planks, for the ears.
+    const { footfalls } = this.renderer.crew;
+    for (const step of footfalls.splice(0)) {
+      if (!step.mine && Math.hypot(step.x - this.world.player.x, step.y - this.world.player.y) > 200) continue;
+      audio.play(step.wet ? 'step_wet' : step.wood ? 'step_wood' : 'step_sand', { volume: (step.mine ? 0.3 : 0.14) * (step.run ? 1.25 : 1), pitch: step.run ? 1.15 : 1, pitchJitter: 0.12 });
+    }
   }
 
   /** A damaged ship that rushes through a harbour is told, once per visit, that repairs need a slow ship. */
@@ -442,25 +584,27 @@ export class GameSession {
     if ((Object.keys(next) as Array<keyof CoveredControls>).some((key) => next[key] !== covered[key])) this.store.set({ covered: next });
   }
 
-  private onEnded(reason: EndReason) {
+  private onEnded(reason: EndCause) {
     if (this.endNotified) return;
     this.endNotified = true;
     this.input.disable();
     this.touchCourse = null;
     this.sailing?.setLevel(0);
-    audio.play(reason === 'time_up' ? 'game_complete' : 'game_over', { pitchJitter: 0 });
+    audio.play(reason === 'destroyed' ? 'game_over' : 'game_complete', { pitchJitter: 0 });
     const { config, seed } = this.options;
     this.store.set({
       phase: 'ended',
       endReason: reason,
       covered: NOTHING_COVERED,
-      announcement: fmt(reason === 'time_up' ? i18n.t.game.announceEndTimeUp : i18n.t.game.announceEndSunk, { score: this.world.score }),
+      announcement: fmt(reason === 'time_up' ? i18n.t.game.announceEndTimeUp : reason === 'retired' ? i18n.t.voyage.announceEndRetired : i18n.t.game.announceEndSunk, { score: this.world.score }),
     });
     try {
       this.options.onEnded({
         score: this.world.score,
         durationMs: Math.round(elapsedMs(this.world)),
+        mode: config.mode,
         endReason: reason,
+        flooded: reason === 'destroyed' && (this.world.crew?.decks[0]?.water ?? 0) >= 1,
         config: { sessionTimeSec: config.sessionTimeSec, spawnIntervalSec: config.spawn.intervalSec },
         seed,
         facts: summarize(this.world),
@@ -512,6 +656,43 @@ export class GameSession {
 
   setTouchControl(control: Control, pressed: boolean) {
     this.input.setTouch(control, pressed);
+  }
+
+  /** The same for the buttons that belong to the pirate. */
+  setCrewControl(button: CrewButton, pressed: boolean) {
+    this.input.setCrewTouch(button, pressed);
+  }
+
+  /** Stick of a pirate on foot: to the right of the screen and into it, each from -1 to 1. */
+  setTouchMove(x: number, y: number) {
+    this.input.setTouchMove(x, y);
+  }
+
+  /** Stick of a pirate at a gun: how fast the aim turns, each from -1 to 1. */
+  setTouchLook(x: number, y: number) {
+    this.input.setTouchLook(x, y);
+  }
+
+  /** A finger dragged over the sea: the camera turns by this many pixels. */
+  dragCamera(dx: number, dy: number) {
+    this.input.addLook(dx * 0.007, dy * 0.005);
+  }
+
+  /** For the photographer of the tests: turns the camera on deck by hand, and steps back or closer. */
+  /** Test hook: the hull takes a hit out of nowhere. */
+  strike(amount: number) {
+    damagePlayer(this.world, amount, this.world.player.x, this.world.player.y, 'enemy');
+  }
+
+  frameCrew(dYaw: number, dPitch: number, zoom: number) {
+    this.renderer.crew.look(dYaw, dPitch);
+    this.renderer.crew.zoom = zoom;
+  }
+
+  /** Where the camera on deck looks (radians on the sea chart) and how steeply: tests check that it answers. */
+  camera() {
+    const { yaw, pitch, low } = this.renderer.crew;
+    return { yaw, pitch, low };
   }
 
   /**

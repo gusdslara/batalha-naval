@@ -34,11 +34,11 @@ export async function openApp(page: Page, setup: Setup = {}) {
     if (s.playerName) localStorage.setItem('pirate-battle:player:v1', JSON.stringify({ playerId: 'e2e-player', playerName: s.playerName }));
   }, setup);
   await page.goto(`/?testMode=1&manualClock=1&seed=${setup.seed ?? 1}${setup.query ? `&${setup.query}` : ''}`);
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
 }
 
 export async function startMatch(page: Page) {
-  const play = page.getByRole('button', { name: 'Play' });
+  const play = page.getByRole('button', { name: 'Quick Battle' });
   await ((await isTouch(page)) ? play.tap() : play.click()); // a click is a mouse: it would hide the touch controls
   await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
   // From here on, time only moves when the test advances it.
@@ -80,7 +80,6 @@ interface TouchState {
   cdp: CDPSession;
   fingers: Map<string, { x: number; y: number; id: number }>;
   helmKeys: Set<string>;
-  nextId: number;
 }
 const touchStates = new WeakMap<Page, TouchState>();
 
@@ -91,7 +90,7 @@ async function touchState(page: Page): Promise<TouchState | null> {
   if (!(await isTouch(page))) return null;
   let t = touchStates.get(page);
   if (!t) {
-    t = { cdp: await page.context().newCDPSession(page), fingers: new Map(), helmKeys: new Set(), nextId: 1 };
+    t = { cdp: await page.context().newCDPSession(page), fingers: new Map(), helmKeys: new Set() };
     touchStates.set(page, t);
   }
   // A .click() earlier in the test was a mouse: a finger on the open sea brings the controls back.
@@ -105,7 +104,10 @@ async function touchState(page: Page): Promise<TouchState | null> {
 /** Puts a named finger on the glass, or slides it when it is already there (real multi-touch through CDP). */
 async function putFinger(t: TouchState, name: string, x: number, y: number) {
   const known = t.fingers.get(name);
-  t.fingers.set(name, { x, y, id: known?.id ?? t.nextId++ });
+  // Chrome knows 32 touch points: a finger that comes back takes a number nobody holds.
+  let id = known?.id ?? 1;
+  if (!known) while ([...t.fingers.values()].some((f) => f.id === id)) id += 1;
+  t.fingers.set(name, { x, y, id });
   await t.cdp.send('Input.dispatchTouchEvent', { type: known ? 'touchMove' : 'touchStart', touchPoints: [...t.fingers.values()] });
 }
 
@@ -115,6 +117,17 @@ async function liftFinger(t: TouchState, name: string) {
   t.fingers.delete(name);
   // CDP: the points listed in a touchEnd are the ones that leave the glass.
   await t.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [finger] });
+}
+
+/** A named finger goes down on a point of the glass, next to whatever fingers are already there; no-op without touch. */
+export async function fingerDown(page: Page, name: string, x: number, y: number) {
+  const t = await touchState(page);
+  if (t) await putFinger(t, name, x, y);
+}
+
+export async function fingerUp(page: Page, name: string) {
+  const t = await touchState(page);
+  if (t) await liftFinger(t, name);
 }
 
 /** Points the direction stick at a SCREEN angle (0 = right, clockwise). */
@@ -259,7 +272,7 @@ export async function openLog(page: Page, name: 'Ranking' | 'Match History') {
 
 export async function closeLog(page: Page) {
   await page.getByRole('region', { name: "Captain's log" }).getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
 }
 
 /** Picks a network scenario in the Network Lab, starting from the menu. */

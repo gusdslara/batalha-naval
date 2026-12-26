@@ -10,12 +10,12 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
     const dialog = page.getByRole('dialog', { name: 'Paused' });
     await dialog.getByRole('button', { name: 'Main Menu' }).click();
     await dialog.getByRole('button', { name: 'Leave' }).click();
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
 
     await startMatch(page);
     await advance(page, 3000);
     await page.reload(); // refresh during combat abandons the match
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
     await expect(page.getByTestId('last-voyage')).toHaveCount(0);
 
     await openLog(page, 'Match History');
@@ -44,7 +44,7 @@ test.describe('9 · Abandoning, repeated navigation and touch controls', () => {
       await page.getByRole('button', { name: 'Pause game' }).click();
       await page.getByRole('button', { name: 'Main Menu' }).click();
       await page.getByRole('button', { name: 'Leave' }).click();
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
     }
     expect(errors).toEqual([]);
   });

@@ -12,7 +12,9 @@ export interface Table {
   /** Visible part of the sea. */
   readonly view: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
   /** Where a sign held `h` over the table must stand to cover the point (x, z) of the table. */
-  over: (x: number, z: number, h: number) => { x: number; y: number; z: number; scale: number };
+  over: (x: number, z: number, h: number) => { x: number; y: number; z: number; scale: number; turn?: number; roll?: number };
+  /** The camera stands on deck: there are no edges of a table to keep signs away from. */
+  readonly low: boolean;
   /** Whether something with this reach around (x, y) can be in the picture. */
   shows: (x: number, y: number, reach: number) => boolean;
 }
@@ -44,11 +46,16 @@ export function drawBar(table: Table, kind: keyof typeof BAR, share: number, tin
   const ratio = Math.ceil(clamp(share, 0, 1) * BAR_STEPS) / BAR_STEPS;
   const { kit, view, labelScale: s } = table;
   const reach = (width / 2 + 6) * s;
-  x = clamp(x, view.left + reach, view.right - reach);
-  y = Math.max(y, view.top + 11 * s);
+  if (!table.low) {
+    x = clamp(x, view.left + reach, view.right - reach);
+    y = Math.max(y, view.top + 11 * s);
+  }
   const under = table.over(x, y, SIGN_HEIGHT);
   kit.piece(backing)?.put({ ...under, size: s * under.scale, hand, boil: 0.2 });
   if (ratio <= 0) return;
-  const front = table.over(x - ((1 - ratio) * width * s) / 2, y, SIGN_HEIGHT + 3);
+  // From the deck the bar faces the camera, and what fills it shrinks towards its own left end.
+  const front = table.low
+    ? { ...under, x: under.x - Math.cos(under.turn ?? 0) * ((1 - ratio) * width * s * under.scale) / 2, y: under.y + 1, z: under.z - Math.sin(under.turn ?? 0) * ((1 - ratio) * width * s * under.scale) / 2 }
+    : table.over(x - ((1 - ratio) * width * s) / 2, y, SIGN_HEIGHT + 3);
   kit.piece(fill)?.put({ ...front, size: s * front.scale, stretch: [ratio, 1, 1], tint, glow: 0.08, hand: hand + 3, boil: 0.15 });
 }

@@ -6,7 +6,9 @@ import type { ClayKit } from './clay/ClayKit';
 import { FILM_FPS } from './clay/film';
 import { uAlive, uTake } from './clay/material';
 import type { ClayApp } from './clayHost';
+import { SET_REACH } from './clay/Studio';
 import { drawCompass } from './compass';
+import { CrewView, mountOf } from './crewView';
 import { Feedback } from './feedback';
 import { Scenery } from './scenery';
 import { FollowCamera, labelScaleFor, placeView, PRESENT_FPS, type Placement } from './stage';
@@ -48,6 +50,10 @@ const CELLAR = -400;
  * the screen. Who draws what: fleet (ships), afloat (shots, bombs, things to pick up), scenery
  * (islands, rope), wildlife, compass (signs at the edge) and feedback (events turned into clay).
  */
+/** From the deck: how far small things are set up, and the tangent of half the lens (with room for the camera's sway). */
+const NEAR_SET = 480;
+const WIDE = 0.52;
+
 export class BattleRenderer implements Table {
   readonly kit: ClayKit;
   readonly still: boolean;
@@ -61,6 +67,9 @@ export class BattleRenderer implements Table {
   private readonly scenery = new Scenery();
   private readonly wildlife = new Wildlife();
   private readonly follower = new FollowCamera();
+  /** The crew of a voyage, and the camera that walks the deck with them. */
+  readonly crew = new CrewView();
+  private alpha = 1;
   private gameWorld: World | null = null;
   private beatClock = 0;
   private filmClock = 0;
@@ -136,12 +145,15 @@ export class BattleRenderer implements Table {
     this.fx.world = world;
     this.fx.clear();
     this.afloat.clear();
+    this.crew.clear();
+    this.studio.low = 0;
     this.follower.settle();
     if (world) this.aim(world, 1, 0);
   }
 
   handleEvents(events: readonly GameEvent[]) {
     this.fx.handle(events);
+    if (this.gameWorld) this.crew.handle(events, this.gameWorld, this.fx);
     this.afloat.handle(events);
     this.scenery.handle(events);
     if (this.gameWorld) this.wildlife.handle(events, this.gameWorld);
@@ -192,6 +204,11 @@ export class BattleRenderer implements Table {
         const filmed = this.advanced || this.still;
         this.aim(world, alpha, moved);
         fx.fleet.follow(world, alpha, moved, filmed, live);
+        this.alpha = alpha;
+        // The crew takes a new pose with the clay; under the test clock, with every advance.
+        this.crew.follow(world, alpha, moved, mode === 'manual' ? dt > 0 : onBeat);
+        studio.low = this.crew.low;
+        studio.shot = this.crew.shot;
         this.afloat.follow(world, alpha, moved, filmed);
         if (live) {
           fx.fleet.leaveTraces(world, this);
@@ -236,9 +253,14 @@ export class BattleRenderer implements Table {
     this.wildlife.draw(this);
     if (world) {
       fx.fleet.draw(world, this);
+      this.crew.draw(world, this, this.alpha, (id) => {
+        const berth = fx.fleet.berth(id);
+        return berth ? mountOf(berth) : null;
+      });
+      this.crew.drawSky(this);
       this.afloat.draw(world, this);
       fx.fleet.drawAims(world, this);
-      drawCompass(world, this, this.place.scale, this.options.taken?.() ?? []);
+      if (!this.low) drawCompass(world, this, this.place.scale, this.options.taken?.() ?? []);
     }
     fx.foam.draw(this);
     fx.bits.draw(this);
@@ -259,9 +281,24 @@ export class BattleRenderer implements Table {
 
   readonly over = (x: number, z: number, h: number) => this.studio.over(x, z, h);
 
+  get low() {
+    return this.studio.low > 0.5;
+  }
+
   readonly shows = (x: number, y: number, reach: number) => {
     const { left, right, top, bottom } = this.view;
-    return x > left - reach && x < right + reach && y > top - reach && y < bottom + reach;
+    const above = x > left - reach && x < right + reach && y > top - reach && y < bottom + reach;
+    const { low, eye, gaze } = this.studio;
+    if (low <= 0) return above;
+    // From the deck: everything between the camera and the backdrop, and nothing behind its back.
+    const [dx, dz] = [x - eye.x, y - eye.z];
+    const flat = Math.hypot(gaze.x, gaze.z) || 1;
+    const ahead = (dx * gaze.x + dz * gaze.z) / flat;
+    const aside = Math.abs(dx * gaze.z - dz * gaze.x) / flat;
+    // Small things are set up only near the lens; islands stand as far as the backdrop. Nothing beside the picture is modelled.
+    const far = reach >= 150 ? SET_REACH - 70 + reach : NEAR_SET + reach * 2;
+    const before = dx * dx + dz * dz < far * far && ahead > -reach - 90 && aside < (ahead + 90) * this.studio.aspect * WIDE + reach + 60;
+    return low >= 1 ? before : before || above;
   };
 
   get placement(): Readonly<Placement> {

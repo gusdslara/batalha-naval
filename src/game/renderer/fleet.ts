@@ -1,5 +1,6 @@
 import { HULL, type DamageStage } from './clay/ships';
 import { RING_RADIUS, type SmallName } from './clay/models';
+import { deckOf } from '../simulation/crew/deck';
 import { wrapAngle } from '../simulation/math';
 import type { Ship, World } from '../simulation/types';
 import { SHOOTER_WINDUP_SEC } from '../simulation/world';
@@ -55,6 +56,9 @@ const sizeOf = (ship: Ship) => (ship.elite ? 1.18 : 1);
 /** Ships: how they lie in the water, what they carry, what they leave behind and what they are up to. */
 export class Fleet {
   private readonly views = new Map<number, ShipView>();
+  /** How every ship on the table lies in this picture. */
+  private readonly berths = new Map<number, Berth>();
+  berth = (id: number) => this.berths.get(id) ?? null;
 
   constructor(private readonly fx: Feedback) {}
 
@@ -153,6 +157,7 @@ export class Fleet {
   /* --------------------------------------------------------------- the table */
 
   draw(world: World, table: Table) {
+    this.berths.clear();
     for (const ship of [world.player, ...world.enemies]) {
       const view = this.views.get(ship.id);
       if (view && table.shows(view.x, view.y, 190)) this.drawShip(ship, view, world, table);
@@ -172,7 +177,7 @@ export class Fleet {
     if (sunk < 1) {
       const berth: Berth = {
         x: view.x + view.recoilX * hand + jitter(beat, ship.id) * 0.7 * hand,
-        y: -1 + Math.sin(beat * 0.55 + ship.id * 2) * 0.9 * hand - sunk * sunk * (ship.kind === 'galleon' ? 110 : 78),
+        y: -1 + Math.sin(beat * 0.55 + ship.id * 2) * 0.9 * hand - sunk * sunk * (ship.kind === 'galleon' ? 110 : 78) - (isPlayer ? (world.crew?.decks[0]?.water ?? 0) * 4.5 : 0),
         z: view.y + view.recoilY * hand + jitter(ship.id, beat) * 0.7 * hand,
         turn: view.heading + jitter(ship.id, beat + 9) * 0.018 * hand,
         pitch: (Math.sin(beat * 0.4 + ship.id) * 0.02 + (Math.min(300, ship.speed) / 150) * 0.03) * hand + sunk * 0.55 + (dashing ? 0.1 : 0),
@@ -188,17 +193,20 @@ export class Fleet {
         hand: ship.id * 2.7,
         boil: 0.4,
       });
+      this.berths.set(ship.id, berth);
       if (isPlayer) this.fitOut(berth, world, table, sunk);
       if (ship.elite) {
-        this.fix(table, berth, 'pennant', [HULL[ship.kind].along * 0.12, 66, 0], { turn: jitter(Math.floor(beat / 3), ship.id) * 0.5 * hand });
+        this.fix(table, berth, 'pennant', [HULL[ship.kind].along * 0.12, deckOf(ship.kind) ? 108 : 66, 0], { turn: jitter(Math.floor(beat / 3), ship.id) * 0.5 * hand });
         this.fix(table, berth, 'prow', [HULL[ship.kind].bow * 0.62, 12, 0], { size: 0.8 });
       }
     }
     if (!ship.alive) return;
     if (isPlayer) {
-      kit.piece('playerRing')?.put({ x: view.x, y: 1, z: view.y, turn: hand * Math.floor(beat / 3) * 0.06, boil: 0.2, glow: 0.12 });
+      if (!table.low) kit.piece('playerRing')?.put({ x: view.x, y: 1, z: view.y, turn: hand * Math.floor(beat / 3) * 0.06, boil: 0.2, glow: 0.12 });
       this.drawPowers(view, world, table);
     }
+    // On deck the hull plate of the screen says how the ship is; a bar over one's own masts would only be in the way.
+    if (isPlayer && table.low) return;
     const lift = this.barLift(ship, view.heading);
     const big = ship.kind === 'galleon';
     const ratio = ship.hp / ship.maxHp;
@@ -239,14 +247,14 @@ export class Fleet {
     const { beat, still } = table;
     if (own.twinBow > 0) for (const side of [-1, 1]) this.fix(table, berth, 'gun', [50, 22, side * 9], { turn: side * 0.1, size: 1.05 });
     for (let i = 0; i < build.sideShots - world.config.player.broadside.count; i++) {
-      for (const side of [-1, 1]) this.fix(table, berth, 'gun', [[-34, 32, -48][i]!, 20, side * 22], { turn: (side * Math.PI) / 2, size: 0.95 });
+      for (const side of [-1, 1]) this.fix(table, berth, 'gun', [[-25, 27, 8][i]!, 20, side * 22], { turn: (side * Math.PI) / 2, size: 0.95 });
     }
     for (let i = 0; i < own.hull; i++) this.fix(table, berth, 'band', [[-22, 24, 2][i]!, 18, 0]);
-    if (own.sails > 0) this.fix(table, berth, 'pennant', [-6, 68, 0], { size: 0.75 + own.sails * 0.15, tint: 0x8fd0ff, turn: still ? 0 : jitter(Math.floor(beat / 3), 5) * 0.5 });
+    if (own.sails > 0) this.fix(table, berth, 'pennant', [-8, 106, 0], { size: 0.75 + own.sails * 0.15, tint: 0x8fd0ff, turn: still ? 0 : jitter(Math.floor(beat / 3), 5) * 0.5 });
     if (own.ram > 0) this.fix(table, berth, 'prow', [48, 10, 0], { size: 0.75 + own.ram * 0.14 });
-    for (let i = 0; i < own.trailBarrel; i++) this.fix(table, berth, 'barrel', [-47 + (i === 2 ? 14 : 0), 21, i === 2 ? 0 : (i ? 8 : -8)], { size: 0.52 });
-    if (own.magnet > 0) this.fix(table, berth, 'horseshoe', [20, 60, 0], { size: 0.8 + own.magnet * 0.2, turn: Math.PI / 2 });
-    if (own.carpenter > 0) this.fix(table, berth, 'sailor', [-28, 19 + (!still && beat % 6 < 2 ? 3 : 0), 12], { turn: still ? 0 : Math.floor(beat / 6) * 1.1 });
+    for (let i = 0; i < own.trailBarrel; i++) this.fix(table, berth, 'barrel', [-48 + (i === 2 ? 4 : 0), 27, i === 2 ? 0 : (i ? 7 : -7)], { size: 0.3 });
+    if (own.magnet > 0) this.fix(table, berth, 'horseshoe', [25, 93, 0], { size: 0.8 + own.magnet * 0.2, turn: Math.PI / 2 });
+    if (own.carpenter > 0 && !world.crew) this.fix(table, berth, 'sailor', [-12, 19 + (!still && beat % 6 < 2 ? 3 : 0), 12], { turn: still ? 0 : Math.floor(beat / 6) * 1.1 });
     for (let i = 0; i < own.fastReload; i++) this.fix(table, berth, 'bomb', [34 - i * 9, 20, i % 2 ? 6 : -6], { size: 0.55 });
     if (own.hotShot > 0) this.fix(table, berth, 'flame', [64, 24, 0], { size: 0.5 + own.hotShot * 0.12, turn: Math.PI / 2, glow: 0.8 });
   }

@@ -24,6 +24,10 @@ export const uTake = uniform(0);
 export const uAlive = uniform(1);
 /** Visible part of the stage plus bleed: left, top, width, height. */
 export const uSea = uniform(vec4(0, 0, 1, 1));
+/** 1 cuts the sea into even cells; above it the cells crowd around the middle, for a camera that stands in it. */
+export const uSeaWarp = uniform(1);
+/** How high the sheets of sea stand, and where they lie: flatter when the camera stands among them. */
+export const uSeaLift = uniform(vec2(1, -15));
 
 /** Light that creeps around the form, deeper in colour where it does: wax, not plastic. */
 const WRAP = 0.36;
@@ -68,7 +72,7 @@ function finish(m: ClayMaterial, base: Node<'vec3'>, skin: Node<'vec4'>, open: N
  * Every prop of the game wears this one material. Pieces are instances with their own place, turn,
  * size, tint and hand (see Pieces); what they are made of is painted on the vertices.
  */
-export function propMaterial(skin: Texture) {
+export function propMaterial(skin: Texture, print = 150) {
   const m = new ClayMaterial({ metalness: 0 });
   const place = attribute<'vec4'>('iPlace', 'vec4');
   const spin = attribute<'vec4'>('iSpin', 'vec4');
@@ -87,8 +91,8 @@ export function propMaterial(skin: Texture) {
   const n = varying(normal, 'vClayNormal');
   const q = varying(spin, 'vClaySpin');
   const own = varying(vec2(fract(place.w.mul(0.371)), fract(place.w.mul(0.617))), 'vClayHand').add(jump);
-  const above = texture(skin, p.xz.div(150).add(own));
-  const beside = texture(skin, vec2(p.x.add(p.z), p.y).div(150).add(own));
+  const above = texture(skin, p.xz.div(print).add(own));
+  const beside = texture(skin, vec2(p.x.add(p.z), p.y).div(print).add(own));
   const up = smoothstep(0.35, 0.75, n.y.abs());
   const tile = mix(beside, above, up);
   const slope = tile.xy.mul(2).sub(1).mul(1.25);
@@ -133,8 +137,9 @@ export function seaMaterial(plain: Texture, printed: Texture) {
     return { row, f, s, swell, height, edge };
   };
 
-  const at = uSea.xy.add(positionGeometry.xz.mul(uSea.zw));
-  m.positionNode = vec3(at.x, sheet(at).height.sub(15), at.y);
+  const cell = positionGeometry.xz.mul(2).sub(1);
+  const at = uSea.xy.add(cell.abs().pow(uSeaWarp).mul(cell.sign()).mul(0.5).add(0.5).mul(uSea.zw));
+  m.positionNode = vec3(at.x, sheet(at).height.mul(uSeaLift.x).add(uSeaLift.y), at.y);
 
   const p = varying(at, 'vSea');
   const here = sheet(p);

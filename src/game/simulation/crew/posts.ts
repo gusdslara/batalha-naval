@@ -1,0 +1,163 @@
+import { spawnProjectile } from '../combat';
+import { clamp, wrapAngle } from '../math';
+import type { Ship, World } from '../types';
+import { actorOf, deckOfShip, shipOf, startClimb, tell } from './actors';
+import { floorAt, toSea, type Post, type PostKind } from './deck';
+import { hullUse, startTask } from './hull';
+import type { Actor, Crew, GunState, Manned, PirateInput } from './types';
+
+/** What the context button would do for a pirate right now. */
+export interface Use {
+  what: PostKind | 'leave' | 'patch' | 'scoop' | 'throw';
+  deck: Manned;
+  /** Index of the post in the plan of that ship; for a patch, the id of the hole. */
+  post: number;
+}
+
+export const gunAt = (deck: Manned, post: number): GunState | null => deck.guns.find((g) => g.post === post) ?? null;
+
+/** Who stands at a post, or 0. */
+function holderOf(deck: Manned, index: number, post: Post): number {
+  if (post.kind === 'wheel') return deck.helm;
+  if (post.kind === 'gun') return gunAt(deck, index)?.actor ?? 0;
+  return 0;
+}
+
+/**
+ * The one thing in reach that the context button would act on: the post a pirate holds (to leave it),
+ * the nearest free wheel or gun on its deck, or a ladder beside a swimmer. A post held by a mate is
+ * handed over to a player; one held by a player is not for the taking.
+ */
+export function usable(world: World, crew: Crew, a: Actor): Use | null {
+  const { reach } = world.config.crew;
+  if (a.mode === 'post') {
+    const deck = deckOfShip(crew, a.ship);
+    return deck ? { what: 'leave', deck, post: a.post } : null;
+  }
+  if (a.mode === 'walk' && a.ship && a.busy <= 0) {
+    const deck = deckOfShip(crew, a.ship);
+    if (!deck) return null;
+    if (a.task) return null;
+    // A hole in the planks or a bucket in the hands comes before everything else.
+    const work = hullUse(world, crew, deck, a);
+    if (work && work.what !== 'scoop') return { ...work, deck };
+    let best: Use | null = work ? { ...work, deck } : null;
+    let near = reach;
+    deck.plan.posts.forEach((post, index) => {
+      if (post.kind !== 'wheel' && post.kind !== 'gun') return;
+      if (Math.abs(floorAt(deck.plan, post.standX, post.standZ) - a.y) > 3) return;
+      const d = Math.min(Math.hypot(post.standX - a.x, post.standZ - a.z), Math.hypot(post.x - a.x, post.z - a.z));
+      const holder = actorOf(crew, holderOf(deck, index, post));
+      if (d >= near || (holder && (holder.mind === null || a.mind !== null))) return;
+      near = d;
+      best = { what: post.kind, deck, post: index };
+    });
+    return best;
+  }
+  if (a.mode === 'swim') {
+    let best: Use | null = null;
+    let near = reach * 1.5;
+    for (const deck of crew.decks) {
+      const ship = shipOf(world, deck.shipId);
+      if (!ship?.alive) continue;
+      deck.plan.posts.forEach((post, index) => {
+        if (post.kind !== 'ladder') return;
+        const at = toSea(ship, post.x, post.z);
+        const d = Math.hypot(at.x - a.x, at.y - a.z);
+        if (d >= near) return;
+        near = d;
+        best = { what: 'ladder', deck, post: index };
+      });
+    }
+    return best;
+  }
+  return null;
+}
+
+/** Takes the hands off a post. The pirate stays where it stood. */
+export function leavePost(world: World, crew: Crew, a: Actor) {
+  if (a.mode !== 'post') return;
+  const deck = deckOfShip(crew, a.ship);
+  if (deck) {
+    if (deck.helm === a.id) {
+      deck.helm = 0;
+      deck.helmFree = 0;
+      world.events.push({ type: 'helm', ship: deck.shipId, actor: 0, mine: false });
+    }
+    for (const gun of deck.guns) if (gun.actor === a.id) gun.actor = 0;
+  }
+  a.mode = 'walk';
+  a.post = -1;
+  tell(world, a, 'unpost');
+}
+
+function takePost(world: World, crew: Crew, a: Actor, { deck, post: index }: Use) {
+  const post = deck.plan.posts[index]!;
+  const holder = actorOf(crew, holderOf(deck, index, post));
+  if (holder) {
+    // A mate makes room, and keeps its hands to itself for a while.
+    leavePost(world, crew, holder);
+    if (holder.mind) holder.mind.shy = world.config.crew.mates.shySec;
+  }
+  a.mode = 'post';
+  a.post = index;
+  a.task = null;
+  a.x = post.standX;
+  a.z = post.standZ;
+  a.y = floorAt(deck.plan, post.standX, post.standZ);
+  a.vx = a.vz = a.vy = 0;
+  a.face = post.face;
+  if (post.kind === 'wheel') {
+    deck.helm = a.id;
+    world.events.push({ type: 'helm', ship: deck.shipId, actor: a.id, mine: a.id === crew.seat });
+  } else {
+    const gun = gunAt(deck, index);
+    if (gun) gun.actor = a.id;
+  }
+  tell(world, a, 'post');
+}
+
+/** The context button went down. */
+export function interact(world: World, crew: Crew, a: Actor) {
+  const use = usable(world, crew, a);
+  if (!use) return;
+  if (use.what === 'leave') leavePost(world, crew, a);
+  else if (use.what === 'patch' || use.what === 'scoop' || use.what === 'throw') startTask(world, crew, a, use.what, use.post);
+  else if (use.what === 'ladder') {
+    const ship = shipOf(world, use.deck.shipId);
+    if (ship) startClimb(world, a, use.post, ship);
+  } else takePost(world, crew, a, use);
+}
+
+/** Where a gun's muzzle is on the sea chart, and the way it points. */
+export function muzzleOf(ship: Ship, post: Post, gun: GunState): { x: number; y: number; angle: number } {
+  const turn = post.face + gun.yaw;
+  const at = toSea(ship, post.x + Math.cos(turn) * 5, post.z + Math.sin(turn) * 5);
+  return { ...at, angle: wrapAngle(ship.heading + turn) };
+}
+
+/** Guns reload by themselves; a manned one follows the eyes of its gunner and fires at its word. */
+export function stepGuns(world: World, crew: Crew, inputs: ReadonlyMap<number, PirateInput>, dt: number) {
+  const { swivel } = world.config.crew;
+  for (const deck of crew.decks) {
+    const ship = shipOf(world, deck.shipId);
+    if (!ship?.alive) continue;
+    for (const gun of deck.guns) {
+      gun.cooldown = Math.max(0, gun.cooldown - dt);
+      const gunner = actorOf(crew, gun.actor);
+      if (!gunner) continue;
+      const post = deck.plan.posts[gun.post]!;
+      const input = inputs.get(gunner.id);
+      if (!input) continue;
+      const want = clamp(wrapAngle(input.aim - ship.heading - post.face), -(post.arc ?? 1), post.arc ?? 1);
+      gun.yaw += clamp(want - gun.yaw, -swivel.slew * dt, swivel.slew * dt);
+      gunner.face = post.face + gun.yaw;
+      if (!input.act || gun.cooldown > 0) continue;
+      gun.cooldown = swivel.cooldown;
+      const { x, y, angle } = muzzleOf(ship, post, gun);
+      const mine = ship.kind === 'player';
+      spawnProjectile(world, mine ? 'player' : 'enemy', mine ? 'swivel' : 'enemy', ship.id, x, y, angle, swivel.projectileSpeed, swivel.projectileLifetime, swivel.damage, 0, floorAt(deck.plan, post.standX, post.standZ) + 6);
+      world.events.push({ type: 'fired', shipId: ship.id, kind: ship.kind, weapon: mine ? 'swivel' : 'enemy', x, y, angle, gunner: gunner.id });
+    }
+  }
+}

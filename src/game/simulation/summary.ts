@@ -1,7 +1,6 @@
-import type { EndReason } from '../../api/contracts';
 import { DEFAULT_GAMEPLAY, ENEMY_KINDS, RULES_VERSION, type BaseGameplayConfig, type EnemyKind } from '../config/gameplay';
 import { STEP_MS } from './clock';
-import type { ChoiceId, DamageCause, PickupKind, World } from './types';
+import type { ChoiceId, DamageCause, EndCause, PickupKind, World } from './types';
 
 /** What a finished match was, as plain numbers: for the result screen, the captain's log and the record sent to the ranking. */
 export interface MatchFacts {
@@ -9,7 +8,7 @@ export interface MatchFacts {
   seed: number;
   score: number;
   durationMs: number;
-  endReason: EndReason | null;
+  endReason: EndCause | null;
   sessionTimeSec: number;
   spawnIntervalSec: number;
   kills: Record<EnemyKind, number>;

@@ -152,6 +152,7 @@ export function flight(shell: Shell) {
 /** How long the barrel of a shot is: the way it flies before it shows. */
 function barrelOf(shot: Projectile, world: World): number {
   const { config } = world;
+  if (shot.weapon === 'swivel') return 0;
   if (shot.weapon !== 'enemy') {
     const { radius } = config.player;
     return shot.weapon === 'front' ? HULL.player.bow - radius - 6 : HULL.player.side - radius * 0.7;

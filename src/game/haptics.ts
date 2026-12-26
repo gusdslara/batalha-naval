@@ -22,6 +22,8 @@ export function knockOf(e: GameEvent, player: { x: number; y: number }): number 
     case 'bossDefeated': return 120;
     case 'warning': return e.what === 'boss' ? [60, 80, 60] : null;
     case 'objectiveDone': return 20;
+    case 'pirate': return !e.mine ? null : e.what === 'thud' ? 30 : e.what === 'splash' ? [15, 30, 15] : e.what === 'land' ? 8 : e.what === 'hole' ? [50, 40, 50] : e.what === 'hammer' ? 10 : e.what === 'patched' ? 25 : null;
+    case 'fired': return e.weapon === 'swivel' && e.gunner !== undefined ? 12 : null;
     default: return null;
   }
 }

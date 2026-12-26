@@ -1,9 +1,9 @@
 <script lang="ts">
   import { i18n } from '../../i18n/index.svelte';
   import { appState } from '../../app/appState.svelte';
-  import { bindTestApi, PLAYER_HP_OVERRIDE, START_MANUAL } from '../../game/bridge/testApi';
+  import { bindTestApi, MATES_OVERRIDE, PLAYER_HP_OVERRIDE, START_MANUAL } from '../../game/bridge/testApi';
   import { controlVars, layoutControls, type ViewportInfo } from '../../game/config/controlLayout';
-  import { createMatchConfig } from '../../game/config/gameplay';
+  import { createMatchConfig, createVoyageConfig } from '../../game/config/gameplay';
   import { readViewport } from '../../game/config/readViewport';
   import { GameSession, type MatchSummary } from '../../game/GameSession';
   import { takeSea } from '../../game/nextSea';
@@ -34,6 +34,35 @@
     return box && canvas ? { x: box.left + box.width / 2 - canvas.left, y: box.top + box.height / 2 - canvas.top } : null;
   }
 
+  /** On a voyage a finger dragged over the sea turns the camera; the first one down owns it until it lifts. */
+  function watchLook(host: HTMLElement, game: GameSession) {
+    let owner: number | null = null;
+    let last = { x: 0, y: 0 };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || owner !== null || !game.world.crew) return;
+      owner = e.pointerId;
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== owner) return;
+      game.dragCamera(e.clientX - last.x, e.clientY - last.y);
+      last = { x: e.clientX, y: e.clientY };
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId === owner) owner = null;
+    };
+    host.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      host.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }
+
   $effect(() => {
     const host = hostEl;
     if (!host) return;
@@ -45,18 +74,21 @@
         const { seed, arena } = takeSea();
         const created = new GameSession({
           app,
-          config: createMatchConfig(appState.settings, { playerMaxHp: PLAYER_HP_OVERRIDE, arena }),
+          config: appState.mode === 'adventure' ? createVoyageConfig({ playerMaxHp: PLAYER_HP_OVERRIDE, arena, mates: MATES_OVERRIDE }) : createMatchConfig(appState.settings, { playerMaxHp: PLAYER_HP_OVERRIDE, arena }),
           seed,
           reducedMotion: isReducedMotion(),
           readView: readViewport,
           scoreAnchor,
           onEnded: (summary: MatchSummary) => {
-            created.after(END_BANNER_MS, () => appState.navigate('result'));
-            appState.recordMatch(summary);
+            const voyage = summary.mode === 'adventure';
+            created.after(END_BANNER_MS, () => appState.navigate(voyage ? 'voyage' : 'result'));
+            if (voyage) appState.recordVoyage(summary);
+            else appState.recordMatch(summary);
           },
         });
         if (START_MANUAL) created.setManualClock(true);
         created.attachMouseTarget(host);
+        const unlook = watchLook(host, created);
         created.start();
         session = created;
         bindTestApi(created);
@@ -71,6 +103,7 @@
           },
           destroy: () => {
             unwatch();
+            unlook();
             bindTestApi(null);
             created.destroy();
             session = null;

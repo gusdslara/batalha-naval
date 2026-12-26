@@ -15,7 +15,10 @@
     onResume,
     onRestart,
     onQuit,
+    onRetire,
   }: {
+    /** A voyage: the captain may end it here and keep the score. */
+    onRetire?: () => void;
     reason: PauseReason | null;
     orders: HudState['orders'];
     upgrades: HudState['upgrades'];
@@ -38,18 +41,20 @@
   );
 
   let confirmQuit = $state(false);
+  let confirmRetire = $state(false);
   /** True after "Stay": focus goes back to the button that opened the question. */
   let stayed = $state(false);
 
   function stay() {
     stayed = true;
     confirmQuit = false;
+    confirmRetire = false;
   }
 </script>
 
 <Modal
   title={i18n.t.game.pausedTitle}
-  onCancel={() => (confirmQuit ? stay() : onResume())}
+  onCancel={() => (confirmQuit || confirmRetire ? stay() : onResume())}
   describedBy="pause-reason"
   onkeydown={(event) => {
     if (event.code === 'KeyP' && !event.repeat) {
@@ -60,7 +65,15 @@
   }}
 >
   <!-- The question replaces the first set of buttons, so the dialog never outgrows a short screen. -->
-  {#if confirmQuit}
+  {#if confirmRetire}
+    <div role="group" aria-label={i18n.t.voyage.retire}>
+      <p id="pause-reason" class={styles.text}>{i18n.t.voyage.confirmRetire}</p>
+      <div class={styles.actions}>
+        <Button onclick={stay} autofocus text={i18n.t.game.stay} />
+        <Button variant="secondary" onclick={onRetire} text={i18n.t.voyage.retireYes} />
+      </div>
+    </div>
+  {:else if confirmQuit}
     <div role="group" aria-label={i18n.t.game.confirmLeaveGroup}>
       <p id="pause-reason" class={styles.text}>{i18n.t.game.confirmLeaveText}</p>
       <div class={styles.actions}>
@@ -72,6 +85,7 @@
     <p id="pause-reason" class={styles.text}>{reasonText}</p>
     <div class={styles.actions}>
       <Button class={styles.wide} onclick={onResume} autofocus={!stayed} text={i18n.t.game.resume} />
+      {#if onRetire}<Button variant="secondary" class={styles.wide} onclick={() => (confirmRetire = true)} text={i18n.t.voyage.retire} />{/if}
       <Button variant="secondary" onclick={onRestart} text={i18n.t.game.restart} />
       <Button variant="secondary" onclick={() => (confirmQuit = true)} autofocus={stayed} text={i18n.t.game.mainMenu} />
     </div>

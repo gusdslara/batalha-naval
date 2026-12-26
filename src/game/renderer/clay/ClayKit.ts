@@ -11,6 +11,7 @@ import { propMaterial, seaMaterial, SKIN_SIZE, skinTexture } from './material';
 import { tileModel, tilesOf, type Tile } from './islands';
 import { LANDMARKS, type LandmarkName } from './landmarks';
 import { SMALL, type SmallName } from './models';
+import { FIGURE_COUNT, FIGURES, type FigureName } from './pirates';
 import { shipModel, type DamageStage } from './ships';
 import { Pieces } from './Pieces';
 import { quality } from './quality';
@@ -55,6 +56,9 @@ export class ClayKit {
   private readonly small = new Map<SmallName, Pieces>();
   private readonly ships = new Map<string, Pieces>();
   private readonly landmarks = new Map<LandmarkName, Pieces>();
+  private readonly figures = new Map<FigureName, Pieces>();
+  /** The same clay with finer prints: puppets are small, and the camera comes close. */
+  private fineClay: Material | null = null;
   private readonly glyphs = new Map<string, Glyph>();
   private readonly islands = new Map<string, Ground>();
   private readonly pending = new Map<string, Promise<Ground>>();
@@ -85,6 +89,10 @@ export class ClayKit {
         const model = SMALL[name](name === 'ball' ? Math.max(1.15, g * 0.8) : Math.max(1, g * 0.75));
         this.small.set(name, await this.bake(name, model, COUNT[name] ?? 24, 20 + i, FLOOR.none, !SIGNS.includes(name)));
       }),
+      ...(Object.keys(FIGURES) as FigureName[]).map((name, i) => async () => {
+        const mesh = await this.pool.model({ ...FIGURES[name](Math.max(1, g * 0.62)).recipe(), floor: FLOOR.none, seed: 140 + i });
+        this.figures.set(name, this.add(name, mesh, FIGURE_COUNT[name] ?? 12, name !== 'cloud', name === 'cloud' ? this.props! : this.fineClay!));
+      }),
       ...[...GLYPHS].map((char) => async () => {
         await fontReady();
         const { mask, advance } = glyphOutline(char);
@@ -103,13 +111,13 @@ export class ClayKit {
     return this.add(name, await this.pool.model({ ...model.recipe(), floor, seed }), count, shadow);
   }
 
-  private add(name: string, mesh: ClayMesh, count: number, shadow = true) {
+  private add(name: string, mesh: ClayMesh, count: number, shadow = true, clay: Material = this.props!) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(mesh.position, 3));
     geometry.setAttribute('normal', new BufferAttribute(mesh.normal, 3));
     geometry.setAttribute('color', new BufferAttribute(mesh.color, 4));
     geometry.setIndex(new BufferAttribute(mesh.index, 1));
-    const pieces = new Pieces(geometry, this.props!, count, { shadow, name });
+    const pieces = new Pieces(geometry, clay, count, { shadow, name });
     this.group.add(pieces.mesh);
     return pieces;
   }
@@ -123,6 +131,7 @@ export class ClayKit {
       const print = skinTexture(printed);
       this.seaMaterial = seaMaterial(skinTexture(plain), print);
       this.props = propMaterial(print);
+      this.fineClay = propMaterial(print, 34);
       this.tick();
     })().finally(() => (this.making = null));
     return this.making;
@@ -173,6 +182,8 @@ export class ClayKit {
   piece = (name: SmallName) => this.small.get(name) ?? null;
   ship = (kind: ShipKind, stage: DamageStage) => this.ships.get(`${kind}${stage}`) ?? null;
   landmark = (name: LandmarkName) => this.landmarks.get(name) ?? null;
+  /** A piece of a puppet, or of what puppets handle on board. */
+  figure = (name: FigureName) => this.figures.get(name) ?? null;
   glyph = (char: string) => this.glyphs.get(char) ?? null;
 
   /** The ground of an island if it is baked; otherwise null, and it is baked next (see `onPiece`). */
@@ -247,7 +258,7 @@ export class ClayKit {
   }
 
   get all(): Pieces[] {
-    return [...this.small.values(), ...this.ships.values(), ...this.landmarks.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...[...this.islands.values()].flatMap((g) => g.tiles.map((t) => t.pieces)), ...this.broken];
+    return [...this.small.values(), ...this.ships.values(), ...this.landmarks.values(), ...this.figures.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...[...this.islands.values()].flatMap((g) => g.tiles.map((t) => t.pieces)), ...this.broken];
   }
 
   /** What the scene costs right now: triangles and draw calls, without shadows (they draw most of it once more). */

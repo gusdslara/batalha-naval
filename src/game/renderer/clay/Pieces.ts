@@ -21,6 +21,8 @@ export interface Pose {
   boil?: number;
   /** Light of its own: blasts, signs. */
   glow?: number;
+  /** A turn in space (x, y, z, w) instead of turn, pitch and roll: joints of a puppet. */
+  q?: readonly [number, number, number, number];
 }
 
 const linear = new Float32Array(256).map((_, i) => {
@@ -78,10 +80,17 @@ export class Pieces {
     data[at + 1] = p.y;
     data[at + 2] = p.z;
     data[at + 3] = (p.hand ?? 0) % 97;
-    data[at + 4] = cy * cz * sx + sy * sz * cx;
-    data[at + 5] = sy * cz * cx + cy * sz * sx;
-    data[at + 6] = cy * sz * cx - sy * cz * sx;
-    data[at + 7] = cy * cz * cx - sy * sz * sx;
+    if (p.q) {
+      data[at + 4] = p.q[0];
+      data[at + 5] = p.q[1];
+      data[at + 6] = p.q[2];
+      data[at + 7] = p.q[3];
+    } else {
+      data[at + 4] = cy * cz * sx + sy * sz * cx;
+      data[at + 5] = sy * cz * cx + cy * sz * sx;
+      data[at + 6] = cy * sz * cx - sy * cz * sx;
+      data[at + 7] = cy * cz * cx - sy * sz * sx;
+    }
     data[at + 8] = size * (p.stretch?.[0] ?? 1);
     data[at + 9] = size * (p.stretch?.[1] ?? 1);
     data[at + 10] = size * (p.stretch?.[2] ?? 1);

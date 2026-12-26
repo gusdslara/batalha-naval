@@ -63,7 +63,7 @@ test.describe('10 · Ranking and Match History: queries, pagination, loading, em
 
   test('the game stays playable when the APIs are down', async ({ page }) => {
     await openApp(page, { scenario: 'network-error' });
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Quick Battle' }).click();
     await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
     await expect(page.getByTestId('hud-score')).toHaveText('0');
   });

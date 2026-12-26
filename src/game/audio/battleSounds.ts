@@ -1,4 +1,5 @@
 import type { Clay } from '../config/islandKinds';
+import type { PirateKind } from '../simulation/crew/types';
 import type { GameEvent, World } from '../simulation/types';
 import type { PlayOptions } from './AudioEngine';
 
@@ -22,6 +23,9 @@ const STRUCK: Record<Clay, Cue> = {
   leaf: { name: 'ship_wood_hit_2', pitch: 1.7, volume: 0.35 },
   cloth: { name: 'ship_wood_hit_2', pitch: 1.4, volume: 0.35 },
 };
+
+/** How high each of the cast speaks: the same throat, played faster or slower. */
+const VOICE: Record<PirateKind, number> = { captain: 0.85, brute: 0.6, beanpole: 1.2, oldsalt: 1.05, cook: 0.75, gunner: 0.9, kid: 1.7, skeleton: 1.4 };
 
 /** The sea is fourteen screens large: what happens far from the ship is faint, then silent. */
 const NEAR = 480;
@@ -63,13 +67,64 @@ export class BattleSounds {
     return near < 0.05 ? [] : [{ ...cue, volume: (cue.volume ?? 1) * near }];
   }
 
+  /** The crew: wood under their boots, water over their heads, and what they say about it. Each kind has its own pitch. */
+  private pirate(e: Extract<GameEvent, { type: 'pirate' }>): Cue[] {
+    const voice = VOICE[e.kind];
+    const loud = e.mine ? 1 : 0.6;
+    switch (e.what) {
+      case 'jump':
+        return this.at(e, { name: 'grunt_jump', pitch: voice, volume: 0.35 * loud });
+      case 'land':
+        return this.at(e, { name: 'step_wood', pitch: 0.8, volume: 0.5 * loud });
+      case 'thud':
+        return [...this.at(e, { name: 'ship_collision', pitch: 1.5, volume: 0.4 * loud }), ...this.at(e, { name: 'grunt_land', pitch: voice, volume: 0.5 * loud, after: 0.04 })];
+      case 'overboard':
+        return this.at(e, { name: 'yelp', pitch: voice, volume: 0.45 * loud });
+      case 'splash':
+        return this.at(e, { name: DROPS, pitch: 1.3, volume: 0.6 * loud });
+      case 'climb':
+        return this.at(e, { name: 'step_wet', pitch: 0.9, volume: 0.5 * loud });
+      case 'aboard':
+        return this.at(e, { name: 'grunt_land', pitch: voice * 1.1, volume: 0.35 * loud });
+      case 'post':
+        return this.at(e, { name: 'hum', pitch: voice, volume: 0.3 * loud });
+      case 'fished':
+        return this.at(e, { name: DROPS, pitch: 1.7, volume: 0.4 });
+      case 'back':
+        return [...this.at(e, { name: 'pop', volume: 0.6 * loud }), ...this.at(e, { name: 'cheer', pitch: voice, volume: 0.4 * loud, after: 0.08 })];
+      case 'swap':
+        return [{ name: 'hum', pitch: voice, volume: 0.4 }];
+      case 'hole':
+        return [{ name: 'crack', volume: 0.8 }, { name: 'ship_wood_hit_2', pitch: 0.7, volume: 0.6, after: 0.05 }];
+      case 'hammer':
+        return this.at(e, { name: 'hammer', pitch: 0.92 + (e.actor % 3) * 0.06, volume: 0.5 * loud });
+      case 'patched':
+        return [...this.at(e, { name: 'hammer', pitch: 0.8, volume: 0.6 * loud }), ...this.at(e, { name: 'cheer', pitch: voice, volume: 0.35 * loud, after: 0.1 })];
+      case 'scoop':
+        return this.at(e, { name: 'slosh', volume: 0.45 * loud });
+      case 'throw':
+        return [...this.at(e, { name: 'grunt_jump', pitch: voice * 0.9, volume: 0.3 * loud }), ...this.at(e, { name: 'whoosh', volume: 0.5 * loud, after: 0.12 }), ...this.at(e, { name: DROPS, pitch: 1.5, volume: 0.35 * loud, after: 0.42 })];
+      case 'pour':
+        return this.at(e, { name: 'slosh', pitch: 0.8, volume: 0.5 * loud });
+      case 'soaked':
+        return [...this.at(e, { name: DROPS, pitch: 1.6, volume: 0.5 }), ...this.at(e, { name: 'yelp', pitch: voice * 1.15, volume: 0.45, after: 0.06 })];
+      default:
+        return [];
+    }
+  }
+
   private cue(e: GameEvent, now: number, climbs: boolean): Cue[] {
     switch (e.type) {
       case 'fired':
+        if (e.weapon === 'swivel') return this.at(e, { name: CANNONS, pitch: 1.55, volume: 0.6 });
         if (e.kind === 'player') return [{ name: e.weapon === 'front' ? CANNONS : 'cannon_broadside' }];
         if (e.kind === 'fort') return this.at(e, { name: CANNONS, pitch: 0.8, volume: 0.7 });
         if (e.kind === 'galleon') return this.at(e, { name: 'cannon_broadside', volume: 0.8 });
         return this.at(e, { name: CANNONS, pitch: e.kind === 'sloop' ? 1.2 : 1, volume: 0.55 });
+      case 'pirate':
+        return this.pirate(e);
+      case 'helm':
+        return e.actor ? this.at(this.world.player, { name: 'ship_wood_hit_2', pitch: 0.7, volume: 0.3 }) : [];
       case 'shipHit':
         if (e.cause === 'burn') return [];
         return this.at(e, { name: WOOD, volume: e.kind === 'player' ? 1 : 0.8 });

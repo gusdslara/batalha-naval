@@ -62,6 +62,7 @@
       </div>
     {/each}
   </dl>
+  <p class={`${styles.extraHint} ${styles.keyboardOnly}`} data-testid="guide-adventure"><strong class={styles.guideHead}>{i18n.t.voyage.guideTitle}:</strong> {i18n.t.voyage.guide.keys}</p>
   <dl class={styles.touchOnly}>
     {#each touch as { art, action } (action)}
       <div class={styles.controlRow}>
@@ -82,5 +83,6 @@
       {/each}
     </ul>
   {/if}
-  <p class={`${styles.extraHint} ${styles.touchHint}`}>{i18n.t.controls.touchHint}</p>
+  {#if gamepadConnected}<p class={`${styles.extraHint} ${styles.padOnly}`}>{i18n.t.voyage.guide.pad}</p>{/if}
+  <p class={`${styles.extraHint} ${styles.touchHint}`}>{i18n.t.controls.touchHint} {i18n.t.voyage.guide.touch}</p>
 </section>

@@ -273,6 +273,12 @@ export class Feedback {
       this.muzzle(e.x + Math.cos(e.angle) * 50, e.y + Math.sin(e.angle) * 50, e.angle, 1.15, FORT_TOP + 26);
       return;
     }
+    if (e.weapon === 'swivel') {
+      // A small gun on the rail: the event is where its muzzle is.
+      this.muzzle(e.x, e.y, e.angle, 0.45, 26);
+      if (e.gunner && e.gunner === this.world?.crew?.seat) this.camera.kick(e.angle, 1.5);
+      return;
+    }
     const isPlayer = e.kind === 'player';
     const { bow, side } = HULL[e.kind];
     const salvo = isPlayer ? (e.weapon === 'front' ? null : { count: build.sideShots, spacing: config.player.broadside.spacing }) : e.kind === 'sloop' || e.kind === 'galleon' ? config[e.kind].weapon : null;

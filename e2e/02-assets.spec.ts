@@ -26,7 +26,7 @@ test.describe('2 · Modelling the clay, failure and retry', () => {
   test('reports a failure, shows progress and recovers with Try again', async ({ page }) => {
     await breakKiln(page);
     await openApp(page);
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Quick Battle' }).click();
     await expect(page.getByRole('alert')).toContainText('could not be made ready');
     await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused();
     // Still broken: the loading screen and then the error come back.
@@ -57,16 +57,16 @@ test.describe('2 · Modelling the clay, failure and retry', () => {
   test('a failure can be abandoned back to the menu', async ({ page }) => {
     await breakKiln(page);
     await openApp(page);
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Quick Battle' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.getByRole('button', { name: 'Main Menu' }).click();
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
   });
 
   test('a piece that comes out late does not hide the failure', async ({ page }) => {
     await breakKiln(page, true);
     await openApp(page);
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Quick Battle' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
     await page.waitForTimeout(5000);
     await expect(page.getByRole('alert')).toBeVisible();
@@ -78,7 +78,7 @@ test.describe('2 · Modelling the clay, failure and retry', () => {
       if (/(ship|tile|sheet)[^/]*\.(png|webp|avif|jpe?g|svg|xml|json)/.test(request.url())) pictures.push(request.url());
     });
     await openApp(page);
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Quick Battle' }).click();
     await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
     expect(pictures).toEqual([]);
   });

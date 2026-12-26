@@ -4,6 +4,7 @@
   import OptionsScreen from '../features/options/OptionsScreen.svelte';
   import GameScreen from '../features/game/GameScreen.svelte';
   import ResultScreen from '../features/result/ResultScreen.svelte';
+  import VoyageResult from '../features/result/VoyageResult.svelte';
   import OutboxSync from '../features/records/OutboxSync.svelte';
   import { audio } from '../game/audio/AudioEngine';
   import { uiScale } from '../game/config/controlLayout';
@@ -44,6 +45,8 @@
         <OptionsScreen />
       {:else if appState.screen === 'result'}
         <ResultScreen />
+      {:else if appState.screen === 'voyage'}
+        <VoyageResult />
       {:else}
         <MainMenu />
       {/if}

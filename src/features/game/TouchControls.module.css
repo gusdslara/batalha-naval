@@ -117,3 +117,16 @@
 /* A live ship is under the control: only a coil marks its place. The hit area does not change. */
 .joystick[data-covered] { --disc: var(--disc-ring-navy); }
 .cluster[data-covered] .button { --disc: var(--disc-ring-brass); }
+
+/* A voyage: the pirate's own buttons. The big one jumps, or fires the gun in hand. */
+.button[data-kind='main'] { width: var(--bow); height: var(--bow); margin-bottom: calc(var(--side) / 3); }
+.button[data-kind='aux'] { --disc: var(--disc-navy); width: max(44px, calc(var(--side) * 0.8)); height: max(44px, calc(var(--side) * 0.8)); }
+/* Above the stick, out of the way of the thumb that steers. */
+.aux {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--stick) + var(--gap) + 4px);
+  display: flex;
+  gap: var(--gap);
+  pointer-events: none;
+}

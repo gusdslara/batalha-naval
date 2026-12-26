@@ -1,5 +1,6 @@
 import type { ChoiceId, CrateKind, ObjectiveId } from '../game/config/gameplay';
 import type { FeatId, RankId } from '../game/config/progression';
+import type { PirateKind } from '../game/simulation/crew/types';
 import type { Locale } from './types';
 
 export interface Messages {
@@ -213,6 +214,52 @@ export interface Messages {
     feats: string;
     featsNote: string;
     featDone: string;
+  };
+  /** The adventure: a voyage with a crew on deck. */
+  voyage: {
+    adventure: string;
+    quickBattle: string;
+    announce: string;
+    announceEndRetired: string;
+    endRetired: string;
+    mateAtWheel: string;
+    overboard: string;
+    fished: string;
+    elapsed: string;
+    retire: string;
+    confirmRetire: string;
+    retireYes: string;
+    /** What the context button does. */
+    use: { leaveWheel: string; leaveGun: string; wheel: string; gun: string; ladder: string; patch: string; scoop: string; throw: string };
+    holed: string;
+    patched: string;
+    water: string;
+    waterLevel: string;
+    holesOpen: string;
+    leakTip: string;
+    bucketTip: string;
+    reasonFlooded: string;
+    /** One line per situation and device. */
+    tips: { helmKeys: string; footKeys: string; gunKeys: string; swimKeys: string; helmPad: string; footPad: string; gunPad: string; swimPad: string };
+    jump: string;
+    fire: string;
+    swap: string;
+    camera: string;
+    walkStick: string;
+    aimStick: string;
+    actions: string;
+    you: string;
+    kinds: Record<PirateKind, string>;
+    resultRetired: string;
+    resultSunk: string;
+    reasonRetired: string;
+    reasonSunk: string;
+    best: string;
+    voyages: string;
+    sailAgain: string;
+    lastAdventure: string;
+    guideTitle: string;
+    guide: { keys: string; touch: string; pad: string };
   };
   lab: {
     title: string;
@@ -494,6 +541,58 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       featsNote: '{done} de {all} feitos · patente: {rank}',
       featDone: 'feito',
     },
+    voyage: {
+      adventure: 'Aventura',
+      quickBattle: 'Batalha rápida',
+      announce: 'Viagem iniciada. Você é o capitão e está no leme.',
+      announceEndRetired: 'Viagem encerrada. Pontuação final: {score}.',
+      endRetired: 'Viagem encerrada',
+      mateAtWheel: 'Um marujo assumiu o leme',
+      overboard: 'Pirata ao mar!',
+      fished: 'Pescado de volta a bordo',
+      elapsed: 'Tempo de viagem',
+      retire: 'Encerrar viagem',
+      confirmRetire: 'Encerrar a viagem e guardar a pontuação?',
+      retireYes: 'Encerrar',
+      use: { leaveWheel: 'Largar o leme', leaveGun: 'Largar o canhão', wheel: 'Pegar o leme', gun: 'Assumir o canhão', ladder: 'Subir a bordo', patch: 'Tapar o buraco', scoop: 'Encher o balde', throw: 'Esvaziar o balde' },
+      holed: 'Buraco no casco!',
+      patched: 'Casco remendado',
+      water: 'Água no porão',
+      waterLevel: 'Água no porão: {pct}%',
+      holesOpen: 'Buracos abertos: {n}',
+      leakTip: 'Está entrando água: saia do leme e pregue uma tábua no buraco',
+      bucketTip: 'Encha o balde na escotilha e esvazie por cima da amurada',
+      reasonFlooded: 'O porão encheu de água.',
+      tips: {
+        helmKeys: 'W A D navegam · Espaço, Q e E atiram · V muda a câmera',
+        footKeys: 'W A S D andam · Shift corre · Espaço pula · Tab troca de pirata',
+        gunKeys: 'Mouse ou Q e E miram · Espaço atira',
+        swimKeys: 'Nade até a escada no costado do navio',
+        helmPad: 'Analógico navega · A e gatilhos atiram · R3 muda a câmera',
+        footPad: 'Analógico anda · B corre · A pula · Back troca de pirata',
+        gunPad: 'Analógico direito mira · RT atira',
+        swimPad: 'Nade até a escada no costado do navio',
+      },
+      jump: 'Pular',
+      fire: 'Disparar',
+      swap: 'Trocar de pirata',
+      camera: 'Trocar a câmera',
+      walkStick: 'Andar: puxe até o fim para correr',
+      aimStick: 'Mirar o canhão',
+      actions: 'Ações do pirata',
+      you: 'Você é: {kind}',
+      kinds: { captain: 'o Capitão', brute: 'o Brutamontes', beanpole: 'o Varapau', oldsalt: 'o Lobo do Mar', cook: 'o Cozinheiro', gunner: 'o Artilheiro', kid: 'a Grumete', skeleton: 'o Esqueleto' },
+      resultRetired: 'Bons ventos!',
+      resultSunk: 'Naufrágio!',
+      reasonRetired: 'O capitão encerrou a viagem.',
+      reasonSunk: 'O navio foi a pique.',
+      best: 'Melhor viagem',
+      voyages: 'Viagens',
+      sailAgain: 'Zarpar de novo',
+      lastAdventure: 'Última aventura: {score} pontos em {time}',
+      guideTitle: 'Na aventura',
+      guide: { keys: 'W A S D andam · Shift corre · Espaço pula · F usa o que está perto · Tab troca de pirata · V muda a câmera', touch: 'A pé, a alavanca anda e os botões pulam, usam e trocam de pirata; arraste o mar para olhar.', pad: 'X: usar · A: pular · B: correr · Back: trocar de pirata · analógico direito: olhar' },
+    },
     lab: {
       title: 'Lab de Rede',
       intro: 'Simule condições de rede para o Ranking e o Histórico. O jogo em si nunca depende da rede.',
@@ -772,6 +871,58 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: 'Feats',
       featsNote: '{done} of {all} feats · rank: {rank}',
       featDone: 'done',
+    },
+    voyage: {
+      adventure: 'Adventure',
+      quickBattle: 'Quick Battle',
+      announce: 'Voyage started. You are the captain, at the wheel.',
+      announceEndRetired: 'Voyage over. Final score: {score}.',
+      endRetired: 'Voyage over',
+      mateAtWheel: 'A mate took the wheel',
+      overboard: 'Pirate overboard!',
+      fished: 'Fished back on board',
+      elapsed: 'Time at sea',
+      retire: 'End voyage',
+      confirmRetire: 'End the voyage and keep the score?',
+      retireYes: 'End it',
+      use: { leaveWheel: 'Leave the wheel', leaveGun: 'Leave the gun', wheel: 'Take the wheel', gun: 'Man the gun', ladder: 'Climb aboard', patch: 'Patch the hole', scoop: 'Fill the bucket', throw: 'Empty the bucket' },
+      holed: 'Hole in the hull!',
+      patched: 'Hull patched',
+      water: 'Water in the hold',
+      waterLevel: 'Water in the hold: {pct}%',
+      holesOpen: 'Open holes: {n}',
+      leakTip: 'Water is coming in: leave the wheel and hammer a plank over the hole',
+      bucketTip: 'Fill the bucket at the hatch and empty it over the rail',
+      reasonFlooded: 'The hold filled with water.',
+      tips: {
+        helmKeys: 'W A D sail · Space, Q and E fire · V changes the camera',
+        footKeys: 'W A S D walk · Shift runs · Space jumps · Tab switches pirate',
+        gunKeys: 'Mouse or Q and E aim · Space fires',
+        swimKeys: 'Swim to the ladder on the side of the ship',
+        helmPad: 'Stick sails · A and triggers fire · R3 changes the camera',
+        footPad: 'Stick walks · B runs · A jumps · Back switches pirate',
+        gunPad: 'Right stick aims · RT fires',
+        swimPad: 'Swim to the ladder on the side of the ship',
+      },
+      jump: 'Jump',
+      fire: 'Fire',
+      swap: 'Switch pirate',
+      camera: 'Change camera',
+      walkStick: 'Walk: pull all the way to run',
+      aimStick: 'Aim the gun',
+      actions: 'Pirate actions',
+      you: 'You are: {kind}',
+      kinds: { captain: 'the Captain', brute: 'the Brute', beanpole: 'the Beanpole', oldsalt: 'the Old Salt', cook: 'the Cook', gunner: 'the Gunner', kid: 'the Cabin Girl', skeleton: 'the Skeleton' },
+      resultRetired: 'Fair winds!',
+      resultSunk: 'Shipwreck!',
+      reasonRetired: 'The captain ended the voyage.',
+      reasonSunk: 'The ship went down.',
+      best: 'Best voyage',
+      voyages: 'Voyages',
+      sailAgain: 'Sail Again',
+      lastAdventure: 'Last adventure: {score} points in {time}',
+      guideTitle: 'On an adventure',
+      guide: { keys: 'W A S D walk · Shift runs · Space jumps · F uses what is near · Tab switches pirate · V changes the camera', touch: 'On foot the stick walks and the buttons jump, use and switch pirate; drag the sea to look around.', pad: 'X: use · A: jump · B: run · Back: switch pirate · right stick: look' },
     },
     lab: {
       title: 'Network Lab',
@@ -1052,6 +1203,58 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       featsNote: '{done} exploits sur {all} · grade : {rank}',
       featDone: 'accompli',
     },
+    voyage: {
+      adventure: 'Aventure',
+      quickBattle: 'Bataille rapide',
+      announce: 'Voyage commencé. Vous êtes le capitaine, à la barre.',
+      announceEndRetired: 'Voyage terminé. Score final : {score}.',
+      endRetired: 'Voyage terminé',
+      mateAtWheel: 'Un matelot a pris la barre',
+      overboard: 'Un pirate à la mer !',
+      fished: 'Repêché et remis à bord',
+      elapsed: 'Temps en mer',
+      retire: 'Terminer le voyage',
+      confirmRetire: 'Terminer le voyage et garder le score ?',
+      retireYes: 'Terminer',
+      use: { leaveWheel: 'Lâcher la barre', leaveGun: 'Lâcher le canon', wheel: 'Prendre la barre', gun: 'Prendre le canon', ladder: 'Monter à bord', patch: 'Boucher le trou', scoop: 'Remplir le seau', throw: 'Vider le seau' },
+      holed: 'Trou dans la coque !',
+      patched: 'Coque réparée',
+      water: 'Eau dans la cale',
+      waterLevel: 'Eau dans la cale : {pct} %',
+      holesOpen: 'Trous ouverts : {n}',
+      leakTip: "L'eau entre : quittez la barre et clouez une planche sur le trou",
+      bucketTip: "Remplissez le seau à l'écoutille et videz-le par-dessus bord",
+      reasonFlooded: "La cale s'est remplie d'eau.",
+      tips: {
+        helmKeys: 'W A D naviguent · Espace, Q et E tirent · V change la caméra',
+        footKeys: 'W A S D marchent · Maj court · Espace saute · Tab change de pirate',
+        gunKeys: 'Souris ou Q et E visent · Espace tire',
+        swimKeys: "Nagez jusqu'à l'échelle sur le flanc du navire",
+        helmPad: 'Stick navigue · A et gâchettes tirent · R3 change la caméra',
+        footPad: 'Stick marche · B court · A saute · Back change de pirate',
+        gunPad: 'Stick droit vise · RT tire',
+        swimPad: "Nagez jusqu'à l'échelle sur le flanc du navire",
+      },
+      jump: 'Sauter',
+      fire: 'Tirer',
+      swap: 'Changer de pirate',
+      camera: 'Changer la caméra',
+      walkStick: "Marcher : tirez à fond pour courir",
+      aimStick: 'Viser le canon',
+      actions: 'Actions du pirate',
+      you: 'Vous êtes : {kind}',
+      kinds: { captain: 'le Capitaine', brute: 'la Brute', beanpole: 'la Grande Perche', oldsalt: 'le Vieux Loup de mer', cook: 'le Coq', gunner: 'le Canonnier', kid: 'la Mousse', skeleton: 'le Squelette' },
+      resultRetired: 'Bon vent !',
+      resultSunk: 'Naufrage !',
+      reasonRetired: 'Le capitaine a terminé le voyage.',
+      reasonSunk: 'Le navire a coulé.',
+      best: 'Meilleur voyage',
+      voyages: 'Voyages',
+      sailAgain: 'Reprendre la mer',
+      lastAdventure: 'Dernière aventure : {score} points en {time}',
+      guideTitle: "En aventure",
+      guide: { keys: 'W A S D marchent · Maj court · Espace saute · F utilise ce qui est proche · Tab change de pirate · V change la caméra', touch: 'À pied, le stick marche et les boutons sautent, utilisent et changent de pirate ; faites glisser la mer pour regarder autour.', pad: 'X : utiliser · A : sauter · B : courir · Back : changer de pirate · stick droit : regarder' },
+    },
     lab: {
       title: 'Labo Réseau',
       intro: 'Simulez des conditions réseau pour le Classement et l’Historique. Le jeu fonctionne toujours hors ligne.',
@@ -1330,6 +1533,58 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       feats: 'Hazañas',
       featsNote: '{done} de {all} hazañas · rango: {rank}',
       featDone: 'lograda',
+    },
+    voyage: {
+      adventure: 'Aventura',
+      quickBattle: 'Batalla rápida',
+      announce: 'Viaje iniciado. Eres el capitán y estás al timón.',
+      announceEndRetired: 'Viaje terminado. Puntuación final: {score}.',
+      endRetired: 'Viaje terminado',
+      mateAtWheel: 'Un marinero tomó el timón',
+      overboard: '¡Pirata al agua!',
+      fished: 'Pescado y de vuelta a bordo',
+      elapsed: 'Tiempo de viaje',
+      retire: 'Terminar el viaje',
+      confirmRetire: '¿Terminar el viaje y guardar la puntuación?',
+      retireYes: 'Terminar',
+      use: { leaveWheel: 'Soltar el timón', leaveGun: 'Soltar el cañón', wheel: 'Tomar el timón', gun: 'Tomar el cañón', ladder: 'Subir a bordo', patch: 'Tapar el agujero', scoop: 'Llenar el cubo', throw: 'Vaciar el cubo' },
+      holed: '¡Agujero en el casco!',
+      patched: 'Casco reparado',
+      water: 'Agua en la bodega',
+      waterLevel: 'Agua en la bodega: {pct} %',
+      holesOpen: 'Agujeros abiertos: {n}',
+      leakTip: 'Entra agua: deja el timón y clava una tabla sobre el agujero',
+      bucketTip: 'Llena el cubo en la escotilla y vacíalo por la borda',
+      reasonFlooded: 'La bodega se llenó de agua.',
+      tips: {
+        helmKeys: 'W A D navegan · Espacio, Q y E disparan · V cambia la cámara',
+        footKeys: 'W A S D caminan · Mayús corre · Espacio salta · Tab cambia de pirata',
+        gunKeys: 'Ratón o Q y E apuntan · Espacio dispara',
+        swimKeys: 'Nada hasta la escalera del costado del barco',
+        helmPad: 'Stick navega · A y gatillos disparan · R3 cambia la cámara',
+        footPad: 'Stick camina · B corre · A salta · Back cambia de pirata',
+        gunPad: 'Stick derecho apunta · RT dispara',
+        swimPad: 'Nada hasta la escalera del costado del barco',
+      },
+      jump: 'Saltar',
+      fire: 'Disparar',
+      swap: 'Cambiar de pirata',
+      camera: 'Cambiar la cámara',
+      walkStick: 'Caminar: tira hasta el fondo para correr',
+      aimStick: 'Apuntar el cañón',
+      actions: 'Acciones del pirata',
+      you: 'Eres: {kind}',
+      kinds: { captain: 'el Capitán', brute: 'el Bruto', beanpole: 'el Larguirucho', oldsalt: 'el Lobo de Mar', cook: 'el Cocinero', gunner: 'el Artillero', kid: 'la Grumete', skeleton: 'el Esqueleto' },
+      resultRetired: '¡Buen viento!',
+      resultSunk: '¡Naufragio!',
+      reasonRetired: 'El capitán terminó el viaje.',
+      reasonSunk: 'El barco se fue a pique.',
+      best: 'Mejor viaje',
+      voyages: 'Viajes',
+      sailAgain: 'Zarpar de nuevo',
+      lastAdventure: 'Última aventura: {score} puntos en {time}',
+      guideTitle: 'En la aventura',
+      guide: { keys: 'W A S D caminan · Mayús corre · Espacio salta · F usa lo que está cerca · Tab cambia de pirata · V cambia la cámara', touch: 'A pie, la palanca camina y los botones saltan, usan y cambian de pirata; arrastra el mar para mirar alrededor.', pad: 'X: usar · A: saltar · B: correr · Back: cambiar de pirata · stick derecho: mirar' },
     },
     lab: {
       title: 'Lab de Red',

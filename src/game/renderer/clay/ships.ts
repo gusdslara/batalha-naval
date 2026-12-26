@@ -74,8 +74,8 @@ const DAMAGE: Record<DamageStage, ((m: Model) => void) | null> = {
 };
 
 /** A sail seen from above: a sheet of clay bent over the yard, raked so its face shows. */
-function sail(m: Model, at: Vec3, half: number, beam: number, color: number, sign?: () => void) {
-  m.group(at, [0, 0, 19], () => {
+function sail(m: Model, at: Vec3, half: number, beam: number, color: number, sign?: () => void, rake = 19) {
+  m.group(at, [0, 0, rake], () => {
     m.part(1.9, 0.7, 17).box([half, 2.9, beam], 2.6, color, { sag: [5, 4] });
     // Yard rolled along the upper edge.
     m.part(1.8, 0.4, 9).coil(beam + 2, 2.1, 2.1, MAST, { at: [half * 0.94, -2.6, 0], turn: [0, 90, 0] });
@@ -91,6 +91,14 @@ const SIGNS: Record<'player' | 'chaser' | 'shooter', (m: Model, color: number) =
   },
 };
 
+/** Everything before this x is cut away: what is left is the stern, or with `after` the bow. */
+const cutAt = (m: Model, x: number, color: number, after = false) => m.carve(() => m.box([60, 30, 40], 1, color, { at: [after ? x - 60 : x + 60, 24, 0], k: 0.4 }));
+
+/**
+ * The ship pirates walk on (crew/deck.ts has the same plan as numbers): a main deck at 16, a
+ * quarterdeck at 27 behind two stairs with the wheel on it, a step up to the bow, and sails that
+ * hang high enough to walk and to film under.
+ */
 function classicModel(kind: 'player' | 'chaser' | 'shooter', stage: DamageStage, grain: number): Model {
   const c = LIVERY[kind];
   const m = new Model(grain).damage(DAMAGE[stage]);
@@ -100,15 +108,42 @@ function classicModel(kind: 'player' | 'chaser' | 'shooter', stage: DamageStage,
   m.carve(() => m.hull([51, 9, 18.5], 3, c.hull, { at: [0, 24, 0], k: 2 }));
   m.part(2.2, 0.8, 13).hull([51, 2.6, 18.6], 2, c.deck, { at: [0, 13.5, 0] });
   m.part(1.9, 0.5, 9);
-  for (const [x, w] of [[36, 11], [27, 14.5], [3, 17.5], [-24, 16.5]] as const) m.box([3.4, 1.6, w], 1.3, c.plank, { at: [x, 16, 0], turn: [0, x % 5, 0] });
+  for (const [x, w] of [[27, 14.5], [3, 17.5], [-14, 17]] as const) m.box([3.4, 1.6, w], 1.3, c.plank, { at: [x, 16, 0], turn: [0, x % 5, 0] });
   m.part(1.9, 1, 12).gunwale(58, 24, 3.3, c.rim, { at: [0, 19.5, 0] });
 
-  // Stern castle with a lantern.
-  m.part(2.1, 1.1, 14).box([9.5, 7, 15.5], 4.5, c.hull, { at: [-43, 21, 0] });
-  m.part(1.8, 0.6, 10).box([8, 2, 13], 1.8, c.deck, { at: [-43, 28, 0] });
-  m.part(1.5, 0.3, 6).ball(3.6, 0xf6c445, { at: [-52, 30, 7] });
-  // Pennant over the stern.
-  if (!wreck) m.part(1.4, 0.5, 8).box([8.5, 1.3, 4], 1.2, c.sail, { at: [-58, 33, -3], turn: [0, 12, 0], sag: [0, 2] });
+  // Quarterdeck: the stern is built up to a floor of its own, with a wall and a rail around it.
+  m.part(2.2, 0.9, 13).hull([51, 5.6, 18.6], 2, c.deck, { at: [0, 21.4, 0] });
+  cutAt(m, -30, c.hull);
+  m.part(2.2, 1.1, 14).hull([57, 5, 24], 5, c.hull, { at: [0, 25, 0] });
+  m.carve(() => m.hull([51, 12, 18.5], 3, c.hull, { at: [0, 31, 0], k: 1 }));
+  cutAt(m, -29, c.hull);
+  m.part(1.9, 1, 12).gunwale(58, 24, 3.3, c.rim, { at: [0, 30.2, 0] });
+  cutAt(m, -28.5, c.rim);
+  // A door in its front wall that nobody has ever seen open.
+  m.part(1.6, 0.5, 8).box([0.7, 4.2, 3.1], 0.6, c.plank, { at: [-29.6, 20.4, 0] }).ball(0.7, 0xf6c445, { at: [-28.8, 20.6, 1.9] });
+  // Two stairs, one on each side.
+  m.part(1.7, 0.6, 9);
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) m.box([1.55, (i + 1) * 1.38, 4.3], 0.6, i % 2 ? c.plank : c.deck, { at: [-20.5 - i * 2.75, 16 + (i + 1) * 1.38, side * 12.7] });
+  // The wheel stands on this; the wheel itself is a piece that turns.
+  m.part(1.5, 0.4, 7).box([0.95, 2.3, 1.2], 0.7, MAST, { at: [-37.2, 29.2, 0] });
+  // A step up to the bow.
+  m.part(2, 0.8, 12).hull([51, 2, 18.6], 1.6, c.deck, { at: [0, 17.6, 0] });
+  cutAt(m, 35, c.plank, true);
+  // Hatch with a grating, the barrel everybody comes back out of, and a ladder down each side.
+  m.part(1.5, 0.4, 7).box([4.6, 0.5, 4.2], 0.5, 0x4a3324, { at: [8, 16, 0] });
+  for (const z of [-2.4, 0, 2.4]) m.box([4.6, 0.36, 0.5], 0.3, c.plank, { at: [8, 16.5, z] });
+  for (const x of [-2.8, 0, 2.8]) m.box([0.5, 0.36, 4.2], 0.3, c.plank, { at: [8 + x, 16.6, 0] });
+  m.part(1.5, 0.6, 8).coil(2.7, 2.6, 2.6, 0xb4632f, { at: [30, 18.6, -9], turn: [0, 0, 90] }).loop(2.5, 2.5, 2.5, 0.5, IRON, { at: [30, 20.4, -9] }).loop(2.6, 2.6, 2.6, 0.5, IRON, { at: [30, 17.2, -9] });
+  m.carve(() => m.coil(1, 1.9, 1.9, 0x3a2418, { at: [30, 21.6, -9], turn: [0, 0, 90], k: 0.3 }));
+  m.part(1.4, 0.3, 7);
+  for (const side of [-1, 1]) {
+    for (const x of [-6, -2]) m.coil(10.5, 0.5, 0.5, 0xd9bd85, { at: [x, 11.5, side * 24.6], turn: [0, 0, 90] });
+    for (let i = 0; i < 6; i++) m.box([2.3, 0.4, 0.55], 0.3, c.plank, { at: [-4, 2.6 + i * 3.6, side * 24.8] });
+  }
+  // Lantern on a post over the stern.
+  m.part(1.2, 0.25, 6).coil(3, 0.55, 0.45, MAST, { at: [-52, 34.4, 12.5], turn: [0, 0, 90] }).ball(1.5, 0xf6c445, { at: [-52, 38.6, 12.5] });
+  // Pennant at the masthead: over the stern it would hang in front of the lens.
+  if (!wreck) m.part(1.2, 0.4, 7).box([5.5, 0.9, 2.8], 0.8, c.sail, { at: [-15, 104, -0.6], turn: [0, 12, 0], sag: [0, 1.4] });
 
   // Broadside guns stand where the shots leave.
   m.part(1.7, 0.4, 8);
@@ -116,38 +151,40 @@ function classicModel(kind: 'player' | 'chaser' | 'shooter', stage: DamageStage,
   for (const side of [-1, 1]) for (const x of guns) m.coil(6.5, 3.8, 3.1, IRON, { at: [x, 20.5, side * 26], turn: [0, -side * 90, 0] });
 
   if (kind === 'player') {
-    m.part(1.6, 0.4, 9).coil(9, 4.3, 3.4, IRON, { at: [50, 25, 0] });
-    m.part(1.6, 0.5, 9).coil(11, 2.6, 1.7, MAST, { at: [64, 20, 0], turn: [0, 0, 6] });
+    m.part(1.6, 0.4, 9).coil(9, 4.3, 3.4, IRON, { at: [50, 25.5, 0] });
+    m.part(1.6, 0.5, 9).coil(11, 2.6, 1.7, MAST, { at: [64, 21, 0], turn: [0, 0, 6] });
   } else if (kind === 'shooter') {
     // The long gun is what the player has to watch.
-    m.part(1.7, 0.6, 10).coil(17, 7.6, 6, 0x565b69, { at: [52, 27, 0] }).loop(0.1, 0.1, 0.1, 7.4, 0x565b69, { at: [69, 27, 0], k: 2 });
-    m.carve(() => m.coil(5, 3.6, 3.6, 0x17171c, { at: [77, 27, 0], k: 1 }));
-    m.part(1.6, 0.3, 8).loop(0.1, 7.6, 0.1, 2, 0xe0a53a, { at: [44, 27, 0], turn: [90, 0, 0] });
+    m.part(1.7, 0.6, 10).coil(17, 7.6, 6, 0x565b69, { at: [52, 28, 0] }).loop(0.1, 0.1, 0.1, 7.4, 0x565b69, { at: [69, 28, 0], k: 2 });
+    m.carve(() => m.coil(5, 3.6, 3.6, 0x17171c, { at: [77, 28, 0], k: 1 }));
+    m.part(1.6, 0.3, 8).loop(0.1, 7.6, 0.1, 2, 0xe0a53a, { at: [44, 28, 0], turn: [90, 0, 0] });
   } else {
     // Ram and angry eyes.
     m.part(1.7, 0.6, 10).coil(17, 8.5, 1.4, 0xeee0c2, { at: [58, 17, 0] });
     for (const s of [-1, 1]) {
-      m.part(1.2, 0.2, 6).ball([5.2, 5.2, 5.2], 0xfbf4e2, { at: [38, 22, s * 11.5] });
-      m.part(0.9, 0, 6).ball(2.4, 0x1c1a22, { at: [41.5, 25.6, s * 10.8] });
-      m.part(1.3, 0.3, 6).coil(5.4, 1.9, 1.5, CHAR, { at: [37, 27, s * 12], turn: [0, s * 58, 0] });
+      m.part(1.2, 0.2, 6).ball([5.2, 5.2, 5.2], 0xfbf4e2, { at: [38, 23, s * 11.5] });
+      m.part(0.9, 0, 6).ball(2.4, 0x1c1a22, { at: [41.5, 26.6, s * 10.8] });
+      m.part(1.3, 0.3, 6).coil(5.4, 1.9, 1.5, CHAR, { at: [37, 28, s * 12], turn: [0, s * 58, 0] });
     }
   }
 
-  // Masts and rigging. A battered foremast leans; a wreck has lost it.
+  // Masts stand where the plan has them. A battered foremast leans; a wreck has lost it.
   const lean: Vec3 = stage >= 2 ? [16, 0, -9] : [0, 0, 0];
   if (!wreck) {
     m.group([25, 14, 0], lean, () => {
-      m.part(1.8, 0.4, 9).coil(16, 3, 2.3, MAST, { at: [10.5, 15, 0], turn: [0, 0, 90] });
-      sail(m, [0, 24, 0], 11.5, kind === 'player' ? 24 : 22, c.sail);
-      m.part(1.4, 0.2, 6).ball(3, 0xe9a930, { at: [10.5, 33, 0] });
+      m.part(1.8, 0.4, 9).coil(37, 2.7, 1.9, MAST, { at: [0, 37, 0], turn: [0, 0, 90] });
+      sail(m, [0, 58, 0], 14, kind === 'player' ? 24 : 22, c.sail, undefined, 45);
+      m.part(1.4, 0.2, 6).ball(3, 0xe9a930, { at: [0, 75, 0] });
     });
   } else {
     m.part(1.8, 0.6, 7).coil(5, 3.2, 2.6, MAST, { at: [25, 18, 0], turn: [0, 0, 84] });
   }
-  m.group([-10, 14, 0], wreck ? [-22, 8, -12] : [0, 0, 0], () => {
-    m.part(1.8, 0.4, 9).coil(20, 3.3, 2.4, MAST, { at: [15, 19, 0], turn: [0, 0, 90] });
-    sail(m, [-1, 30, 0], 17, kind === 'player' ? 33 : 31, c.sail, () => SIGNS[kind](m, c.sign));
-    m.part(1.4, 0.2, 6).ball(3.3, 0xe9a930, { at: [15, 40, 0] });
+  m.group([-8, 14, 0], wreck ? [-22, 8, -12] : [0, 0, 0], () => {
+    // A wreck's mainmast has snapped lower down: what is left of it leans over the side.
+    const top = wreck ? 56 : 87;
+    m.part(1.8, 0.4, 9).coil(top / 2 - 0.5, 3, 2.1, MAST, { at: [0, top / 2 - 0.5, 0], turn: [0, 0, 90] });
+    sail(m, [0, top - 22, 0], 21, kind === 'player' ? 33 : 31, c.sail, () => SIGNS[kind](m, c.sign), 45);
+    m.part(1.4, 0.2, 6).ball(3.3, 0xe9a930, { at: [0, top, 0] });
   });
   return m;
 }

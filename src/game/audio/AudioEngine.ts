@@ -1,4 +1,5 @@
 import { SOUND_FILES } from '../../assets/manifest';
+import { SYNTH } from './voices';
 
 export interface AudioSettings {
   master: number;
@@ -109,6 +110,16 @@ export class AudioEngine {
     if (pending) return pending;
     const url = SOUND_FILES[name];
     const context = this.ensureContext();
+    const make = SYNTH[name];
+    if (make && context) {
+      // Made here instead of fetched: steps and voices (voices.ts).
+      const samples = make(context.sampleRate);
+      const made = context.createBuffer(1, samples.length, context.sampleRate);
+      made.getChannelData(0).set(samples);
+      pending = Promise.resolve(made);
+      this.buffers.set(name, pending);
+      return pending;
+    }
     if (!url || !context) return Promise.resolve(null);
     pending = fetch(url)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))

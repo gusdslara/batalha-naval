@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { i18n } from '../../i18n/index.svelte';
   import type { GameSession, HudState } from '../../game/GameSession';
-  import type { Control } from '../../game/input/bindings';
+  import type { Control, CrewButton } from '../../game/input/bindings';
   import { fingersSteer, inputMode } from '../../game/input/inputDevice';
   import { HELM_IDLE, TouchHelm, type HelmView } from '../../game/input/TouchHelm';
   import { icons } from '../../ui/icons.svelte';
@@ -14,12 +14,37 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const pressed = new Map<number, Control>();
   let helmView = $state.raw<HelmView>(HELM_IDLE);
+  let stickEl = $state<HTMLDivElement | null>(null);
+  /** On a voyage the same stick sails the ship, walks the pirate or aims a gun, by what the hands hold. */
+  const duty = $derived(!hud.crew || hud.crew.state === 'helm' ? 'sail' : hud.crew.state === 'gun' ? 'aim' : 'walk');
+  /** Share of the knob's travel from which the pirate runs. */
+  const RUN_FROM = 0.9;
+  let runs = false;
   const helm = new TouchHelm(
-    (angle, thrust) => session.setTouchHeading(angle, thrust),
-    (view) => (helmView = view),
+    (angle, thrust) => {
+      if (duty === 'sail') return session.setTouchHeading(angle, thrust);
+      const reach = angle === null ? 0 : thrust ? 1 : 0.55;
+      const [x, y] = angle === null ? [0, 0] : [Math.cos(angle) * reach, -Math.sin(angle) * reach];
+      if (duty === 'walk') session.setTouchMove(x, y);
+      else session.setTouchLook(x, -y * 0.6);
+    },
+    (view) => {
+      helmView = view;
+      const travel = Math.max(24, (stickEl?.clientWidth ?? 0) * 0.36);
+      const fast = duty === 'walk' && view.held && Math.hypot(view.knobX, view.knobY) / travel >= RUN_FROM;
+      if (fast !== runs) session.setCrewControl('run', (runs = fast));
+    },
   );
+  /** Buttons of the pirate under each finger. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const crewPressed = new Map<number, CrewButton>();
 
   const running = $derived(hud.phase === 'running' && hud.choice === null);
+  const main = $derived(
+    duty === 'aim'
+      ? ({ button: 'act', icon: icons.iconAim, label: i18n.t.voyage.fire } as const)
+      : ({ button: 'jump', icon: icons.iconJump, label: i18n.t.voyage.jump } as const),
+  );
 
   const guns = $derived([
     { control: 'fireLeft', icon: icons.iconFireLeft, slot: 'left', label: i18n.t.controls.ariaFireLeft },
@@ -44,6 +69,39 @@
     helm.release();
     for (const control of pressed.values()) session.setTouchControl(control, false);
     pressed.clear();
+    for (const button of crewPressed.values()) session.setCrewControl(button, false);
+    crewPressed.clear();
+    session.setTouchHeading(null, false);
+    session.setTouchMove(0, 0);
+    session.setTouchLook(0, 0);
+    if (runs) session.setCrewControl('run', (runs = false));
+  }
+
+  // The stick changes its duty when the pirate takes or leaves a post: nothing held carries over.
+  $effect(() => {
+    void duty;
+    untrack(releaseAll);
+  });
+
+  function crewDown(button: CrewButton, event: PointerEvent & { currentTarget: HTMLButtonElement }) {
+    if (!running) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    crewPressed.set(event.pointerId, button);
+    session.setCrewControl(button, true);
+  }
+
+  function crewUp(event: PointerEvent) {
+    const button = crewPressed.get(event.pointerId);
+    if (!button) return;
+    crewPressed.delete(event.pointerId);
+    session.setCrewControl(button, false);
+  }
+
+  function crewAssist(button: CrewButton, event: MouseEvent) {
+    if (event.detail !== 0 || !running) return;
+    session.setCrewControl(button, true);
+    setTimeout(() => session.setCrewControl(button, false), 60);
   }
 
   // Depends on the phase alone: what releasing reads and writes must not run this again.
@@ -91,12 +149,39 @@
   }
 </script>
 
-<div class={styles.controls} data-testid="touch-controls">
+{#snippet crewButton(button: CrewButton, icon: string, label: string, kind: string)}
+  <button
+    type="button"
+    class={`clay-disc ${styles.button}`}
+    data-crew={button}
+    data-kind={kind}
+    aria-label={label}
+    tabindex={-1}
+    disabled={!running}
+    onpointerdown={(e) => crewDown(button, e)}
+    onpointerup={crewUp}
+    onpointercancel={crewUp}
+    onlostpointercapture={crewUp}
+    onclick={(e) => crewAssist(button, e)}
+    oncontextmenu={(e) => e.preventDefault()}
+  >
+    <img src={icon} alt="" width="30" height="30" draggable="false" />
+  </button>
+{/snippet}
+
+<div class={styles.controls} data-testid="touch-controls" data-duty={duty}>
+  {#if hud.crew}
+    <div class={styles.aux} role="group" aria-label={i18n.t.voyage.actions}>
+      {@render crewButton('swap', icons.iconSwap, i18n.t.voyage.swap, 'aux')}
+      {#if duty === 'sail'}{@render crewButton('camera', icons.iconCamera, i18n.t.voyage.camera, 'aux')}{/if}
+    </div>
+  {/if}
   <div
+    bind:this={stickEl}
     class={`clay-disc ${styles.joystick}`}
     role="group"
     data-testid="helm"
-    aria-label={i18n.t.controls.helmGroup}
+    aria-label={duty === 'sail' ? i18n.t.controls.helmGroup : duty === 'walk' ? i18n.t.voyage.walkStick : i18n.t.voyage.aimStick}
     aria-describedby="helm-help"
     data-active={helmView.held || undefined}
     data-disabled={!running || undefined}
@@ -128,6 +213,11 @@
     ></span>
   </div>
 
+  {#if duty !== 'sail'}
+    <div class={styles.cluster} role="group" aria-label={i18n.t.voyage.actions}>
+      {@render crewButton(main.button, main.icon, main.label, 'main')}
+    </div>
+  {:else}
   <div class={styles.cluster} role="group" aria-label={i18n.t.controls.cannonsGroup} data-covered={hud.covered.guns || undefined}>
     {#each guns as { control, icon, slot, label } (control)}
       <button
@@ -154,4 +244,5 @@
       </button>
     {/each}
   </div>
+  {/if}
 </div>

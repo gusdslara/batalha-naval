@@ -21,7 +21,11 @@
   /** The orders of the day hang under the hull plate for the first seconds; later they are in the pause. */
   const ORDERS_SEC = 7;
   const startSec = untrack(() => hud.remainingSec);
-  const reading = $derived(hud.phase === 'running' && startSec - hud.remainingSec < ORDERS_SEC);
+  const voyage = $derived(hud.mode === 'adventure');
+  const reading = $derived(hud.phase === 'running' && (voyage ? hud.elapsedSec : startSec - hud.remainingSec) < ORDERS_SEC);
+  const lastSeconds = $derived(!voyage && hud.remainingSec <= 10);
+  /** The guns of the ship answer only to whoever holds the wheel. */
+  const atHelm = $derived(!hud.crew || hud.crew.state === 'helm');
 
   const powers = $derived([
     { id: 'rapid', icon: icons.fxRapid, name: i18n.t.game.crates.rapid, left: hud.effects.rapid },
@@ -104,11 +108,11 @@
           <span class={`${styles.value} ${styles.score} ${styles.bump}`} data-testid="hud-score"><Letters text={String(hud.score)} tabular /></span>
         {/key}
       </div>
-      <div class={`clay ${styles.counter}`} data-warning={hud.remainingSec <= 10 || undefined} {@attach molded(hud.remainingSec <= 10 ? 'alarm' : 'navy', 'plate')}>
+      <div class={`clay ${styles.counter}`} data-warning={lastSeconds || undefined} {@attach molded(lastSeconds ? 'alarm' : 'navy', 'plate')}>
         <img src={icons.iconTime} alt="" width="26" height="26" />
-        <span class="visually-hidden">{i18n.t.game.timeLeft}</span>
+        <span class="visually-hidden">{voyage ? i18n.t.voyage.elapsed : i18n.t.game.timeLeft}</span>
         <span class={`${styles.value} ${styles.time}`} data-testid="hud-time">
-          <time datetime={`PT${hud.remainingSec}S`}><Letters text={formatClock(hud.remainingSec)} tabular /></time>
+          <time datetime={`PT${voyage ? hud.elapsedSec : hud.remainingSec}S`}><Letters text={formatClock(voyage ? hud.elapsedSec : hud.remainingSec)} tabular /></time>
         </span>
       </div>
       <button
@@ -133,12 +137,14 @@
     </div>
   </div>
 
+  {#if atHelm}
   <ul class={styles.weapons} aria-label={i18n.t.game.cannons} data-covered={hud.covered.weapons || undefined}>
     {@render weaponBadge(icons.iconFireLeft, i18n.t.game.weaponLeft, hud.weaponsReady.left, hud.fireSerial.left, hud.cooldownSec.left)}
     {@render weaponBadge(icons.iconFireFront, i18n.t.game.weaponFront, hud.weaponsReady.front, hud.fireSerial.front, hud.cooldownSec.front)}
     {@render weaponBadge(icons.iconFireRight, i18n.t.game.weaponRight, hud.weaponsReady.right, hud.fireSerial.right, hud.cooldownSec.right)}
     {@render weaponBadge(icons.iconDash, i18n.t.game.weaponDash, hud.weaponsReady.dash, hud.fireSerial.dash, hud.cooldownSec.dash)}
   </ul>
+  {/if}
 
   {#if hud.banner && hud.phase === 'running'}
     {#key hud.banner.serial}

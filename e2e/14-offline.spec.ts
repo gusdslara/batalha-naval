@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test.describe('14 · Installable and playable offline', () => {
   test('the manifest is complete, and menu and ranking open without network', async ({ page, context }) => {
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
     const manifest = await (await page.request.get('/manifest.webmanifest')).json();
     for (const icon of manifest.icons) expect((await page.request.get(`/${icon.src}`)).ok()).toBe(true);
     // Files are stored in the background: wait until the listed ones are all there.
@@ -20,7 +20,7 @@ test.describe('14 · Installable and playable offline', () => {
     page = await context.newPage();
     await page.waitForTimeout(1000);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Quick Battle' })).toBeVisible();
     await page.getByRole('button', { name: 'Ranking' }).click();
     // The backend is MSW, inside the same worker: it keeps answering.
     await expect(page.getByRole('table', { name: 'Ranking' })).toBeVisible({ timeout: 15_000 });

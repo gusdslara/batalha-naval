@@ -61,6 +61,32 @@ None are required. `CI=1` only changes Playwright behaviour (forbids `.only`, ad
 
 ## How to play
 
+The menu offers two games on the same sea:
+
+- **Adventure** (first button): a voyage with a crew and no clock. It ends when the ship is lost or when the captain ends it from the pause. Its score goes to a book of its own (`pirate-battle:voyages:v1`), never to the ranking.
+- **Quick Battle**: the timed match of the brief, with the ranking and the match history. Its rules did not change with the adventure (`RULES_VERSION` is still 3).
+
+### Adventure: pirates on deck
+
+You are one pirate of a crew of four clay puppets (eight kinds: captain, brute, beanpole, old salt, cook, gunner, cabin girl, skeleton; three mates are drawn for each voyage). At the wheel you are the captain and everything in the table below applies, seen from above. Leave the wheel and the camera comes down behind the pirate.
+
+| Action | Keyboard and mouse | Gamepad | Touch |
+| --- | --- | --- | --- |
+| Walk / run | `W` `A` `S` `D` or arrows, as the camera sees it; `Shift` or `K` runs | Left stick; `B` or `L3` runs | Stick: walk; pulled all the way: run |
+| Jump | `Space` | `A` | Jump button |
+| Context button: take or leave the wheel or a gun, climb the ladder, patch a hole, fill or empty the bucket | `F` (the plate on screen names it) | `X` | Tap the brass plate |
+| Aim and fire a deck gun | Mouse or `Q` / `E`; `Space`, `J` or left button fires | Right stick; `RT` / `RB` | Stick aims, Fire button |
+| Look around | Mouse (click to capture it, or right-drag), `Q` / `E` | Right stick | Drag the sea |
+| Switch to another pirate | `Tab` or `C` | `Back` | Switch button |
+| Camera on deck at the wheel | `V` | `R3` | Camera button |
+
+- The deck carries whoever stands on it. A pirate that falls overboard swims; the ladder on the side leads back, and one left far behind is fished out and comes back out of a barrel.
+- **Nobody is captain by nature**: when the wheel is free a mate takes it, and gives it back to whoever asks. Mates man the deck guns by themselves when an enemy is in their arc.
+- **Holes and water**: every 22 points of damage open a hole in the hull (five at most). Water comes in through each open hole, stands on the deck, makes the ship slow and stiff, and **sinks her when the hold is full, whatever is left of her hull**. A plank and a hammer close a hole (2.4 s, and what is nailed on stays when you walk away); a bucket filled at the hatch and emptied over the rail takes water out. Emptied on deck, most of it runs back; emptied in a mate's face, the mate is soaked and hurries for a while. Left alone, the ship's carpenter patches a hole after a few seconds and the others bail.
+- A gauge shows the water and the open holes; short notes teach each thing the first two times it happens.
+
+### Quick Battle and the wheel
+
 | Action | Keyboard | Mouse | Gamepad | Touch |
 | --- | --- | --- | --- | --- |
 | Sail and steer | `W` / `↑` sails, `A` / `D` (`←` / `→`) turns to port / starboard | | Left stick or D-pad, like the keys: up sails, left / right turns | Direction stick (left): the ship turns to where you point and sails; a short pull only turns |
@@ -151,6 +177,8 @@ bun run test:e2e
   - `15-clay.spec.ts` plays with WebGPU and with the WebGL 2 fallback and reads the picture: the ship is drawn where the simulation says it is.
   - `16-progress.spec.ts` dashes, levels up, takes cards, pauses over them and finds the match in the captain’s log.
   - `17-islands.spec.ts` shoots at islands: over the beach, against the rock, through a palm and a wreck, and compares the picture before and after.
+  - `18-crew.spec.ts` plays the adventure with keys and with fingers: leave and take the wheel, walk, run, jump, fall overboard and climb back, aim and fire a deck gun, switch pirate, end the voyage.
+  - `19-hull.spec.ts` opens holes, watches the crew mend and bail, patches a hole and carries a bucket by hand, and lets the hold fill until the ship sinks.
   - `visual.spec.ts` compares menu, arena and result with the baselines in `e2e/visual.spec.ts-snapshots/`.
 - Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, islands, visuals). A few device-specific checks run on one kind of project only.
 - Each test gets a fresh browser context (isolated storage and service worker). Gameplay tests open `/?testMode=1&manualClock=1&seed=N`: the seed fixes spawns and the clock only advances when the test asks, through `window.__PIRATE_BATTLE_TEST__` ([src/game/bridge/testApi.ts](src/game/bridge/testApi.ts)). That API can read state and advance time; it can never move ships, damage or spawn — tests press the real controls.
@@ -159,6 +187,8 @@ bun run test:e2e
 ## Performance
 
 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) holds the last measurement: 60 FPS on an integrated GPU at 1600 × 900. **It was taken with an earlier 2D renderer**, so it is not evidence for the current version. Run `bun run profile` on a machine with a GPU to renew it.
+
+What the adventure costs, counted by the renderer itself at medium quality in software rendering (triangles / draw calls, two seconds into a match): a quick battle on a 390 × 844 phone 248 k / 32 (223 k / 29 before the wheel and the deck guns were modelled on the ships); an adventure at the wheel 344 k / 55; on deck at 1280 × 720 about 430 k / 60. One step of the rules takes 0.013 ms in a quick battle, as before, and 0.019 ms on a voyage with four pirates.
 
 ## Deploy
 
@@ -178,8 +208,10 @@ src/
   game/
     config/       Gameplay numbers, player options, sea generator, views, control layout, captain’s log
     simulation/   Pure TS: world step, collisions, AI, navigation, director, powers, PRNG, fixed-step loop
+      crew/       The adventure: actors, deck plans, posts, mates, holes and water
     renderer/     Three.js: host, BattleRenderer and what it conducts (fleet, scenery, compass…), camera
       clay/       Studio (lamp, camera, sea), film stage, materials, models and the kit that holds them
+                  (puppet.ts and crewView.ts beside it: the armature, the animator and the deck camera)
     assets/       Models the clay of a match, with progress and retry
     input/        Keyboard, mouse, gamepad and direction stick → InputState
     audio/        Web Audio engine (WAVs, buses, loops)

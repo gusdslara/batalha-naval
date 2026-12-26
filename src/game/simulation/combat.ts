@@ -1,3 +1,4 @@
+import { strainHull } from './crew/hull';
 import { dist2 } from './math';
 import { dropCoins, dropCrate, spawnPickup } from './pickups';
 import { addScore, advanceObjective, breakCombo, growCombo } from './scoring';
@@ -56,6 +57,7 @@ export function damagePlayer(world: World, amount: number, x: number, y: number,
     if (amount <= 0) return; // the plates took all of it: no damage, and the chain of sinkings holds
   }
   p.hp = Math.max(0, p.hp - amount);
+  strainHull(world, amount);
   world.tally.damageTaken += amount;
   world.lastHurtTick = world.tick;
   breakCombo(world, 'hit');

@@ -1,5 +1,5 @@
 import { EMPTY_INPUT, type InputState } from '../simulation/types';
-import { GAMEPAD_BINDINGS, GAMEPAD_PAUSE_BUTTON, KEY_BINDINGS, MOUSE_BINDINGS, PAUSE_KEYS, type Control } from './bindings';
+import { CREW_KEYS, CREW_PAD, GAMEPAD_BINDINGS, GAMEPAD_PAUSE_BUTTON, KEY_BINDINGS, MOUSE_BINDINGS, PAUSE_KEYS, type Control, type CrewButton } from './bindings';
 
 const CODE_TO_CONTROL = new Map<string, Control>(
   (Object.entries(KEY_BINDINGS) as Array<[Control, readonly string[]]>).flatMap(([control, codes]) =>
@@ -12,6 +12,23 @@ const TRIGGER_THRESHOLD = 0.35;
 /** An axis of an unknown device counts only after it has been seen this close to its centre. */
 const AXIS_CENTRE = 0.15;
 const FIRE_CONTROLS: ReadonlySet<Control> = new Set(['fireFront', 'fireLeft', 'fireRight', 'ability']);
+const CODE_TO_CREW = new Map<string, CrewButton>((Object.entries(CREW_KEYS) as Array<[CrewButton, readonly string[]]>).flatMap(([button, codes]) => codes.map((code) => [code, button] as const)));
+/** Radians the camera turns for a pixel of the mouse. */
+const MOUSE_LOOK = 0.0032;
+
+/** What the hands tell a pirate on foot, before anybody knows which way the camera looks. */
+export interface CrewHands {
+  /** To the right of the screen and into it, each from -1 to 1. */
+  x: number;
+  y: number;
+  run: boolean;
+  jump: boolean;
+  use: boolean;
+  act: boolean;
+  /** Pressed since the last read. */
+  swap: boolean;
+  camera: boolean;
+}
 
 /** Elements that own the keyboard: game keys are never captured while they have focus. */
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -45,6 +62,19 @@ export class InputController {
   padSteers = false;
   private enabled = false;
   private pauseHeldPrev = false;
+  /** A voyage: the same hands also move a pirate (see bindings.ts for what changes). */
+  crewMode = false;
+  private readonly crewKeys = new Set<CrewButton>();
+  private readonly crewTouch = new Set<CrewButton>();
+  private readonly crewTaps = new Set<CrewButton>();
+  private crewPadPrev = new Set<CrewButton>();
+  private touchMove = { x: 0, y: 0 };
+  private touchLook = { x: 0, y: 0 };
+  /** Turn of the camera asked for since the last frame, in radians: to the right, and down. */
+  private looked = { yaw: 0, pitch: 0 };
+  private locked = false;
+  /** The browser took the mouse back (Esc under pointer lock sends no key). */
+  onUnlock: (() => void) | null = null;
   private mouseTarget: HTMLElement | null = null;
 
   constructor(private readonly onPauseKey: () => void) {}
@@ -64,9 +94,15 @@ export class InputController {
       return;
     }
     const control = CODE_TO_CONTROL.get(event.code);
-    if (!control) return;
+    const button = this.crewMode ? CODE_TO_CREW.get(event.code) : undefined;
+    if (!control && !button) return;
     this.padSteers = false;
     event.preventDefault(); // stops Space/arrows from scrolling or activating focused buttons
+    if (button) {
+      this.crewKeys.add(button);
+      if (!event.repeat) this.crewTaps.add(button);
+    }
+    if (!control) return;
     this.keys.add(control);
     if (!event.repeat) this.tap(control);
   };
@@ -74,7 +110,37 @@ export class InputController {
   private readonly onKeyUp = (event: KeyboardEvent) => {
     const control = CODE_TO_CONTROL.get(event.code);
     if (control) this.keys.delete(control);
+    const button = CODE_TO_CREW.get(event.code);
+    if (button) this.crewKeys.delete(button);
   };
+
+  private readonly onMouseMove = (event: MouseEvent) => {
+    // The mouse turns the camera while the page holds it, or while the right button drags.
+    if (!this.crewMode || !this.enabled || (!this.locked && !(event.buttons & 2))) return;
+    this.looked.yaw += event.movementX * MOUSE_LOOK;
+    this.looked.pitch += event.movementY * MOUSE_LOOK;
+  };
+
+  private readonly onLockChange = () => {
+    const was = this.locked;
+    this.locked = this.mouseTarget !== null && document.pointerLockElement === this.mouseTarget;
+    if (was && !this.locked && this.enabled) this.onUnlock?.();
+  };
+
+  /** Asks the browser for the mouse, so that it can turn the camera without leaving the window. */
+  private lockMouse() {
+    if (!this.crewMode || this.locked || this.lastPointerType !== 'mouse' || !this.mouseTarget?.requestPointerLock) return;
+    try {
+      void Promise.resolve(this.mouseTarget.requestPointerLock()).catch(() => {});
+    } catch {
+      // Not allowed here: the right button still drags the camera.
+    }
+  }
+
+  private unlockMouse() {
+    if (this.locked && typeof document !== 'undefined') document.exitPointerLock?.();
+    this.locked = false;
+  }
 
   private readonly onPointerDown = (event: PointerEvent) => {
     this.lastPointerType = event.pointerType;
@@ -86,6 +152,7 @@ export class InputController {
     const control = MOUSE_BINDINGS[event.button];
     if (!control) return;
     event.preventDefault();
+    if (event.button === 0) this.lockMouse();
     this.mousePointers.set(event.button, control);
     this.mouse.add(control);
     this.tap(control);
@@ -107,6 +174,8 @@ export class InputController {
     window.addEventListener('pointerdown', this.onPointerDown, true);
     this.mouseTarget.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    if (typeof document !== 'undefined') document.addEventListener('pointerlockchange', this.onLockChange);
     this.mouseTarget.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -117,6 +186,9 @@ export class InputController {
     }
     window.removeEventListener('pointerdown', this.onPointerDown, true);
     window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    if (typeof document !== 'undefined') document.removeEventListener('pointerlockchange', this.onLockChange);
+    this.unlockMouse();
     this.mouse.clear();
     this.mousePointers.clear();
   }
@@ -146,6 +218,93 @@ export class InputController {
     this.mouse.clear();
     this.mousePointers.clear();
     this.tapped.clear();
+    this.crewKeys.clear();
+    this.crewTouch.clear();
+    this.crewTaps.clear();
+    this.touchMove = { x: 0, y: 0 };
+    this.touchLook = { x: 0, y: 0 };
+    this.looked = { yaw: 0, pitch: 0 };
+  }
+
+  /* ---- a pirate on foot */
+
+  /** A button of the touch controls for the pirate. */
+  setCrewTouch(button: CrewButton, pressed: boolean) {
+    if (!this.enabled) return;
+    if (pressed) {
+      this.padSteers = false;
+      this.crewTouch.add(button);
+      this.crewTaps.add(button);
+    } else {
+      this.crewTouch.delete(button);
+    }
+  }
+
+  /** The stick of the touch controls, while a pirate is on foot: right and up, each -1 to 1. */
+  setTouchMove(x: number, y: number) {
+    this.touchMove = this.enabled ? { x, y } : { x: 0, y: 0 };
+  }
+
+  /** The stick of the touch controls while it aims a gun: how fast the camera turns, each -1 to 1. */
+  setTouchLook(x: number, y: number) {
+    this.touchLook = this.enabled ? { x, y } : { x: 0, y: 0 };
+  }
+
+  /** A finger dragged the camera round. */
+  addLook(yaw: number, pitch: number) {
+    if (!this.enabled) return;
+    this.looked.yaw += yaw;
+    this.looked.pitch += pitch;
+  }
+
+  /** Turn of the camera since the last frame; the sticks and keys add theirs for `dt` seconds. */
+  takeLook(dt: number): { yaw: number; pitch: number } {
+    const out = this.looked;
+    this.looked = { yaw: 0, pitch: 0 };
+    if (!this.enabled || !this.crewMode) return { yaw: 0, pitch: 0 };
+    const turn = (this.crewKeys.has('lookRight') ? 1 : 0) - (this.crewKeys.has('lookLeft') ? 1 : 0);
+    out.yaw += (turn * 2.4 + this.touchLook.x * 2.2) * dt;
+    out.pitch += this.touchLook.y * 1.2 * dt;
+    const pad = this.activeGamepad();
+    if (pad) {
+      const [x, y] = [this.readAxis(pad, 2), this.readAxis(pad, 3)];
+      if (Math.abs(x) > STICK_DEADZONE) out.yaw += x * 2.8 * dt;
+      if (Math.abs(y) > STICK_DEADZONE) out.pitch += y * 1.6 * dt;
+    }
+    return out;
+  }
+
+  /** What the hands tell the pirate in this step. Consumes the taps since the last read. */
+  readCrew(): CrewHands {
+    const none = { x: 0, y: 0, run: false, jump: false, use: false, act: false, swap: false, camera: false };
+    if (!this.enabled || !this.crewMode) return none;
+    const key = (b: CrewButton) => this.crewKeys.has(b) || this.crewTouch.has(b) || this.crewTaps.has(b);
+    let x = (key('right') ? 1 : 0) - (key('left') ? 1 : 0) + this.touchMove.x;
+    let y = (key('up') ? 1 : 0) - (key('down') ? 1 : 0) + this.touchMove.y;
+    const pad = this.activeGamepad();
+    const padNow = new Set<CrewButton>();
+    if (pad) {
+      const [px, py] = [this.readAxis(pad, 0), this.readAxis(pad, 1)];
+      if (Math.hypot(px, py) > STICK_DEADZONE) {
+        x += px;
+        y -= py;
+        this.padSteers = true;
+      }
+      for (const [button, indices] of Object.entries(CREW_PAD) as Array<[CrewButton, readonly number[]]>) {
+        if (indices.some((i) => !this.padStale.has(i) && (Boolean(pad.buttons[i]?.pressed) || (pad.buttons[i]?.value ?? 0) > TRIGGER_THRESHOLD))) padNow.add(button);
+      }
+    }
+    const long = Math.hypot(x, y);
+    if (long > 1) {
+      x /= long;
+      y /= long;
+    }
+    const held = (b: CrewButton) => key(b) || padNow.has(b);
+    const edge = (b: CrewButton) => this.crewTaps.has(b) || (padNow.has(b) && !this.crewPadPrev.has(b));
+    const hands: CrewHands = { x, y, run: held('run'), jump: held('jump'), use: held('use'), act: held('act') || this.mouse.has('fireFront'), swap: edge('swap'), camera: edge('camera') };
+    this.crewPadPrev = padNow;
+    this.crewTaps.clear();
+    return hands;
   }
 
   /** Pad buttons that are down now do nothing until they are let go and pressed again. */
@@ -204,8 +363,9 @@ export class InputController {
     const x = this.readAxis(pad, 0);
     const y = this.readAxis(pad, 1);
     for (const i of this.padStale) if (!pad.buttons[i]?.pressed) this.padStale.delete(i);
+    // On a voyage X is the context button, so it no longer fires the bow gun.
     const held = (control: Control) =>
-      GAMEPAD_BINDINGS[control].some((i) => !this.padStale.has(i) && (Boolean(pad.buttons[i]?.pressed) || (pad.buttons[i]?.value ?? 0) > TRIGGER_THRESHOLD));
+      GAMEPAD_BINDINGS[control].some((i) => !(this.crewMode && control === 'fireFront' && i === 2) && !this.padStale.has(i) && (Boolean(pad.buttons[i]?.pressed) || (pad.buttons[i]?.value ?? 0) > TRIGGER_THRESHOLD));
     return {
       forward: y < -STICK_DEADZONE || held('forward'),
       turnLeft: x < -STICK_DEADZONE || held('turnLeft'),

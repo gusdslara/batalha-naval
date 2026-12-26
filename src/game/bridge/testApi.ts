@@ -1,4 +1,5 @@
 import type { GameSession } from '../GameSession';
+import { placeOf } from '../simulation/crew';
 import { elapsedMs, remainingMs } from '../simulation/world';
 
 /**
@@ -16,6 +17,9 @@ export const START_MANUAL = TEST_MODE && params.has('manualClock');
  */
 export const PLAYER_HP_OVERRIDE = TEST_MODE && params.has('playerHp') ? Math.max(1, Number(params.get('playerHp')) || 0) : undefined;
 
+/** Pictures only (`?mates=N`): how many crewmates sail along, so that the whole cast can be photographed on one deck. */
+export const MATES_OVERRIDE = TEST_MODE && params.has('mates') ? Math.max(0, Math.min(7, Number(params.get('mates')) || 0)) : undefined;
+
 export interface TestApi {
   ready: boolean;
   getState: () => ReturnType<typeof snapshot> | null;
@@ -24,6 +28,10 @@ export interface TestApi {
   /** Advances and returns the new state in one call (fewer round trips for long scripted plays). */
   advanceAndGet: (ms: number) => ReturnType<typeof snapshot> | null;
   events: () => unknown[];
+  /** Pictures only: turns the deck camera (radians) and sets its distance (1 is the usual). Moves nobody. */
+  frameCrew: (dYaw: number, dPitch: number, zoom: number) => void;
+  /** A hit on the player's hull that no enemy fired: the tests of leaks need one at a known moment. */
+  strike: (amount: number) => void;
 }
 
 declare global {
@@ -92,6 +100,23 @@ function snapshot(session: GameSession) {
     playerOnScreen: session.toScreen(w.player.x, w.player.y),
     covered: session.store.getSnapshot().covered,
     stats: session.stats(),
+    /** A voyage: every pirate, where each stands on the sea chart, and what the player's one is doing. Null in a quick battle. */
+    crew: w.crew
+      ? {
+          seat: w.crew.seat,
+          hud: session.store.getSnapshot().crew,
+          hull: w.crew.decks.map((d) => ({ ship: d.shipId, water: round(d.water), holes: d.holes.map((h) => ({ id: h.id, x: h.x, z: h.z, open: h.open, work: round(h.work) })) })),
+          carry: w.crew.actors.filter((a) => a.carry).map((a) => a.id),
+          tasks: w.crew.actors.flatMap((a) => (a.task ? [{ actor: a.id, what: a.task.what }] : [])),
+          helm: w.crew.decks.map((d) => ({ ship: d.shipId, actor: d.helm })),
+          guns: w.crew.decks.flatMap((d) => d.guns.map((g) => ({ ship: d.shipId, post: g.post, actor: g.actor, yaw: round(g.yaw), cooldown: round(g.cooldown) }))),
+          actors: w.crew.actors.map((a) => {
+            const at = placeOf(w, a);
+            return { id: a.id, kind: a.kind, mode: a.mode, ship: a.ship, post: a.post, x: round(a.x), y: round(a.y), z: round(a.z), face: round(a.face), sea: { x: round(at.x), y: round(at.y), height: round(at.height) } };
+          }),
+          camera: session.camera(),
+        }
+      : null,
   };
 }
 
@@ -108,5 +133,7 @@ export function bindTestApi(session: GameSession | null) {
       return snapshot(session);
     },
     events: () => [...(session?.recentEvents() ?? [])],
+    frameCrew: (dYaw, dPitch, zoom) => session?.frameCrew(dYaw, dPitch, zoom),
+    strike: (amount) => session?.strike(amount),
   };
 }

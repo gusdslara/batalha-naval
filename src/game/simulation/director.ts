@@ -171,7 +171,7 @@ function boss(world: World) {
   const { director } = world;
   if (director.boss !== 'waiting') return;
   const { bossAt, bossWarningSec } = world.config.director;
-  const warnAt = stepsIn(world.config.sessionTimeSec * bossAt - bossWarningSec);
+  const warnAt = world.config.mode === 'adventure' ? director.bossTick : stepsIn(world.config.sessionTimeSec * bossAt - bossWarningSec);
   if (world.tick < warnAt) return;
   const point = findSpawnPoint(world, world.config.galleon.radius);
   if (!point) return;
@@ -201,6 +201,11 @@ function leash(world: World, dt: number) {
 export const mostAfloat = (config: World['config'], sec: number) => (config.spawn.afloat.findLast((step) => sec >= step.fromSec) ?? config.spawn.afloat[0]!).ships;
 
 export function updateDirector(world: World, dt: number) {
+  // A voyage has no last galleon: some minutes after one is gone the next is on its way.
+  if (world.config.mode === 'adventure' && world.director.boss === 'done') {
+    world.director.boss = 'waiting';
+    world.director.bossTick = world.tick + stepsIn(world.config.voyage.bossEverySec);
+  }
   leash(world, dt);
   arrive(world);
   boss(world);
