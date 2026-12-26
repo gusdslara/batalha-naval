@@ -1,5 +1,6 @@
 /** HUD and control icons from the provided UI pack, pressed out of clay after startup (see ui/clay/skins.ts). */
-import title from '../../assets/png/default/ui/menu/title_pirate_battle.png';
+/** Our own sign, photographed from the menu: the one in the pack carries another name. */
+import title from '../assets/title.webp';
 import iconHeart from '../../assets/png/default/ui/hud/icon_heart.png';
 import iconScore from '../../assets/png/default/ui/hud/icon_score.png';
 import iconTime from '../../assets/png/default/ui/hud/icon_time.png';

@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Pirate Battle is put together and why. The guiding rule: **the game runs in plain TypeScript, Three.js draws it, Svelte frames it** — each layer only talks to the next through narrow, explicit interfaces.
+This document explains how Batalha Naval is put together and why. The guiding rule: **the game runs in plain TypeScript, Three.js draws it, Svelte frames it** — each layer only talks to the next through narrow, explicit interfaces.
 
 ```mermaid
 flowchart LR

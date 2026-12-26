@@ -49,7 +49,7 @@
   <section class={`clay slap ${styles.panel}`} aria-labelledby="menu-title" {@attach molded('navy', 'panel')}>
     <div class={styles.brand}>
       <h1 id="menu-title" class={styles.title} {@attach focusHeading}>
-        <img src={icons.title} alt="Pirate Battle" width="384" height="128" />
+        <img src={icons.title} alt={i18n.t.meta.title} width="384" height="128" />
       </h1>
       <p class={styles.tagline}><Letters text={fmt(i18n.t.menu.ahoy, { name: captainLabel(appState.player.playerName) })} /></p>
       {#if appState.captainLog.matches > 0}

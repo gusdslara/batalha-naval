@@ -15,12 +15,12 @@ const RED = 0xc53f33;
 const CLEAR = 13;
 
 /** Wide and low (3:1), for landscape phones and narrow columns. */
-export const TITLE_WIDE: TitleLayout = { width: 420, height: 124, rows: [{ text: 'PIRATE BATTLE', y: 58, size: 41, spacing: 3 }] };
+export const TITLE_WIDE: TitleLayout = { width: 420, height: 124, rows: [{ text: 'BATALHA NAVAL', y: 58, size: 38, spacing: 2 }] };
 /** Two rows with much larger letters, for portrait and desktop menus. */
 export const TITLE_STACKED: TitleLayout = {
   width: 384,
   height: 200,
-  rows: [{ text: 'PIRATE', y: 62, size: 72, spacing: 7 }, { text: 'BATTLE', y: 129, size: 72, spacing: 6 }],
+  rows: [{ text: 'BATALHA', y: 61, size: 64, spacing: 4 }, { text: 'NAVAL', y: 128, size: 76, spacing: 7 }],
 };
 
 /** Needs the Fredoka font loaded. */
