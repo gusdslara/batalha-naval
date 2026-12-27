@@ -15,7 +15,7 @@ Ships, islands, sea, HUD and buttons are modelling clay, modelled in the browser
 - **Islands you can shoot to pieces**: a ball flies over the beach and stops at the hill. Palms fall, huts collapse, rocks crack, hills get holes and in the end a gap to fire through; some hide coins or a chest. Ships touch the shore that is drawn, bays included.
 - **A match that grows**: a dash that rams, coins and levels, ten upgrades you can see on the hull, crates, explosive barrels, a multiplier for sinkings in a row, three orders of the day, elites and a galleon. Feats and ranks stay between matches; power never does.
 - **Deterministic, headless simulation** (pure TypeScript, seeded PRNG, fixed 60 Hz step): identical results on 60/120/144 Hz screens and in tests.
-- **Real clay, not a filter**: a small Rust program compiled to WebAssembly (the *kiln*) models every piece as a 3D mesh with thumb dents and fingerprints. A warm lamp with real shadows lights the table, and a film stage adds lens, grain and flicker. No picture of a ship or island is downloaded.
+- **Real clay, not a filter**: a small Rust program compiled to WebAssembly (the *kiln*) models every piece as a 3D mesh with thumb dents and fingerprints, at two sizes: one for the table seen from above, one for the deck seen at the height of a pirate. A warm lamp with real shadows lights the table, and a film stage adds lens, grain and flicker. No picture of a ship or island is downloaded.
 - **WebGPU first, WebGL 2 as fallback** from the same scene code. Pixels per frame go down by themselves on machines that cannot keep up.
 - **Imperative renderer** owned outside Svelte; the UI updates only when a displayed value changes, never per frame.
 - **Keyboard, mouse, gamepad and multi-touch**, with a direction stick on touch screens: point where you want to sail. The touch controls appear only while fingers play; a key, a gamepad or a mouse puts them away.
@@ -226,6 +226,7 @@ src/
       crew/       The adventure: actors, deck plans, posts, mates, holes and water
     renderer/     Three.js: host, BattleRenderer and what it conducts (fleet, scenery, compass…), camera
       clay/       Studio (lamp, camera, sea), film stage, materials, models and the kit that holds them
+                  (builds.ts, sculpt.ts, cast.ts, pirates.ts: the measures, the bench and the eight puppets)
                   (puppet.ts and crewView.ts beside it: the armature, the animator and the deck camera)
     assets/       Models the clay of a match, with progress and retry
     input/        Keyboard, mouse, gamepad and direction stick → InputState

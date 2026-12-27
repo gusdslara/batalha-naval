@@ -212,7 +212,7 @@ fn add_part(
                     shut += weight * (1.0 - field(all.iter(), q, outlines) / step).clamp(0.0, 1.0);
                     total += weight;
                 }
-                let tint = color(own.iter().copied(), p, outlines, seed);
+                let tint = color(own.iter().copied(), p, outlines, seed, cell);
                 vertex[id(i, j, k)] = first + buried.len() as u32;
                 buried.push(
                     field(all.iter().filter(|op| op.part != part), p, outlines) < -BURIED * cell,
@@ -237,7 +237,10 @@ fn add_part(
                 for axis in 0..3 {
                     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
                     let c = [i, j, k];
-                    if c[u] == 0 || c[v] == 0 || (0..3).any(|a| c[a] < mine[a][0] || c[a] >= mine[a][1]) {
+                    if c[u] == 0
+                        || c[v] == 0
+                        || (0..3).any(|a| c[a] < mine[a][0] || c[a] >= mine[a][1])
+                    {
                         continue;
                     }
                     let mut next = c;

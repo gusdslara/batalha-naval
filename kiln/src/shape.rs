@@ -20,6 +20,8 @@ pub enum Mode {
 pub struct Op {
     kind: u8,
     pub mode: Mode,
+    /// A cut that dyes nothing around itself, a stain with a painted edge: for small, fine pieces.
+    sharp: bool,
     k: f32,
     pub part: usize,
     pos: V3,
@@ -165,6 +167,11 @@ impl Op {
             4 => [p[0] + p[1], p[1], p[2] + p[1]],
             5 => [p[1], p[3], p[1]],
             7 => [p[0] + p[1], p[1], p[2] + p[1]],
+            10 => {
+                let r = p[1].max(p[2]);
+                [p[0] + r, p[0] + r, r]
+            }
+            11 => [p[0] * p[4].max(1.0), p[1], p[2] * p[5].max(1.0)],
             _ => [p[0], p[1], p[2]],
         };
         let mut half = [0.0; 3];
@@ -174,10 +181,11 @@ impl Op {
         Op {
             kind,
             mode: match f[1] as u8 {
-                1 => Mode::Carve,
-                2 => Mode::Stain,
+                1 | 3 => Mode::Carve,
+                2 | 4 => Mode::Stain,
                 _ => Mode::Add,
             },
+            sharp: f[1] as u8 >= 3,
             k: f[2],
             part: f[3] as usize,
             pos: [f[4], f[5], f[6]],
@@ -254,6 +262,36 @@ impl Op {
             9 => outlines.sheets.get(e as usize).map_or(1.0e3, |sheet| {
                 extrude(sheet.over(l[0], l[2], a, c) - f, l[1], b, d)
             }),
+            // A coil bent into an arc: a = half its length, d = the angle it turns through; the ends curl towards +y.
+            10 => {
+                if d.abs() < 1.0e-3 {
+                    let x = l[0].clamp(-a, a);
+                    let t = if a > 0.0 { (x + a) / (2.0 * a) } else { 0.0 };
+                    return len([l[0] - x, l[1], l[2]]) - (b + (c - b) * t);
+                }
+                let radius = 2.0 * a / d.abs();
+                let s = d.signum();
+                let half = d.abs() * 0.5;
+                let at = l[0].atan2(radius - s * l[1]).clamp(-half, half);
+                let t = at / (2.0 * half) + 0.5;
+                let near = [radius * at.sin(), s * radius * (1.0 - at.cos())];
+                len([l[0] - near[0], l[1] - near[1], l[2]]) - (b + (c - b) * t)
+            }
+            // A rounded block that gets wider or narrower towards the top: e and f are its width and depth there, as shares of the bottom.
+            11 => {
+                let t = (l[1] / b).clamp(-1.0, 1.0) * 0.5 + 0.5;
+                let (sx, sz) = (1.0 + (e - 1.0) * t, 1.0 + (f - 1.0) * t);
+                let q = [
+                    l[0].abs() - a * sx + d,
+                    l[1].abs() - b + d,
+                    l[2].abs() - c * sz + d,
+                ];
+                let out = len([q[0].max(0.0), q[1].max(0.0), q[2].max(0.0)])
+                    + q[0].max(q[1]).max(q[2]).min(0.0)
+                    - d;
+                let lean = (a * (e - 1.0).abs()).max(c * (f - 1.0).abs()) / (2.0 * b);
+                out / (1.0 + lean * lean).sqrt()
+            }
             _ => 1.0e3,
         }
     }
@@ -299,8 +337,17 @@ pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines) 
     d
 }
 
-/// Which clay shows at a surface point: seams between pieces stay crisp.
-pub fn color<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines, seed: u32) -> V3 {
+/// Which clay shows at a surface point: seams between pieces stay crisp. `cell` is the size of the
+/// mesh: on small, fine pieces a cut dyes less around itself and a stain has a finer edge.
+pub fn color<'a>(
+    ops: impl Iterator<Item = &'a Op>,
+    m: V3,
+    outlines: &Outlines,
+    seed: u32,
+    cell: f32,
+) -> V3 {
+    let reach = (cell * 1.2).min(0.6);
+    let fine = (cell * 2.0).min(1.0);
     let mut nearest = 1.0e3_f32;
     let mut out = [1.0, 1.0, 1.0];
     for op in ops {
@@ -313,13 +360,20 @@ pub fn color<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines, 
                 }
             }
             Mode::Carve => {
-                if s < 0.6 {
+                if s < if op.sharp { reach * 0.25 } else { reach } {
                     out = op.color;
                 }
             }
             Mode::Stain => {
-                let ragged = s + 1.5 * noise3(m[0] / 6.0, m[1] / 6.0, m[2] / 6.0, seed ^ 91);
-                let t = (0.5 - ragged / 2.0).clamp(0.0, 1.0) * op.k.clamp(0.0, 1.0);
+                let (fine, rough) = if op.sharp {
+                    (fine * 0.4, 0.3)
+                } else {
+                    (fine, 1.5)
+                };
+                let wave = 6.0 * fine;
+                let ragged =
+                    s + rough * fine * noise3(m[0] / wave, m[1] / wave, m[2] / wave, seed ^ 91);
+                let t = (0.5 - ragged / (2.0 * fine)).clamp(0.0, 1.0) * op.k.clamp(0.0, 1.0);
                 for i in 0..3 {
                     out[i] += (op.color[i] - out[i]) * t;
                 }

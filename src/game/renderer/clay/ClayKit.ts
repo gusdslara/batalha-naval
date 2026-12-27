@@ -7,11 +7,11 @@ import { formOf, type Form } from '../../simulation/landform';
 import type { Crater } from '../../simulation/terrain';
 import { fontReady, glyphModel, glyphOutline, GLYPHS } from './glyphs';
 import { KilnPool } from './KilnPool';
-import { propMaterial, seaMaterial, SKIN_SIZE, skinTexture } from './material';
+import { clayMaterial, PUPPET_SKIN, seaMaterial, SKIN_SIZE, skinTexture } from './material';
 import { tileModel, tilesOf, type Tile } from './islands';
 import { LANDMARKS, type LandmarkName } from './landmarks';
 import { SMALL, type SmallName } from './models';
-import { FIGURE_COUNT, FIGURES, type FigureName } from './pirates';
+import { bends, FIGURE_COUNT, FIGURES, hasCoarse, waits, type FigureName } from './pirates';
 import { shipModel, type DamageStage } from './ships';
 import { Pieces } from './Pieces';
 import { quality } from './quality';
@@ -61,12 +61,20 @@ export class ClayKit {
   private readonly farFigures = new Map<FigureName, Pieces>();
   /** The same clay with finer prints: puppets are small, and the camera comes close. */
   private fineClay: Material | null = null;
+  /** And the same for limbs, which bend at their joints. */
+  private bentClay: Material | null = null;
   private readonly glyphs = new Map<string, Glyph>();
   private readonly islands = new Map<string, Ground>();
   private readonly pending = new Map<string, Promise<Ground>>();
   /** Tiles that shots have changed; they belong to one match. */
   private readonly broken = new Set<Pieces>();
   private readonly tasks: Array<() => Promise<void>>;
+  /** What nobody has to wait for: the faces with their mouths open, baked once everything else is. */
+  private readonly later: Array<() => Promise<void>>;
+  private resting: Promise<void> | null = null;
+  private thumbing: Promise<void> | null = null;
+  /** Asks for the skin at the size of a thumb, once; after a failure the next call asks again. */
+  private press: () => Promise<void> = () => Promise.resolve();
   private readonly total: number;
   private props: Material | null = null;
   seaMaterial: Material | null = null;
@@ -82,6 +90,12 @@ export class ClayKit {
     const ship = (kind: ShipKind, stage: DamageStage) => async () => {
       this.ships.set(`${kind}${stage}`, await this.bake(`${kind}${stage}`, shipModel(kind, stage, g), kind === 'player' ? 1 : kind === 'galleon' ? 2 : FLEET, SHIP_KINDS.indexOf(kind) + 3, FLOOR.sea));
     };
+    const names = Object.keys(FIGURES) as FigureName[];
+    const figure = (name: FigureName, i: number) => async () => {
+      const mesh = await this.pool.model({ ...FIGURES[name](Math.max(1, g * 0.62)).recipe(), floor: FLOOR.none, seed: 140 + i });
+      this.figures.set(name, this.add(name, mesh, FIGURE_COUNT[name] ?? 12, name !== 'cloud', name === 'cloud' ? this.props! : bends(name) ? this.bentClay! : this.fineClay!, bends(name)));
+    };
+    this.later = names.flatMap((name, i) => (waits(name) ? [figure(name, i)] : []));
     // What a match needs first comes first; wrecks and digits can wait a moment.
     this.tasks = [
       ...(Object.keys(LANDMARKS) as LandmarkName[]).map((name, i) => async () => void this.landmarks.set(name, await this.bake(name, LANDMARKS[name](g), STANDING[name] ?? 24, 60 + i, -3))),
@@ -91,13 +105,10 @@ export class ClayKit {
         const model = SMALL[name](name === 'ball' ? Math.max(1.15, g * 0.8) : Math.max(1, g * 0.75));
         this.small.set(name, await this.bake(name, model, COUNT[name] ?? 24, 20 + i, FLOOR.none, !SIGNS.includes(name)));
       }),
-      ...(Object.keys(FIGURES) as FigureName[]).map((name, i) => async () => {
-        const mesh = await this.pool.model({ ...FIGURES[name](Math.max(1, g * 0.62)).recipe(), floor: FLOOR.none, seed: 140 + i });
-        this.figures.set(name, this.add(name, mesh, FIGURE_COUNT[name] ?? 12, name !== 'cloud', name === 'cloud' ? this.props! : this.fineClay!));
-      }),
-      ...(Object.keys(FIGURES) as FigureName[]).filter((name) => /^(head|torso|hat)_|^(limb|bone|hand|boot)$/.test(name)).map((name, i) => async () => {
+      ...names.flatMap((name, i) => (waits(name) ? [] : [figure(name, i)])),
+      ...names.filter(hasCoarse).map((name, i) => async () => {
         const mesh = await this.pool.model({ ...FIGURES[name](Math.max(2.6, g * 1.7)).recipe(), floor: FLOOR.none, seed: 140 + i });
-        this.farFigures.set(name, this.add(`far_${name}`, mesh, FIGURE_COUNT[name] ?? 12, true, this.fineClay!));
+        this.farFigures.set(name, this.add(`far_${name}`, mesh, FIGURE_COUNT[name] ?? 12, true, bends(name) ? this.bentClay! : this.fineClay!, bends(name)));
       }),
       ...[...GLYPHS].map((char) => async () => {
         await fontReady();
@@ -117,13 +128,13 @@ export class ClayKit {
     return this.add(name, await this.pool.model({ ...model.recipe(), floor, seed }), count, shadow);
   }
 
-  private add(name: string, mesh: ClayMesh, count: number, shadow = true, clay: Material = this.props!) {
+  private add(name: string, mesh: ClayMesh, count: number, shadow = true, clay: Material = this.props!, bends = false) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(mesh.position, 3));
     geometry.setAttribute('normal', new BufferAttribute(mesh.normal, 3));
     geometry.setAttribute('color', new BufferAttribute(mesh.color, 4));
     geometry.setIndex(new BufferAttribute(mesh.index, 1));
-    const pieces = new Pieces(geometry, clay, count, { shadow, name });
+    const pieces = new Pieces(geometry, clay, count, { shadow, name, bends });
     this.group.add(pieces.mesh);
     return pieces;
   }
@@ -135,9 +146,27 @@ export class ClayKit {
     this.making ??= (async () => {
       const [printed, plain] = await Promise.all([this.pool.skin(SKIN_SIZE, 11, 3), this.pool.skin(SKIN_SIZE, 29, 0)]);
       const print = skinTexture(printed);
+      // The fine marks are four times the picture: the sea is not kept waiting for them. Until they come the clay is smooth.
+      const smooth = new Uint8Array(PUPPET_SKIN.size * PUPPET_SKIN.size * 4).fill(128);
+      const thumb = skinTexture(smooth, PUPPET_SKIN.size);
+      this.press = () =>
+        (this.thumbing ??= this.pool.skin(PUPPET_SKIN.size, PUPPET_SKIN.seed, PUPPET_SKIN.prints).then(
+          (pixels) => {
+            smooth.set(pixels);
+            thumb.needsUpdate = true;
+            this.tell();
+          },
+          (error: unknown) => {
+            // Smooth clay is still clay; the next time the kiln is asked to finish, it tries again.
+            console.warn('The fine marks could not be pressed.', error);
+            this.thumbing = null;
+          },
+        ));
+      void this.press();
       this.seaMaterial = seaMaterial(skinTexture(plain), print);
-      this.props = propMaterial(print);
-      this.fineClay = propMaterial(print, 34);
+      this.props = clayMaterial({ wide: { skin: print, print: 150 }, thumb });
+      this.fineClay = clayMaterial({ thumb });
+      this.bentClay = clayMaterial({ thumb, bends: true });
       this.tick();
     })().finally(() => (this.making = null));
     return this.making;
@@ -166,12 +195,14 @@ export class ClayKit {
       };
       const lanes = await Promise.allSettled(Array.from({ length: this.pool.size }, lane));
       const failure = lanes.find((l) => l.status === 'rejected');
-      if (failure) throw failure.reason;
+      // A lane that was waiting for a slow piece when the others failed goes on and may have baked everything since:
+      // then nothing is missing, and an old failure must not spoil the try that mended it.
+      if (failure && this.tasks.length > 0) throw failure.reason;
     })().finally(() => (this.baking = null));
     return this.baking;
   }
 
-  /** Resolves when every model is ready. */
+  /** Resolves when every model a match needs is ready. The faces that wait are baked after that, in the background. */
   async finish(progress: (ratio: number) => void = () => {}) {
     this.watchers.add(progress);
     try {
@@ -180,6 +211,27 @@ export class ClayKit {
     } finally {
       this.watchers.delete(progress);
     }
+    void this.settle().catch(() => {});
+  }
+
+  /** Resolves when nothing at all is left in the kiln: for pictures that have to come out the same every time. */
+  async settle() {
+    while (this.done < this.total) await this.start();
+    this.resting ??= (async () => {
+      const lane = async () => {
+        for (let task = this.later.shift(); task; task = this.later.shift()) {
+          try {
+            await task();
+          } catch (error) {
+            // A pirate without this face keeps its mouth shut.
+            console.warn('A face could not be modelled.', error);
+          }
+        }
+        this.tell();
+      };
+      await Promise.all(Array.from({ length: this.pool.size }, lane));
+    })();
+    await Promise.all([this.resting, this.press()]);
   }
 
   /* --------------------------------------------------------------- pieces */

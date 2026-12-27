@@ -328,6 +328,8 @@ interface Glide {
   t: number;
 }
 const GLIDE = 0.42;
+/** How many puppets are shown as their finely modelled copy: the ones nearest the lens. */
+const NEAR_PUPPETS = 2;
 /** The ways of being somewhere that begin or end with a pirate set down in another place (a seat in the canoe, a post, a rope). */
 const SET_DOWN: ReadonlySet<Actor['mode']> = new Set(['row', 'cross', 'post', 'climb']);
 /** True when a pirate has just changed deck, or begun or ended one of those: whatever its place did then, however little, is a cut. */
@@ -1040,6 +1042,18 @@ zoom = 1;
         if (chest.dug > 0.15) kit.figure('chest')?.put({ x: chest.x, y: chest.height - 2.6 * (1 - chest.dug), z: chest.y, q: mul(yaw(chest.id * 1.3), roll(0.25 * (1 - chest.dug))), hand: chest.id, boil: 0.2 });
       } else kit.figure('chest')?.put({ x: chest.x, y: chest.height, z: chest.y, turn: chest.id * 1.3, hand: chest.id, boil: 0.2, glow: still ? 0 : 0.06 + Math.sin(beat * 0.5) * 0.04 });
     }
+    // The two the lens is nearest to are the finely modelled copies; the rest of the deck gets the lighter ones.
+    const nearest = this.low < 0.5 ? [] : crew.actors
+      .filter((a) => a.mode !== 'away')
+      .map((a) => {
+        const ship = a.ship ? shipOf(world, a.ship) : null;
+        const frame = ship ? berth(ship.id) : SEA;
+        const spot = frame ? place(frame, CrewView.spot(a, alpha).at) : null;
+        return { id: a.id, far: spot ? Math.hypot(spot[0] - this.eye[0], spot[1] - this.eye[1], spot[2] - this.eye[2]) - (a.id === crew.seat ? 1e3 : 0) : Infinity };
+      })
+      .sort((x, y) => x.far - y.far)
+      .slice(0, NEAR_PUPPETS)
+      .map((x) => x.id);
     for (const a of crew.actors) {
       const act = this.acts.get(a.id);
       if (act && a.mode === 'away') act.last = null;
@@ -1061,7 +1075,7 @@ zoom = 1;
       const b = BUILDS[a.kind];
       let { at, face } = CrewView.spot(a, alpha);
       let pose = act.shown;
-      const extras: Extras = { far, hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
+      const extras: Extras = { far, coarse: !nearest.includes(a.id), foe: a.team !== 0, fists: act.clip === 'rope' || act.clip === 'swing' || act.clip === 'climb', hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
       const arm = (b.upper + b.fore) * 0.86;
       if (a.mode === 'swim') at = [at[0], SWIM_LEVEL + (still ? 0 : Math.sin(act.beats * 0.7) * 0.25), at[2]];
       if (act.clip === 'walk') {
@@ -1084,6 +1098,10 @@ zoom = 1;
         const hold = clamp(turned * 0.6, -0.7, 0.7);
         extras.gripL = toPuppet(spoke(-1.05 + hold));
         extras.gripR = toPuppet(spoke(1.05 + hold));
+        // A handle of the wheel points away from its hub.
+        const handle = (angle: number): V3 => [0, Math.cos(angle), Math.sin(angle)];
+        extras.holdL = handle(-1.05 + hold);
+        extras.holdR = handle(1.05 + hold);
       } else if (post && plan && post.kind === 'gun') {
         // Behind the gun wherever it points, both hands on its tail.
         const gun = deck ? gunAt(deck, a.post) : null;
@@ -1096,6 +1114,7 @@ zoom = 1;
         const toPuppet = (v: V3): V3 => rotate(conj(yaw(face)), sub(v, at));
         extras.gripL = toPuppet(add(tail, rotate(yaw(aim), [0.2, 0, -0.35])));
         extras.gripR = toPuppet(add(tail, rotate(yaw(aim), [-0.1, 0, 0.35])));
+        extras.holdL = extras.holdR = [1, 0.1, 0];
       }
       // What the hands hold: a hammer over a hole, or a bucket on its way.
       let tool: { piece: 'bucket' | 'hammer' | 'paddle' | 'chest'; at: V3; q: Quat; full: boolean } | null = null;
@@ -1110,6 +1129,7 @@ zoom = 1;
         extras.gripR = head;
         extras.gripL = [Math.min(2.7, reachOut * 0.85), 0.6, -0.9];
         tool = { piece: 'hammer', at: head, q: mul(roll(-up * 0.5), pitch(0.5 - up * 2.3)), full: false };
+        extras.holdR = rotate(tool.q, [1, 0, 0]);
       } else if (a.mode === 'walk' && (a.carry || a.task?.what === 'scoop' || a.task?.what === 'throw')) {
         let at: V3 = [b.shoulder[0] + reachOut * 0.62, chest + 0.6, 0];
         let q: Quat = IDENTITY;
@@ -1127,6 +1147,7 @@ zoom = 1;
         }
         extras.gripL = add(at, rotate(q, [0, 0, -1.05]));
         extras.gripR = add(at, rotate(q, [0, 0, 1.05]));
+        extras.holdL = extras.holdR = rotate(q, [1, 0, 0]);
         tool = { piece: 'bucket', at, q, full };
       }
       if (a.mode === 'row') {
@@ -1137,12 +1158,14 @@ zoom = 1;
         const shaft = unit(sub(blade, grip));
         const low = add(grip, [shaft[0] * 2.7, shaft[1] * 2.7, shaft[2] * 2.7]);
         [extras.gripL, extras.gripR] = side > 0 ? [grip, low] : [low, grip];
+        extras.holdL = extras.holdR = shaft;
         tool = { piece: 'paddle', at: grip, q: along([-shaft[0], -shaft[1], -shaft[2]]), full: false };
       } else if (a.task?.what === 'lift' && a.mode === 'walk') {
         const up = ease(clamp((act.work - 0.36) / 0.24, 0, 1));
         const spot: V3 = [2.3 - 3.9 * up, up * (b.hip + b.torso * 0.5), 0];
         extras.gripL = add(spot, [0, 1.2, -1.5]);
         extras.gripR = add(spot, [0, 1.2, 1.5]);
+        extras.holdL = extras.holdR = [1, 0, 0];
         tool = { piece: 'chest', at: spot, q: pitch(-up * 0.35), full: false };
       } else if (a.haul && a.mode !== 'post') {
         // On the back, held by its ends over the shoulders, and it rides every step.
@@ -1150,12 +1173,18 @@ zoom = 1;
         const spot: V3 = [-1.75, b.hip + b.torso * 0.42 - ride, 0];
         extras.gripL = add(spot, [1.1, 1.9, -1.55]);
         extras.gripR = add(spot, [1.1, 1.9, 1.55]);
+        extras.holdL = extras.holdR = [1, 0, 0];
         tool = { piece: 'chest', at: spot, q: pitch(-0.35), full: false };
       }
       // Steel and powder.
       const more: { piece: FigureName; at: V3; q: Quat }[] = [];
       const fight = world.config.crew.fight;
-      const point = (v: V3) => along(unit(v));
+      // Whatever has a handle lies in the right fist along the way it points.
+      const point = (v: V3, left = false) => {
+        if (left) extras.holdL = unit(v);
+        else extras.holdR = unit(v);
+        return along(unit(v));
+      };
       if ((a.mode === 'walk' || a.mode === 'air') && !tool && !a.task && !a.haul && !a.carry) {
         const shoulderY = b.hip + b.shoulder[1];
         if (a.draw > 0) {
@@ -1183,7 +1212,7 @@ zoom = 1;
           const muzzle: V3 = [1.2, chest + 1.2, -0.5];
           extras.gripL = add(muzzle, [0, -1.9, 0]);
           extras.gripR = add(muzzle, [0, 2.2 + ram * 1.1, 0]);
-          more.push({ piece: 'pistol', at: extras.gripL, q: point([0.05, 1, 0]) }, { piece: 'ramrod', at: extras.gripR, q: point([0, -1, 0]) });
+          more.push({ piece: 'pistol', at: extras.gripL, q: point([0.05, 1, 0], true) }, { piece: 'ramrod', at: extras.gripR, q: point([0, -1, 0]) });
         } else if (act.armed > 0 && a.stun <= 0) {
           // Carried low, point to the planks, until there is nobody left to fight.
           const swingBy = act.clip === 'walk' ? Math.sin(act.held * TAU) * 0.5 : 0;
@@ -1192,7 +1221,8 @@ zoom = 1;
           more.push({ piece: 'cutlass', at: grip, q: point([0.7, -0.55, 0.25]) });
         } else if (a.stun > 0 && act.armed > 0) more.push({ piece: 'cutlass', at: [0.6, b.hip - 0.3, b.shoulder[2] + 1.1], q: point([0.3, -0.9, 0.3]) });
       }
-      if (a.team !== 0) extras.tint = 0xb9c99b;
+      // Boarders have not seen soap since they were pressed; the guards have not seen anything.
+      if (a.team !== 0 && a.kind !== 'skeleton') extras.tint = 0xc3ccb4;
       if (act.hurt > 0) extras.glow = 0.55;
       // Small things the hand that set it down did not mean.
       const nudge = hand * jitter(act.beats, a.id) * 0.02;

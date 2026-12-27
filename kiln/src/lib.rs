@@ -94,10 +94,11 @@ pub extern "C" fn model(parts: usize, ops: usize, floor: f32, seed: u32) {
 }
 
 /// Result 4: the tile, `n` by `n` pixels. Kept as the skin of later reliefs.
+/// The low byte of `prints` counts the fingerprints, the next one names the style (see `detail::bake`).
 #[unsafe(no_mangle)]
 pub extern "C" fn skin(n: usize, seed: u32, prints: usize) {
     with(|b| {
-        b.skin = detail::bake(n, seed, prints);
+        b.skin = detail::bake(n, seed, prints & 0xff, prints >> 8);
         b.skin_size = n;
     });
 }
@@ -271,10 +272,201 @@ mod tests {
         assert_eq!(w.union(&e).count(), near(&whole).len());
     }
 
+    const BALL: f32 = 0.0;
+    const BOX: f32 = 1.0;
+
+    /// One op of a kind with its six numbers, at the origin, in a colour.
+    fn op(kind: f32, mode: f32, p: [f32; 6], colour: [f32; 3]) -> shape::Op {
+        let mut f = [0.0; shape::STRIDE];
+        // Clay is pressed on with a small blend; a stain is laid on at full strength.
+        (f[0], f[1], f[2], f[10]) = (
+            kind,
+            mode,
+            if mode == 2.0 || mode == 4.0 {
+                1.0
+            } else {
+                0.05
+            },
+            1.0,
+        );
+        f[11..17].copy_from_slice(&p);
+        f[17..20].copy_from_slice(&colour);
+        shape::Op::read(&f)
+    }
+
+    fn open_edges(mesh: &mesh::Mesh) -> usize {
+        let mut edges = std::collections::HashMap::new();
+        for t in mesh.index.as_chunks::<3>().0 {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+            }
+        }
+        edges.values().filter(|&&n| n != 2).count()
+    }
+
+    fn reach(mesh: &mesh::Mesh, axis: usize) -> (f32, f32) {
+        mesh.position
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(low, high), p| {
+                (low.min(p[axis]), high.max(p[axis]))
+            })
+    }
+
+    #[test]
+    fn a_bent_coil_and_a_tapered_block_are_closed_and_as_large_as_asked() {
+        let bake = |ops: &[shape::Op]| {
+            mesh::bake(
+                ops,
+                &[0.2, 0.0, 1.0],
+                mesh::Frame {
+                    floor: -1.0e3,
+                    clip: None,
+                },
+                1,
+                &shape::Outlines::default(),
+            )
+        };
+        // A coil four long and one thick, bent through a right angle: its ends curl up.
+        let bow = bake(&[op(
+            10.0,
+            0.0,
+            [2.0, 0.5, 0.5, std::f32::consts::FRAC_PI_2, 0.0, 0.0],
+            [1.0; 3],
+        )]);
+        assert!(bow.index.len() > 600);
+        assert_eq!(open_edges(&bow), 0);
+        let (x, y, z) = (reach(&bow, 0), reach(&bow, 1), reach(&bow, 2));
+        assert!(
+            (z.0 + 0.5).abs() < 0.08 && (z.1 - 0.5).abs() < 0.08,
+            "thickness {z:?}"
+        );
+        assert!(
+            x.1 - x.0 < 4.6 && x.1 - x.0 > 3.9,
+            "bent, it is shorter than it is long: {x:?}"
+        );
+        assert!(y.1 > 1.0 && y.0 < -0.4, "the ends rise: {y:?}");
+        // Straight, it is the coil it was rolled as.
+        let straight = bake(&[op(10.0, 0.0, [2.0, 0.5, 0.5, 0.0, 0.0, 0.0], [1.0; 3])]);
+        let x = reach(&straight, 0);
+        assert!((x.1 - x.0 - 5.0).abs() < 0.15, "{x:?}");
+
+        // A block two wide at the bottom and half as wide at the top.
+        let taper = bake(&[op(11.0, 0.0, [1.0, 1.0, 1.0, 0.1, 0.5, 0.5], [1.0; 3])]);
+        assert_eq!(open_edges(&taper), 0);
+        let wide_at = |from: f32, to: f32| {
+            taper
+                .position
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|p| p[1] > from && p[1] < to)
+                .fold(0.0f32, |w, p| w.max(p[0].abs()))
+        };
+        assert!(
+            (wide_at(-0.9, -0.7) - 1.0).abs() < 0.12,
+            "bottom {}",
+            wide_at(-0.9, -0.7)
+        );
+        assert!(
+            (wide_at(0.7, 0.9) - 0.55).abs() < 0.12,
+            "top {}",
+            wide_at(0.7, 0.9)
+        );
+    }
+
+    #[test]
+    fn a_line_cut_with_a_tool_is_sharp_and_paint_stays_where_it_was_put() {
+        let red = [1.0, 0.0, 0.0];
+        let bake = |mode: f32| {
+            let ball = op(BALL, 0.0, [4.0, 4.0, 4.0, 0.0, 0.0, 0.0], [1.0; 3]);
+            // A band round the waist of the ball, 1.2 units high.
+            let band = op(BOX, mode, [6.0, 0.6, 6.0, 0.0, 0.0, 0.0], red);
+            mesh::bake(
+                &[ball, band],
+                &[0.25, 0.0, 1.0],
+                mesh::Frame {
+                    floor: -1.0e3,
+                    clip: None,
+                },
+                1,
+                &shape::Outlines::default(),
+            )
+        };
+        // How far from the band the clay still has some of its colour.
+        let bleed = |m: &mesh::Mesh| {
+            m.position
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .zip(m.color.as_chunks::<4>().0)
+                .filter(|(_, c)| c[1] < 0.5)
+                .fold(0.0f32, |far, (p, _)| far.max(p[1].abs()))
+        };
+        let (stain, paint) = (bake(2.0), bake(4.0));
+        assert_eq!(stain.index.len(), paint.index.len(), "paint moves no clay");
+        assert!(bleed(&paint) > 0.0, "the band is painted");
+        assert!(
+            bleed(&paint) <= bleed(&stain),
+            "{} against {}",
+            bleed(&paint),
+            bleed(&stain)
+        );
+        assert!(bleed(&paint) < 0.85, "{}", bleed(&paint));
+        // Cut, the same band is a groove; its dye stays nearer to it than that of a carved one.
+        let (carve, cut) = (bake(1.0), bake(3.0));
+        assert_eq!(open_edges(&cut), 0);
+        assert!(reach(&cut, 1).1 > 3.8);
+        assert!(
+            bleed(&cut) <= bleed(&carve),
+            "{} against {}",
+            bleed(&cut),
+            bleed(&carve)
+        );
+    }
+
+    #[test]
+    fn the_skin_of_a_puppet_has_no_seam_and_marks_all_over() {
+        let n = 256;
+        let tile = detail::bake(n, 47, 11, 1);
+        assert_eq!(tile.len(), n * n * 4);
+        for channel in [0, 1, 2] {
+            let step = |a: usize, b: usize| {
+                (tile[a * 4 + channel] as i32 - tile[b * 4 + channel] as i32).abs()
+            };
+            let inside = (0..n)
+                .map(|y| step(y * n + 100, y * n + 101))
+                .max()
+                .unwrap();
+            let across = (0..n).map(|y| step(y * n + n - 1, y * n)).max().unwrap();
+            let down = (0..n).map(|x| step((n - 1) * n + x, x)).max().unwrap();
+            assert!(
+                across <= inside * 3 + 14,
+                "channel {channel}: {across} against {inside}"
+            );
+            assert!(
+                down <= inside * 3 + 14,
+                "channel {channel}: {down} against {inside}"
+            );
+        }
+        // No quarter of the tile is left smooth: wherever a hand is laid, there is a mark under it.
+        for (qx, qy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let heights: Vec<u8> = (0..n / 2)
+                .flat_map(|y| (0..n / 2).map(move |x| (x, y)))
+                .map(|(x, y)| tile[((qy * n / 2 + y) * n + qx * n / 2 + x) * 4 + 2])
+                .collect();
+            let (low, high) = (heights.iter().min().unwrap(), heights.iter().max().unwrap());
+            assert!(high - low > 30, "quarter {qx},{qy}: {low} to {high}");
+        }
+        // And it is another tile than the one of the table.
+        assert_ne!(tile, detail::bake(n, 47, 11, 0));
+    }
+
     #[test]
     fn the_skin_has_no_seam() {
         let n = 128;
-        let tile = detail::bake(n, 5, 3);
+        let tile = detail::bake(n, 5, 3, 0);
         let step = |a: usize, b: usize| (tile[a * 4 + 2] as i32 - tile[b * 4 + 2] as i32).abs();
         let inside = (0..n).map(|y| step(y * n + 40, y * n + 41)).max().unwrap();
         let across = (0..n).map(|y| step(y * n + n - 1, y * n)).max().unwrap();

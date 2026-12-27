@@ -1,6 +1,8 @@
 import type { PirateKind } from '../simulation/crew/types';
 import type { ClayKit } from './clay/ClayKit';
-import { BUILDS, LIMB, type Build, type FigureName } from './clay/pirates';
+import type { Bend } from './clay/Pieces';
+import { ANKLE, BUILDS, GIVE, PALM, type Build } from './clay/builds';
+import { FIGURES, type FigureName } from './clay/pirates';
 
 /**
  * The armature inside every pirate. A pose says where the hips are, how the spine bends and where
@@ -135,11 +137,44 @@ function reachFor(root: V3, goal: V3, first: number, second: number, pole: V3): 
   return { mid: add(add(root, scale(dir, a)), scale(side, h)), end: add(root, scale(dir, far)) };
 }
 
+/** The turn that carries x to `front` and y to `up`; both of length one and square to each other. */
+export function frame(front: V3, up: V3): Quat {
+  const side = cross(front, up);
+  const [m00, m10, m20, m01, m11, m21, m02, m12, m22] = [front[0], front[1], front[2], up[0], up[1], up[2], side[0], side[1], side[2]];
+  const trace = m00 + m11 + m22;
+  if (trace > 0) {
+    const s = Math.sqrt(trace + 1) * 2;
+    return [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, s / 4];
+  }
+  if (m00 > m11 && m00 > m22) {
+    const s = Math.sqrt(1 + m00 - m11 - m22) * 2;
+    return [s / 4, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s];
+  }
+  if (m11 > m22) {
+    const s = Math.sqrt(1 + m11 - m00 - m22) * 2;
+    return [(m01 + m10) / s, s / 4, (m12 + m21) / s, (m02 - m20) / s];
+  }
+  const s = Math.sqrt(1 + m22 - m00 - m11) * 2;
+  return [(m02 + m20) / s, (m12 + m21) / s, s / 4, (m10 - m01) / s];
+}
+/** What is left of `v` square to `axis` (of length one), made one long; `spare` when nothing is left. */
+function square(v: V3, axis: V3, spare: V3): V3 {
+  const rest = sub(v, scale(axis, dot(v, axis)));
+  if (length(rest) > 0.05) return unit(rest);
+  const other = sub(spare, scale(axis, dot(spare, axis)));
+  return length(other) > 0.05 ? unit(other) : unit(cross(axis, [axis[1], axis[2], axis[0]]));
+}
+
 /** What the hands hold on to, and what trails behind: things a pose cannot know. */
 export interface Extras {
-  /** Places for the hands in the puppet's frame; they win over the pose. */
+  /** Places for the hands in the puppet's frame; they win over the pose. A hand that has a place closes round it. */
   gripL?: V3 | null;
   gripR?: V3 | null;
+  /** The way the handle in that fist runs, towards the thumb, in the puppet's frame: the blade of a cutlass, the shaft of a paddle. Across the body when left out. */
+  holdL?: V3;
+  holdR?: V3;
+  /** Both hands are closed although nothing gives them a place: they are round a rope. */
+  fists?: boolean;
   /** Lift of the hat off the head, and the swing of whatever hangs behind (radians). */
   hat?: number;
   swing?: number;
@@ -150,8 +185,12 @@ export interface Extras {
   hand?: number;
   /** How much the clay boils between takes. */
   boil?: number;
-  /** Seen from over the table: coarse body, head and hat, and none of the small pieces. */
+  /** Not one of the two the lens is nearest to: the lighter copy of every piece. */
+  coarse?: boolean;
+  /** Seen from over the table: the lighter copies, and none of the small pieces. */
   far?: boolean;
+  /** Not of our crew: a boarder wears a black rag over the nose, a guard has embers for eyes. */
+  foe?: boolean;
 }
 
 const tinted = (tint: number | undefined, colour: number) => {
@@ -160,86 +199,155 @@ const tinted = (tint: number | undefined, colour: number) => {
   return ch(16) | ch(8) | ch(0);
 };
 
-const ANKLE = 0.55;
 /** Pieces nobody can tell from the height of the table camera. */
-const FINE: ReadonlySet<string> = new Set(['eye', 'lid', 'brow', 'mouth0', 'mouth1', 'mouth2', 'mouth3', 'jaw', 'parrot']);
+const FINE: ReadonlySet<string> = new Set(['eye', 'lid', 'brow', 'jaw', 'parrot', 'ember']);
+const UP: V3 = [0, 1, 0];
 
-/** Puts every piece of one pirate on the table. */
-export function drawPuppet(kit: ClayKit, kind: PirateKind, at: Mount, pose: Pose, extras: Extras = {}) {
+/** Where the joints of one pirate come to lie for a pose: what `drawPuppet` builds on, and what the tests measure. */
+export function skeletonOf(kind: PirateKind, pose: Pose, extras: Extras = {}) {
   const b: Build = BUILDS[kind];
-  const { tint, glow = 0, hand = 0, boil = 0.22, far = false } = extras;
-  const put = (name: FigureName, p: V3, q: Quat, size: number, colour = 0xffffff, stretch?: V3) =>
-    far && FINE.has(name) ? undefined : (far ? kit.farFigure(name) : kit.figure(name))?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow, hand: hand + name.length, boil });
-  const limb = (from: V3, to: V3, thick: number, colour: number) => {
-    const way = sub(to, from);
-    put(b.bones ? 'bone' : 'limb', from, along(unit(way)), 1, colour, [thick / LIMB.thick, length(way) / LIMB.length, thick / LIMB.thick]);
-  };
-
-  /* ---- trunk */
   const hips: V3 = [pose.hip[0], b.hip + pose.hip[1], pose.hip[2]];
   const qHips = mul(mul(yaw(pose.twist), pitch(pose.lean)), roll(pose.roll));
   const qTrunk = mul(mul(mul(qHips, yaw(pose.turn)), pitch(b.hunch + pose.bend)), roll(pose.tilt));
   const wide = 1 / Math.sqrt(pose.squash);
-  put(`torso_${kind}`, hips, qTrunk, 1, 0xffffff, [wide, pose.squash, wide]);
   const neck = add(hips, rotate(qTrunk, [0, b.torso * pose.squash, 0]));
   // The head is carried level, whatever the back does.
   const qHead = mul(mul(mul(mul(qTrunk, pitch(-b.hunch * 0.85 - pose.bend * 0.5)), yaw(pose.head[0])), pitch(pose.head[1])), roll(pose.head[2]));
+
+  const reach = b.upper + b.fore;
+  const arms = ([-1, 1] as const).map((s) => {
+    const shoulder = add(hips, rotate(qTrunk, [b.shoulder[0], b.shoulder[1] * pose.squash, s * b.shoulder[2] * wide]));
+    const h = s < 0 ? pose.handL : pose.handR;
+    const grip = (s < 0 ? extras.gripL : extras.gripR) ?? null;
+    const pole = rotate(qTrunk, [-0.7, -0.45, s * 0.75]);
+    const hooked = !!b.hook && s < 0;
+    let goal = grip ?? add(shoulder, rotate(qTrunk, [h[0] * reach, h[1] * reach, s * h[2] * reach]));
+    let { mid, end } = reachFor(shoulder, goal, b.upper, b.fore, pole);
+    let fore = unit(sub(end, mid));
+    let qHand: Quat;
+    let wrist = end;
+    if (grip && !hooked) {
+      // The handle lies in the palm: the wrist stops short of it, and the hand turns to lie round it.
+      const hold = unit((s < 0 ? extras.holdL : extras.holdR) ?? rotate(qTrunk, [0, 0, 1]));
+      const down = square(fore, hold, rotate(qTrunk, [0, -1, 0]));
+      goal = sub(grip, scale(down, PALM * b.hand));
+      ({ mid, end } = reachFor(shoulder, goal, b.upper, b.fore, pole));
+      fore = unit(sub(end, mid));
+      qHand = frame(hold, scale(down, -1));
+      // The hand stays on the arm: what is out of reach is reached for, not flown to.
+      wrist = end;
+    } else {
+      // An empty hand hangs on from the forearm, thumb to the front.
+      qHand = frame(square(rotate(qTrunk, [1, 0, 0]), fore, rotate(qTrunk, UP)), scale(fore, -1));
+    }
+    const upper = unit(sub(mid, shoulder));
+    // The inside of the elbow looks where the forearm goes; a straight arm keeps it away from where the elbow would point.
+    const front = square(fore, upper, scale(pole, -1));
+    const angle = Math.acos(Math.min(1, Math.max(-1, dot(upper, fore))));
+    return { s, shoulder, mid, end, wrist, qHand, closed: (!!grip || !!extras.fists) && !hooked, hooked, q: frame(front, scale(upper, -1)), first: [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)] as Quat, angle };
+  });
+
+  const leg = b.thigh + b.shin;
+  const legs = ([-1, 1] as const).map((s) => {
+    const joint = add(hips, rotate(qHips, [0, 0, s * b.hipWide]));
+    const f = s < 0 ? pose.footL : pose.footR;
+    const down = Math.max(0, f[3]);
+    const sole: V3 = [f[0] * leg, f[1] * leg, s * b.gait.width + s * f[2] * leg];
+    const pegged = !!b.peg && s > 0;
+    const ankle: V3 = pegged ? sole : [sole[0] - Math.sin(down) * 0.5 * b.boot, sole[1] + (ANKLE + Math.sin(down) * 0.9) * b.boot, sole[2]];
+    const pole = rotate(yaw(pose.twist), [1, 0.15, s * 0.3]);
+    const { mid, end } = reachFor(joint, ankle, b.thigh, b.shin, pole);
+    const thigh = unit(sub(mid, joint));
+    const shin = unit(sub(end, mid));
+    // The knee looks away from where the shin goes.
+    const front = square(scale(shin, -1), thigh, pole);
+    const angle = Math.acos(Math.min(1, Math.max(-1, dot(thigh, shin))));
+    const q = frame(front, scale(thigh, -1));
+    const first: Quat = [0, 0, -Math.sin(angle / 2), Math.cos(angle / 2)];
+    // The boot stands as the pose says, whatever the shin above it does.
+    const qFoot = mul(yaw(pose.twist + s * 0.12), pitch(f[3]));
+    let second = mul(conj(mul(q, first)), qFoot);
+    if (second[3] < 0) second = [-second[0], -second[1], -second[2], -second[3]];
+    return { s, joint, mid, end, pegged, q, first, second: pegged ? IDENTITY : second, angle };
+  });
+  return { b, hips, qHips, qTrunk, wide, neck, qHead, arms, legs };
+}
+
+/**
+ * Where a point of a limb comes to lie when its joints are bent: the sum the vertex shader does
+ * (material.ts), without the swelling of the joint. The tests measure joints with it.
+ */
+export function bentAt(p: V3, { first, second = IDENTITY, joints: [l1, h1, l2, h2] }: Bend): V3 {
+  const ease = (from: number, to: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  };
+  const part = (q: Quat, w: number): Quat => {
+    const m: Quat = [q[0] * w, q[1] * w, q[2] * w, 1 - w + q[3] * w];
+    const l = Math.hypot(m[0], m[1], m[2], m[3]) || 1;
+    return [m[0] / l, m[1] / l, m[2] / l, m[3] / l];
+  };
+  const r1 = part(first as Quat, ease(l1 - h1, l1 + h1, -p[1]));
+  const r2 = part(second as Quat, ease(l2 - h2, l2 + h2, -p[1]));
+  const [j1, j2]: [V3, V3] = [[0, -l1, 0], [0, -l2, 0]];
+  return add(j1, rotate(r1, sub(add(j2, rotate(r2, sub(p, j2))), j1)));
+}
+
+/** Puts every piece of one pirate on the table. */
+export function drawPuppet(kit: ClayKit, kind: PirateKind, at: Mount, pose: Pose, extras: Extras = {}) {
+  const { tint, glow = 0, hand = 0, boil = 0.22, far = false, foe = false } = extras;
+  const coarse = far || !!extras.coarse;
+  const { b, hips, qTrunk, wide, neck, qHead, arms, legs } = skeletonOf(kind, pose, extras);
+  const put = (name: FigureName, p: V3, q: Quat, size: number, colour = 0xffffff, stretch?: V3, bend?: Bend, light = glow) =>
+    far && FINE.has(name) ? undefined : (coarse ? kit.farFigure(name) : kit.figure(name))?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow: light, hand: hand + name.length, boil, bend });
+
+  /* ---- trunk and head */
+  put(`torso_${kind}`, hips, qTrunk, 1, 0xffffff, [wide, pose.squash, wide]);
   const onHead = (v: V3): V3 => add(neck, rotate(qHead, scale(v, b.head)));
-  put(`head_${kind}`, neck, qHead, b.head);
+  const mouth = Math.round(Math.min(3, Math.max(0, pose.mouth))) as 0 | 1 | 2 | 3;
   const [ex, ey, ez, er] = b.eye;
   if (!b.bones) {
+    // Faces are swapped whole between takes, as replacement faces are: the mouth is part of the head.
+    put(!coarse && kit.figure(`head_${kind}${mouth}`) ? `head_${kind}${mouth}` : `head_${kind}0`, neck, qHead, b.head);
     const shut = pose.lids >= 0.5;
     for (const s of [-1, 1]) {
-      if (kind === 'oldsalt' && s < 0) continue; // under the patch
+      if (b.patch && s < 0) continue; // under the patch
       const qEye = mul(mul(qHead, yaw(pose.look[0] + s * 0.06)), pitch(pose.look[1]));
-      put(shut ? 'lid' : 'eye', onHead([ex, ey, s * ez]), qEye, er * b.head, shut ? b.skin : 0xffffff);
-      if (b.brow !== undefined) put('brow', onHead([ex + er * 0.35, ey + er * 1.25 + Math.abs(pose.brow) * 0.08, s * ez]), mul(qHead, roll(s * (0.12 + pose.brow * 0.45))), b.head * er * 1.9, b.brow);
+      const eye = onHead([ex, ey, s * ez]);
+      put('eye', eye, qEye, er * b.head);
+      // The lid is half a shell over the ball: it comes down over it, and angry or afraid it slants.
+      const lidded = shut ? 1.3 : Math.min(0.9, b.lid * (1 - Math.max(0, pose.brow) * 0.8) + Math.max(0, -pose.brow) * 0.2) - 1;
+      put('lid', eye, mul(mul(qHead, roll(s * (pose.brow < 0 ? -0.45 : 0.25) * Math.abs(pose.brow))), pitch(lidded)), er * b.head, b.skin);
+      put('brow', onHead([ex + er * 0.45, ey + er * (1.3 + b.browLift) + Math.abs(pose.brow) * 0.08 + Math.max(0, pose.brow) * er * 0.35, s * ez * 1.02]), mul(qHead, roll(s * (0.1 + pose.brow * 0.5))), b.head * er * b.browSize, b.brow);
     }
-    put(`mouth${Math.round(Math.min(3, Math.max(0, pose.mouth))) as 0 | 1 | 2 | 3}`, onHead([b.mouth[0], b.mouth[1], 0]), qHead, b.mouth[2] * b.head);
   } else {
+    put(`head_${kind}0`, neck, qHead, b.head);
     put('jaw', onHead([0.2, 0.62 - pose.mouth * 0.05, 0]), mul(qHead, pitch(pose.mouth * 0.16)), b.head);
+    // A guard looks out of its skull with two embers.
+    if (foe) for (const s of [-1, 1]) put('ember', onHead([ex - er * 0.9, ey, s * ez]), qHead, er * b.head * 0.9, 0xffffff, undefined, undefined, 0.9);
   }
   const lift = extras.hat ?? 0;
   put(`hat_${kind}`, onHead([b.hat[0], b.hat[1] + lift, b.hat[2]]), mul(qHead, pitch(-lift * 0.12)), b.head);
+  if (foe && !b.bones && `rag_${kind}` in FIGURES) put(`rag_${kind}` as FigureName, neck, qHead, b.head);
   if (b.tail) {
     const base = b.tail.on === 'head' ? qHead : qTrunk;
     const from = b.tail.on === 'head' ? onHead(b.tail.at) : add(hips, rotate(qTrunk, b.tail.at));
     put(b.tail.piece, from, mul(base, pitch(-(extras.swing ?? 0) * b.tail.loose)), b.tail.on === 'head' ? b.head : 1);
   }
 
-  /* ---- arms */
-  const arm = b.upper + b.fore;
-  for (const s of [-1, 1] as const) {
-    const shoulder = add(hips, rotate(qTrunk, [b.shoulder[0], b.shoulder[1] * pose.squash, s * b.shoulder[2] * wide]));
-    const h = s < 0 ? pose.handL : pose.handR;
-    const grip = s < 0 ? extras.gripL : extras.gripR;
-    const goal = grip ?? add(shoulder, rotate(qTrunk, [h[0] * arm, h[1] * arm, s * h[2] * arm]));
-    const { mid, end } = reachFor(shoulder, goal, b.upper, b.fore, rotate(qTrunk, [-0.7, -0.45, s * 0.75]));
-    limb(shoulder, mid, b.armThick, b.sleeve);
-    limb(mid, end, b.armThick * 0.9, b.sleeve);
-    const qHand = along(unit(sub(end, mid)));
-    if (b.hook && s < 0) put('hook', end, qHand, b.hand);
-    else put(b.bones ? 'bone' : 'hand', end, qHand, b.bones ? 0.5 : b.hand, b.skin, b.bones ? [1.6, 0.9, 0.9] : undefined);
-    if (kind === 'captain' && s > 0) put('parrot', add(shoulder, rotate(qTrunk, [-0.2, 0.55, 0.25])), mul(qTrunk, yaw(-0.5 + pose.head[0] * 0.5)), 0.8);
+  /* ---- arms: one roll of clay each, bent at the elbow */
+  const give = b.bones ? GIVE.bone : 1;
+  for (const arm of arms) {
+    const name = (arm.s < 0 && `armL_${kind}` in FIGURES ? `armL_${kind}` : `arm_${kind}`) as FigureName;
+    put(name, arm.shoulder, arm.q, 1, 0xffffff, undefined, { first: arm.first, joints: [b.upper, b.armThick * GIVE.arm * give, 1e6, 1] });
+    if (!arm.hooked && !far) put(`${arm.closed ? 'fist' : 'hand'}${arm.s < 0 ? 'L' : ''}`, arm.wrist, arm.qHand, b.hand, b.skin);
+    if (kind === 'captain' && arm.s > 0) put('parrot', add(arm.shoulder, rotate(qTrunk, [-0.2, 0.62, 0.2])), mul(qTrunk, yaw(-0.5 + pose.head[0] * 0.5)), 0.8);
   }
 
-  /* ---- legs */
-  const leg = b.thigh + b.shin;
-  for (const s of [-1, 1] as const) {
-    const joint = add(hips, rotate(qHips, [0, 0, s * b.hipWide]));
-    const f = s < 0 ? pose.footL : pose.footR;
-    const down = Math.max(0, f[3]);
-    const sole: V3 = [f[0] * leg, f[1] * leg, s * b.gait.width + s * f[2] * leg];
-    const pegged = b.peg && s > 0;
-    const ankle: V3 = pegged ? sole : [sole[0] - Math.sin(down) * 0.5 * b.boot, sole[1] + (ANKLE + Math.sin(down) * 0.9) * b.boot, sole[2]];
-    const { mid, end } = reachFor(joint, ankle, b.thigh, b.shin, rotate(yaw(pose.twist), [1, 0.15, s * 0.3]));
-    limb(joint, mid, b.legThick, b.trouser);
-    if (pegged) {
-      put('peg', mid, along(unit(sub(end, mid))), 1, 0xffffff, [1, length(sub(end, mid)) / 1.9, 1]);
-      continue;
-    }
-    limb(mid, end, b.legThick * 0.88, b.bones ? b.trouser : b.shoe);
-    put(b.bones ? 'bone' : 'boot', end, mul(yaw(pose.twist + s * 0.12), b.bones ? mul(pitch(f[3]), about(0, 0, 1, Math.PI / 2)) : pitch(f[3])), b.bones ? 0.55 : b.boot, b.shoe, b.bones ? [1.5, 0.8, 1.2] : undefined);
+  /* ---- legs: thigh, shin and boot in one, bent at the knee and at the ankle */
+  for (const leg of legs) {
+    const name = (leg.s > 0 && `legR_${kind}` in FIGURES ? `legR_${kind}` : `leg_${kind}`) as FigureName;
+    put(name, leg.joint, leg.q, 1, 0xffffff, undefined, { first: leg.first, second: leg.second, joints: [b.thigh, b.legThick * GIVE.leg * give, leg.pegged ? 1e6 : b.thigh + b.shin, b.legThick * GIVE.ankle * give] });
   }
 }
 
