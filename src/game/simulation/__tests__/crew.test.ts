@@ -71,6 +71,24 @@ describe('a quick battle', () => {
   });
 });
 
+describe('the guns of the broadside', () => {
+  test('stand on the deck: nobody walks through a breech, and a jump clears it', () => {
+    const world = voyage();
+    mute(world);
+    const plan = deckOf('player')!;
+    const breech = plan.pillars.find((p) => p.h !== undefined && p.z > 0 && p.x === 0)!;
+    expect(breech).toBeDefined();
+    const a = standAt(world, breech.x, 6);
+    run(world, 120, pirate(onBoard(world, 0, 1)));
+    expect(Math.hypot(a.x - breech.x, a.z - breech.z)).toBeGreaterThanOrEqual(breech.r + world.config.crew.radius - 0.05);
+    expect(a.ship).toBe(world.player.id);
+    // Beside it the same walk reaches the rail.
+    const b = standAt(world, breech.x + 8, 6);
+    run(world, 120, pirate(onBoard(world, 0, 1)));
+    expect(b.z).toBeGreaterThan(breech.z - breech.r);
+  });
+});
+
 describe('the crew of a voyage', () => {
   test('is a captain at the wheel and three different mates, the same for the same seed', () => {
     const [a, b, c] = [voyage(7), voyage(7), voyage(8)];

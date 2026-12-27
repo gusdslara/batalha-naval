@@ -167,6 +167,38 @@ export interface CrewConfig {
   swivel: WeaponConfig & { slew: number };
   /** How each of the cast moves, as shares of the numbers above. */
   kinds: Record<PirateKind, { pace: number; jump: number }>;
+  /** How fast the rudder of the player's ship goes from amidships to hard over, per second. */
+  rudderRate: number;
+  /** Going ashore: the plank, the canoe and the chests of the islands. */
+  shore: {
+    /** Off until the planks, the canoe and the chests have their puppets and their pictures: the rules are there and tested, nobody can reach them yet. */
+    enabled: boolean;
+    /** How far a plank reaches to find ground, the length of one that finds none, and the pace of a pirate on it. */
+    plankReach: number;
+    plankBoard: number;
+    plankPace: number;
+    /** The canoe: top speed, what a pull adds and the water takes per second, how fast its bow turns, the water it needs. */
+    boatSpeed: number;
+    boatAccel: number;
+    boatDrag: number;
+    boatTurn: number;
+    boatDraft: number;
+    /** Farther than this from the ship, an empty canoe is hauled home. */
+    boatLost: number;
+    strokesPerSec: number;
+    /** Seconds to dig a chest out, between two handfuls of sand, and to get it on the back. */
+    digSec: number;
+    digEvery: number;
+    liftSec: number;
+    /** Share of pace and jump left under a chest. */
+    haulPace: number;
+    haulJump: number;
+    /** How near the hatch a chest is stowed, and what it pays. */
+    hatchReach: number;
+    chestScore: number;
+    /** Within this of a beach or the canoe, a swimmer is left alone. */
+    landNear: number;
+  };
   /** Holes and water. */
   hull: {
     /** Damage that opens one more hole, and how many can be open at once. */
@@ -504,6 +536,28 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
       gunner: { pace: 0.95, jump: 0.95 },
       kid: { pace: 1.15, jump: 1.18 },
       skeleton: { pace: 1, jump: 1.1 },
+    },
+    rudderRate: 3.4,
+    shore: {
+      enabled: false,
+      plankReach: 64,
+      plankBoard: 20,
+      plankPace: 15,
+      boatSpeed: 36,
+      boatAccel: 85,
+      boatDrag: 16,
+      boatTurn: 2.3,
+      boatDraft: 1.4,
+      boatLost: 900,
+      strokesPerSec: 0.95,
+      digSec: 1.8,
+      digEvery: 0.3,
+      liftSec: 0.6,
+      haulPace: 0.62,
+      haulJump: 0.7,
+      hatchReach: 9,
+      chestScore: 400,
+      landNear: 160,
     },
     hull: {
       holeEvery: 22,

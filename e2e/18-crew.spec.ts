@@ -199,4 +199,25 @@ test.describe('Adventure: pirates on deck', () => {
     await expect(page.getByTestId('last-voyage')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  test('on a phone the plate of the context button never shows a key, also before the first finger', async ({ page }) => {
+    test.skip(!(await isTouch(page)), 'a phone has no F key to show');
+    await openApp(page, { seed: 5 });
+    // A click that is not a finger: what an emulated phone, a stylus or a paired mouse gives.
+    await page.getByRole('button', { name: 'Adventure' }).click();
+    await page.waitForFunction(() => window.__PIRATE_BATTLE_TEST__?.ready === true);
+    await page.evaluate(() => window.__PIRATE_BATTLE_TEST__!.setManualClock(true));
+    await advance(page, 100);
+    const prompt = page.getByTestId('crew-prompt');
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toHaveAttribute('data-plate', 'finger');
+    await expect(page.getByTestId('crew-key')).toBeHidden();
+    // With a finger on the glass it stays that way.
+    const { width, height } = page.viewportSize()!;
+    await page.touchscreen.tap(width / 2, height * 0.3);
+    await advance(page, 100);
+    await expect(page.getByTestId('touch-controls')).toBeVisible();
+    await expect(prompt).toHaveAttribute('data-plate', 'finger');
+    await expect(page.getByTestId('crew-key')).toBeHidden();
+  });
 });

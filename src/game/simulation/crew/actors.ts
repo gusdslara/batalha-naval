@@ -4,6 +4,7 @@ import { groundHeight, solidsNear, STEP_UP, toThing } from '../terrain';
 import type { Ship, World } from '../types';
 import { floorAt, outward, toDeck, toHull, toRail, toSea } from './deck';
 import { wading } from './hull';
+import { stepCross } from './shore';
 import type { Actor, Crew, Manned, PirateEvent, PirateInput } from './types';
 
 /** A ship by its number: the player's, an enemy, or null when it is gone. */
@@ -122,7 +123,7 @@ function moveAboard(world: World, a: Actor, deck: Manned, ship: Ship, dt: number
   }
   for (const p of plan.pillars) {
     const d = Math.hypot(nx - p.x, nz - p.z);
-    if (d >= p.r + r || d === 0) continue;
+    if (d >= p.r + r || d === 0 || (p.h !== undefined && a.y > plan.base + p.h)) continue;
     nx = p.x + ((nx - p.x) / d) * (p.r + r);
     nz = p.z + ((nz - p.z) / d) * (p.r + r);
   }
@@ -319,7 +320,8 @@ export function moveActor(world: World, crew: Crew, a: Actor, input: PirateInput
     if (deck) climb(world, a, deck, dt);
     return;
   }
-  if (a.mode === 'post') return;
+  if (a.mode === 'cross') return stepCross(world, crew, a, dt);
+  if (a.mode === 'post' || a.mode === 'row') return;
   const stunned = a.busy > 0;
   if (stunned) a.busy = Math.max(0, a.busy - dt);
   let mx = stunned ? 0 : input.moveX;
@@ -333,8 +335,8 @@ export function moveActor(world: World, crew: Crew, a: Actor, input: PirateInput
   const share = Math.min(1, pull);
   const swims = a.mode === 'swim';
   // Knee-deep on a flooded deck, or with a full bucket, nobody runs at full pace.
-  const load = a.mode === 'walk' ? wading(world, deck, a) * (a.carry ? 0.85 : 1) : 1;
-  const top = (swims ? c.swim : input.run ? c.run : c.walk) * kind.pace * share * load;
+  const load = (a.mode === 'walk' ? wading(world, deck, a) * (a.carry ? 0.85 : 1) : 1) * (a.haul ? c.shore.haulPace : 1);
+  const top = (swims ? c.swim : input.run && !a.haul ? c.run : c.walk) * kind.pace * share * load;
   const rate = (a.mode === 'walk' ? c.accel : swims ? c.swimAccel : c.airAccel) * dt;
   const wantX = pull > 0 ? (mx / pull) * top : 0;
   const wantZ = pull > 0 ? (mz / pull) * top : 0;
@@ -348,7 +350,7 @@ export function moveActor(world: World, crew: Crew, a: Actor, input: PirateInput
   }
   if (share > 0.05) a.face = wrapAngle(a.face + clamp(wrapAngle(Math.atan2(mz, mx) - a.face), -c.turn * dt, c.turn * dt));
   if (input.jump && !a.held.jump && a.mode === 'walk' && !stunned) {
-    a.vy = c.jump * kind.jump;
+    a.vy = c.jump * kind.jump * (a.haul ? c.shore.haulJump : 1);
     a.mode = 'air';
     tell(world, a, 'jump');
   }

@@ -227,6 +227,12 @@ export class Studio {
   private readonly pose = new Matrix4();
   private lens = -1;
 
+  /** Where the lens is and how it is turned, after crane and knock: what a picture is really taken from. */
+  lens3(): { p: [number, number, number]; q: [number, number, number, number] } {
+    const { position: p, quaternion: q } = this.camera;
+    return { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w] };
+  }
+
   /** Places the camera, moved by this much (world units of the table) by a knock. */
   shake(x: number, y: number) {
     const { camera, middle, from, to, pose } = this;

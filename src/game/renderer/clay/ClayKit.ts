@@ -57,6 +57,8 @@ export class ClayKit {
   private readonly ships = new Map<string, Pieces>();
   private readonly landmarks = new Map<LandmarkName, Pieces>();
   private readonly figures = new Map<FigureName, Pieces>();
+  /** Coarse bodies, heads and hats for pirates seen from over the table. */
+  private readonly farFigures = new Map<FigureName, Pieces>();
   /** The same clay with finer prints: puppets are small, and the camera comes close. */
   private fineClay: Material | null = null;
   private readonly glyphs = new Map<string, Glyph>();
@@ -92,6 +94,10 @@ export class ClayKit {
       ...(Object.keys(FIGURES) as FigureName[]).map((name, i) => async () => {
         const mesh = await this.pool.model({ ...FIGURES[name](Math.max(1, g * 0.62)).recipe(), floor: FLOOR.none, seed: 140 + i });
         this.figures.set(name, this.add(name, mesh, FIGURE_COUNT[name] ?? 12, name !== 'cloud', name === 'cloud' ? this.props! : this.fineClay!));
+      }),
+      ...(Object.keys(FIGURES) as FigureName[]).filter((name) => /^(head|torso|hat)_|^(limb|bone|hand|boot)$/.test(name)).map((name, i) => async () => {
+        const mesh = await this.pool.model({ ...FIGURES[name](Math.max(2.6, g * 1.7)).recipe(), floor: FLOOR.none, seed: 140 + i });
+        this.farFigures.set(name, this.add(`far_${name}`, mesh, FIGURE_COUNT[name] ?? 12, true, this.fineClay!));
       }),
       ...[...GLYPHS].map((char) => async () => {
         await fontReady();
@@ -184,6 +190,7 @@ export class ClayKit {
   landmark = (name: LandmarkName) => this.landmarks.get(name) ?? null;
   /** A piece of a puppet, or of what puppets handle on board. */
   figure = (name: FigureName) => this.figures.get(name) ?? null;
+  farFigure = (name: FigureName) => this.farFigures.get(name) ?? this.figures.get(name) ?? null;
   glyph = (char: string) => this.glyphs.get(char) ?? null;
 
   /** The ground of an island if it is baked; otherwise null, and it is baked next (see `onPiece`). */
@@ -258,7 +265,7 @@ export class ClayKit {
   }
 
   get all(): Pieces[] {
-    return [...this.small.values(), ...this.ships.values(), ...this.landmarks.values(), ...this.figures.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...[...this.islands.values()].flatMap((g) => g.tiles.map((t) => t.pieces)), ...this.broken];
+    return [...this.small.values(), ...this.ships.values(), ...this.landmarks.values(), ...this.figures.values(), ...this.farFigures.values(), ...[...this.glyphs.values()].map((g) => g.pieces), ...[...this.islands.values()].flatMap((g) => g.tiles.map((t) => t.pieces)), ...this.broken];
   }
 
   /** What the scene costs right now: triangles and draw calls, without shadows (they draw most of it once more). */

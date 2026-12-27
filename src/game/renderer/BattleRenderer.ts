@@ -8,7 +8,9 @@ import { uAlive, uTake } from './clay/material';
 import type { ClayApp } from './clayHost';
 import { SET_REACH } from './clay/Studio';
 import { drawCompass } from './compass';
+import { seatOf } from '../simulation/crew';
 import { CrewView, mountOf } from './crewView';
+import { conj, mul, rotate } from './puppet';
 import { Feedback } from './feedback';
 import { Scenery } from './scenery';
 import { FollowCamera, labelScaleFor, placeView, PRESENT_FPS, type Placement } from './stage';
@@ -183,7 +185,8 @@ export class BattleRenderer implements Table {
     }
     let frozen = false;
     if (mode !== 'paused') {
-      frozen = mode === 'live' && fx.camera.update(dt);
+      // A hit holds the picture for a moment over the table. A lens on deck never stops: the rules do not wait, and the world would jump when it let go.
+      frozen = mode === 'live' && fx.camera.update(dt) && this.crew.low <= 0;
       fx.floaters.update(dt, this.beat);
     }
     // Pause: the lamp goes down in three poses, and comes back at once.
@@ -203,13 +206,14 @@ export class BattleRenderer implements Table {
         const moved = mode === 'paused' ? 0 : dt;
         const filmed = this.advanced || this.still;
         this.aim(world, alpha, moved);
-        fx.fleet.follow(world, alpha, moved, filmed, live);
+        const onDeck = this.crew.low > 0;
+        fx.fleet.follow(world, alpha, moved, filmed, live, this.crew.low);
         this.alpha = alpha;
         // The crew takes a new pose with the clay; under the test clock, with every advance.
-        this.crew.follow(world, alpha, moved, mode === 'manual' ? dt > 0 : onBeat);
+        this.crew.follow(world, alpha, moved, mode === 'manual' ? dt > 0 : onBeat, fx.fleet.lie);
         studio.low = this.crew.low;
         studio.shot = this.crew.shot;
-        this.afloat.follow(world, alpha, moved, filmed);
+        this.afloat.follow(world, alpha, moved, filmed || onDeck || this.crew.low > 0);
         if (live) {
           fx.fleet.leaveTraces(world, this);
           this.afloat.leaveTraces(world, this, fx);
@@ -218,7 +222,11 @@ export class BattleRenderer implements Table {
       }
     }
     // The table is knocked between two pictures of the film, never during one.
-    if (this.advanced || mode === 'manual') this.knock = { ...fx.camera.offset };
+    if (this.crew.low > 0 && mode === 'live') {
+      // On deck the knock is a push, not a cut: the lens gives and comes back.
+      const k = 1 - Math.exp(-dt * 10);
+      this.knock = { x: this.knock.x + (fx.camera.offset.x * 0.25 - this.knock.x) * k, y: this.knock.y + (fx.camera.offset.y * 0.25 - this.knock.y) * k };
+    } else if (this.advanced || mode === 'manual') this.knock = { ...fx.camera.offset };
     studio.shake(this.knock.x, this.knock.y);
     this.draw();
   }
@@ -309,6 +317,28 @@ export class BattleRenderer implements Table {
   toScreen(x: number, y: number) {
     const { scale, left, top } = this.place;
     return { x: (x - left) * scale, y: (y - top) * scale };
+  }
+
+  /**
+   * For the tests of smooth motion: the lens, and the deck and the pirate under the player's hands as
+   * the lens sees them (position in its own frame, turn against it).
+   */
+  probe() {
+    const lens = this.studio.lens3();
+    const world = this.gameWorld;
+    const seat = world?.crew ? seatOf(world.crew) : null;
+    const berth = this.fx.fleet.berth(seat?.ship || world?.player.id || 0);
+    const deck = berth ? mountOf(berth) : null;
+    const seen = (p: readonly [number, number, number]) => rotate(conj(lens.q), [p[0] - lens.p[0], p[1] - lens.p[1], p[2] - lens.p[2]]);
+    return {
+      eye: lens.p,
+      turn: lens.q,
+      deck: deck ? { at: seen(deck.p), turn: mul(conj(lens.q), deck.q) } : null,
+      pirate: seat ? seen(this.crew.seatAt) : null,
+      low: this.crew.low,
+      /** Every other ship on the table, on the sea chart. */
+      ships: world ? world.enemies.flatMap((e) => { const b = this.fx.fleet.berth(e.id); return b ? [{ id: e.id, x: b.x, z: b.z, turn: b.turn }] : []; }) : [],
+    };
   }
 
   stats(): RendererStats {

@@ -273,7 +273,12 @@ export interface Footfall {
 const SEA: Mount = { p: [0, 0, 0], q: IDENTITY, s: 1 };
 
 /** The camera on deck: how far behind the pirate it stands, how high it looks from, and how fast it comes round. */
-const CAM = { back: 37, pitch: 0.27, minPitch: -0.12, maxPitch: 0.95, head: 2.2, follow: 0.55, crane: 0.85, clear: 4 } as const;
+/** How far beside the line of sight a mast begins to push the camera in. */
+const MAST_EASE = 5;
+const CAM = { back: 42, pitch: 0.27, minPitch: -0.12, maxPitch: 0.95, head: 2.2, follow: 0.55, crane: 0.85, clear: 4 } as const;
+
+/** Where the fleet draws a ship: her place on the sea chart and her heading. */
+type Lie = (id: number) => { x: number; y: number; heading: number } | null;
 
 export class CrewView {
   private readonly acts = new Map<number, Act>();
@@ -290,11 +295,15 @@ export class CrewView {
   private eye: V3 = [0, 60, 0];
   private target: V3 = [0, 0, 0];
   readonly footfalls: Footfall[] = [];
+  /** Where the player's pirate was put on the table in the last picture. */
+  seatAt: V3 = [0, 0, 0];
 
   clear() {
     this.acts.clear();
     this.low = 0;
     this.carried = null;
+    this.last = null;
+    this.slip = [0, 0, 0];
     this.wasLow = false;
     this.deckAtHelm = false;
     this.footfalls.length = 0;
@@ -305,6 +314,12 @@ export class CrewView {
 zoom = 1;
   /** How far behind the pirate there is room for the camera right now. */
   private room = 99;
+  private trail = 0;
+  /** What planks, sails and higher decks add to the height of the lens, eased. */
+  private fix = 0;
+  /** What is left of a jump of the pirate that the lens has not followed yet. */
+  private slip: V3 = [0, 0, 0];
+  private last: { ship: number; head: V3; local: V3 } | null = null;
 
   look(dYaw: number, dPitch: number) {
     this.yaw = wrapAngle(this.yaw + dYaw);
@@ -322,9 +337,13 @@ zoom = 1;
   private frame(world: World, a: Actor, alpha: number): Mount {
     const ship = a.ship ? shipOf(world, a.ship) : null;
     if (!ship) return SEA;
+    // As the fleet draws her, so that the lens and the deck never disagree by a frame.
+    const drawn = this.lie(ship.id);
+    if (drawn) return { p: [drawn.x, -1, drawn.y], q: yaw(drawn.heading), s: 1 };
     const heading = ship.prevHeading + wrapAngle(ship.heading - ship.prevHeading) * alpha;
     return { p: [ship.prevX + (ship.x - ship.prevX) * alpha, -1, ship.prevY + (ship.y - ship.prevY) * alpha], q: yaw(heading), s: 1 };
   }
+  private lie: Lie = () => null;
 
   /** Where an actor is in its frame at this moment between two steps: forward, up, to the right, and its facing. */
   private static spot(a: Actor, alpha: number): { at: V3; face: number } {
@@ -359,7 +378,7 @@ zoom = 1;
           // Planks fly, and everybody on deck feels it.
           for (let i = 0; i < 8; i++) {
             const a = (i / 8) * TAU + 0.4;
-            fx.bits.emit({ piece: 'ball', x: e.x, y: e.y, h: e.height + 1, life: 0.5, vx: Math.cos(a) * 24, vy: Math.sin(a) * 24, vh: 26 + (i % 3) * 10, fall: 170, ground: e.height, scaleFrom: 0.45, scaleTo: 0.25, flat: 0.5, tint: i % 2 ? 0xd9bd85 : 0x9a6236 });
+            fx.bits.emit({ piece: 'ball', x: e.x, y: e.y, h: e.height + 1, life: 0.5, vx: Math.cos(a) * 24, vy: Math.sin(a) * 24, vh: 26 + (i % 3) * 10, fall: 170, ground: e.height, scaleFrom: 0.26, scaleTo: 0.14, flat: 0.5, tint: i % 2 ? 0xd9bd85 : 0x9a6236 });
           }
           fx.camera.shake(0.3, 5);
         } else if (e.what === 'hammer' || e.what === 'patched') {
@@ -395,9 +414,10 @@ zoom = 1;
   }
 
   /** Reads the crew into the animator's notes and moves the camera. `onPose`: the film takes a new picture. */
-  follow(world: World, alpha: number, dt: number, onPose: boolean) {
+  follow(world: World, alpha: number, dt: number, onPose: boolean, lie: Lie = () => null) {
     const { crew } = world;
     if (!crew) return;
+    this.lie = lie;
     const live = new Set<number>();
     for (const a of crew.actors) {
       live.add(a.id);
@@ -437,7 +457,7 @@ zoom = 1;
     // Which strip of film this is.
     const flatOut = a.mode === 'walk' && a.busy > 0;
     act.work = a.task?.t ?? 0;
-    const clip: Clip = a.task && a.mode === 'walk' ? a.task.what : a.mode === 'post' ? (crew.decks.some((d) => d.helm === a.id) ? 'helm' : 'gun') : a.mode === 'air' ? 'air' : a.mode === 'swim' ? 'swim' : a.mode === 'climb' ? 'climb' : flatOut ? 'flat' : act.since < 0.34 && act.clip !== 'walk' && !moving ? 'land' : moving ? 'walk' : 'stand';
+    const clip: Clip = a.task && a.mode === 'walk' ? (a.task.what === 'dig' || a.task.what === 'lift' ? 'scoop' : a.task.what) : a.mode === 'post' ? (crew.decks.some((d) => d.helm === a.id) ? 'helm' : 'gun') : a.mode === 'air' ? 'air' : a.mode === 'swim' ? 'swim' : a.mode === 'climb' ? 'climb' : flatOut ? 'flat' : act.since < 0.34 && act.clip !== 'walk' && !moving ? 'land' : moving ? 'walk' : 'stand';
     if (clip !== act.clip) {
       act.easing = clip === 'land' || clip === 'flat' || clip === 'air' || clip === 'throw' ? 0 : 2;
       act.clip = clip;
@@ -537,7 +557,7 @@ zoom = 1;
     if (dt <= 0 && this.low > 0 && this.low < 1) this.low = wantLow ? 1 : 0; // the test clock does not wait for a crane
     const ship = a.ship ? shipOf(world, a.ship) : null;
     // A deck that turns takes the camera round with it.
-    const heading = ship ? ship.prevHeading + wrapAngle(ship.heading - ship.prevHeading) * alpha : null;
+    const heading = ship ? (this.lie(ship.id)?.heading ?? ship.prevHeading + wrapAngle(ship.heading - ship.prevHeading) * alpha) : null;
     if (heading !== null && this.carried !== null) this.yaw = wrapAngle(this.yaw + wrapAngle(heading - this.carried));
     this.carried = heading;
     this.sinceLook += dt;
@@ -546,51 +566,76 @@ zoom = 1;
     const speed = Math.hypot(a.vx, a.vz);
     // Left alone, it comes round behind a pirate that walks away from it; never behind one that walks at it.
     if (atHelm) this.yaw = wrapAngle(this.yaw + off * Math.min(1, dt * 3));
-    else if (a.mode !== 'post' && this.sinceLook > 2 && speed > 4 && Math.abs(off) < 2.4) this.yaw = wrapAngle(this.yaw + Math.sin(off) * dt * CAM.follow);
+    // (Eased in and out: a lens that starts to turn at full speed is a jolt.)
+    const trailing = !atHelm && a.mode !== 'post' && this.sinceLook > 2 && speed > 4 && Math.abs(off) < 2.4;
+    this.trail = dt > 0 ? this.trail + ((trailing ? 1 : 0) - this.trail) * (1 - Math.exp(-dt * 4)) : 0;
+    if (!atHelm) this.yaw = wrapAngle(this.yaw + Math.sin(off) * dt * CAM.follow * this.trail);
 
     const frame = this.frame(world, a, alpha);
     const { at } = CrewView.spot(a, alpha);
     const b = BUILDS[a.kind];
     const feet = place(frame, [at[0], a.mode === 'swim' ? SWIM_LEVEL + 3 : at[1], at[2]]);
-    const head: V3 = [feet[0], feet[1] + b.hip + b.torso + CAM.head, feet[2]];
+    const raw: V3 = [feet[0], feet[1] + b.hip + b.torso + CAM.head, feet[2]];
+    // Whatever puts the pirate somewhere else at once (another pirate taken, a post, a rescue) is a cut the lens does not make: it glides there.
+    const moving = dt > 0 && this.low > 0;
+    if (moving && this.last) {
+      const carried = this.last.ship === a.ship && this.last.ship !== 0 ? place(frame, this.last.local) : this.last.head;
+      const jump = sub(raw, carried);
+      if (Math.hypot(jump[0], jump[1], jump[2]) > 70 * dt + 1.5) this.slip = sub(this.slip, jump);
+    }
+    if (!moving) this.slip = [0, 0, 0];
+    const fade = Math.exp(-dt * 5.5);
+    this.slip = [this.slip[0] * fade, this.slip[1] * fade, this.slip[2] * fade];
+    this.last = { ship: a.ship, head: raw, local: rotate(conj(frame.q), sub(raw, frame.p)) };
+    const head = add(raw, this.slip);
     const back = CAM.back * (atHelm ? 1.25 : 1) * this.zoom;
     const [cy, sy, cp, sp] = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(this.pitch), Math.sin(this.pitch)];
     const plan = ship ? deckOf(ship.kind) : null;
-    // A mast between the lens and the pirate: the camera steps in front of it.
+    // A mast between the lens and the pirate: the camera steps in front of it, and begins to as the mast comes near the line.
     let room = back;
     if (ship && plan) {
       const from = rotate(conj(frame.q), sub(head, frame.p));
       const way = rotate(conj(frame.q), [-cy * cp, 0, -sy * cp]);
       for (const pillar of plan.pillars) {
+        if (pillar.h !== undefined) continue;
         const [px, pz, r] = [pillar.x - from[0], pillar.z - from[2], pillar.r + 1.6];
         const along = px * way[0] + pz * way[2];
         const flat = Math.hypot(way[0], way[2]);
-        if (along <= 0 || flat < 1e-3) continue;
+        if (along <= 0 || flat < 1e-3 || along / flat > back + r) continue;
         const beside = Math.abs(px * way[2] - pz * way[0]) / flat;
-        if (beside >= r || px * px + pz * pz < r * r) continue;
-        room = Math.min(room, Math.max(15, along / (flat * flat) - Math.sqrt(r * r - beside * beside) / flat - 0.6));
+        if (beside >= r + MAST_EASE || px * px + pz * pz < r * r) continue;
+        const inside = Math.min(beside, r);
+        const limit = Math.max(24, along / (flat * flat) - Math.sqrt(r * r - inside * inside) / flat - 0.6);
+        const near = clamp((r + MAST_EASE - beside) / MAST_EASE, 0, 1);
+        room = Math.min(room, back + (Math.min(back, limit) - back) * near * near * (3 - 2 * near));
       }
     }
-    this.room += (room - this.room) * (room < this.room ? 1 : Math.min(1, dt * 4));
-    const reach = dt > 0 ? Math.min(back, this.room) : room;
+    this.room = moving ? this.room + (room - this.room) * (1 - Math.exp(-dt * (room < this.room ? 12 : 3))) : room;
+    const reach = Math.min(back, this.room);
     // Pushed in by a mast, it looks from a little higher instead of into the back of a hat.
-    let eye: V3 = [head[0] - cy * cp * reach, head[1] + sp * reach + (back - reach) * 0.3, head[2] - sy * cp * reach];
-    // Never under the planks, and never under the water.
+    const open: V3 = [head[0] - cy * cp * reach, head[1] + sp * reach + (back - reach) * 0.3, head[2] - sy * cp * reach];
+    let height = open[1];
     if (ship && plan) {
-      const local = rotate(conj(frame.q), sub(eye, frame.p));
-      if (toRail(plan, local[0], local[2]) < 1.5) {
-        // On a higher deck than the pirate (the quarterdeck, seen from the waist) it stands tall enough to see over the edge and the wheel.
-        const floor = floorAt(plan, local[0], local[2]);
-        eye = [eye[0], Math.max(eye[1], frame.p[1] + floor + CAM.clear + Math.max(0, floor - at[1]) * 0.9), eye[2]];
+      // Whatever stands on a higher deck between the lens and the pirate (the wheel, the stern guns) is looked over, also from beyond the stern.
+      const from = rotate(conj(frame.q), sub(head, frame.p));
+      const to = rotate(conj(frame.q), sub(open, frame.p));
+      let lift = 0;
+      for (let t = 0.4; t <= 1.001; t += 0.1) {
+        const [x, z] = [from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t];
+        if (toRail(plan, x, z) > 1.5) continue;
+        const floor = floorAt(plan, x, z);
+        if (floor > at[1] + 2) lift = Math.max(lift, from[1] + (floor + 9 - from[1]) / t - to[1]);
       }
+      height += lift;
+      // Never under the planks,
+      if (toRail(plan, to[0], to[2]) < 1.5) height = Math.max(height, frame.p[1] + floorAt(plan, to[0], to[2]) + CAM.clear);
+      // and never up in the canvas: under a sail the camera stays below its lower edge.
+      if (SAILS.some(([from, upTo, half]) => to[0] > from && to[0] < upTo && Math.abs(to[2]) < half)) height = Math.min(height, frame.p[1] + SAIL_LOW);
     }
-    if (ship && plan) {
-      // And never up in the canvas: under a sail the camera stays below its lower edge.
-      const local = rotate(conj(frame.q), sub(eye, frame.p));
-      if (SAILS.some(([from, to, half]) => local[0] > from && local[0] < to && Math.abs(local[2]) < half)) eye = [eye[0], Math.min(eye[1], frame.p[1] + SAIL_LOW), eye[2]];
-    }
-    eye = [eye[0], Math.max(eye[1], 3), eye[2]];
-    this.eye = eye;
+    // Planks, sails and decks say where the lens may be; it goes there in its own time, never in one frame.
+    const fix = Math.max(height, 3) - open[1];
+    this.fix = moving ? this.fix + (fix - this.fix) * (1 - Math.exp(-dt * 7)) : fix;
+    this.eye = [open[0], Math.max(open[1] + this.fix, 3), open[2]];
     this.target = [head[0] + cy * 6, head[1] - sp * 4, head[2] + sy * 6];
   }
 
@@ -659,12 +704,18 @@ zoom = 1;
       const ship = a.ship ? shipOf(world, a.ship) : null;
       const frame = ship ? berth(ship.id) : SEA;
       if (!frame) continue;
+      // A mate right in front of the lens would fill the picture: on deck the camera looks through it.
+      if (this.low > 0.5 && a.id !== crew.seat) {
+        const spot = place(frame, CrewView.spot(a, alpha).at);
+        if (Math.hypot(spot[0] - this.eye[0], spot[2] - this.eye[2]) < 13 && Math.abs(spot[1] - this.eye[1]) < 16) continue;
+      }
+      const far = this.low < 0.5;
       const plan = ship ? deckOf(ship.kind) : null;
       const deck = crew.decks.find((d) => d.shipId === a.ship) ?? null;
       const b = BUILDS[a.kind];
       let { at, face } = CrewView.spot(a, alpha);
       let pose = act.shown;
-      const extras: Extras = { hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
+      const extras: Extras = { far, hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
       const arm = (b.upper + b.fore) * 0.86;
       if (a.mode === 'swim') at = [at[0], SWIM_LEVEL + (still ? 0 : Math.sin(act.beats * 0.7) * 0.25), at[2]];
       if (act.clip === 'walk') {
@@ -708,10 +759,11 @@ zoom = 1;
       if (a.mode === 'walk' && a.task?.what === 'patch') {
         const u = frac(act.work / hc.hammerEvery);
         const up = u < 0.62 ? ease(u / 0.62) : 0;
-        const head: V3 = [Math.min(2.9, reachOut * 0.9) - up, 0.9 + up * (b.hip * 0.3 + b.torso * 0.75), 0.9];
+        // Out to the side and high over the shoulder, where the camera behind the pirate sees it swing.
+        const head: V3 = [Math.min(2.6, reachOut * 0.8) - up * 1.6, 1 + up * (b.hip * 0.55 + b.torso * 1.1), 1.4 + up * (b.shoulder[2] + 1.2)];
         extras.gripR = head;
         extras.gripL = [Math.min(2.7, reachOut * 0.85), 0.6, -0.9];
-        tool = { piece: 'hammer', at: head, q: pitch(0.5 - up * 2.1), full: false };
+        tool = { piece: 'hammer', at: head, q: mul(roll(-up * 0.5), pitch(0.5 - up * 2.3)), full: false };
       } else if (a.mode === 'walk' && (a.carry || a.task?.what === 'scoop' || a.task?.what === 'throw')) {
         let at: V3 = [b.shoulder[0] + reachOut * 0.62, chest + 0.6, 0];
         let q: Quat = IDENTITY;
@@ -734,6 +786,7 @@ zoom = 1;
       // Small things the hand that set it down did not mean.
       const nudge = hand * jitter(act.beats, a.id) * 0.02;
       const mount: Mount = { p: place(frame, at), q: mul(frame.q, yaw(face + nudge)), s: frame.s };
+      if (a.id === crew.seat) this.seatAt = mount.p;
       drawPuppet(kit, a.kind, mount, pose, extras);
       if (tool) {
         const q = mul(mount.q, tool.q);

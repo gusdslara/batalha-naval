@@ -529,7 +529,7 @@ const SHARED = {
   /** What is in it. */
   slosh: (g) => new Model(g).part(0.22, 0.12, 1.5).ball([0.86, 0.3, 0.86], 0x4fb3d6, { at: [0, -0.12, 0] }),
   /** Held at the end of its handle, which runs along x to the head. */
-  hammer: (g) => new Model(g).part(0.2, 0.03, 1.5).coil(1.1, 0.2, 0.17, WOOD, { at: [1.1, 0, 0] }).box([0.36, 0.62, 0.36], 0.14, IRON, { at: [2.2, 0, 0] }),
+  hammer: (g) => new Model(g).part(0.2, 0.03, 1.5).coil(1.3, 0.24, 0.2, WOOD, { at: [1.3, 0, 0] }).box([0.5, 0.85, 0.5], 0.18, IRON, { at: [2.6, 0, 0] }),
   /** Water standing on a deck: one unit of it, stretched to the planks it covers. */
   bilge: (g) => new Model(g).part(0.2, 0.09, 3).box([1, 0.5, 1], 0.16, 0x3f9fc4, { at: [0, 0.5, 0] }),
   /** Clouds of cotton wool on wires, in front of the painted sky. */

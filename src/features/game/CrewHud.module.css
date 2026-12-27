@@ -42,6 +42,10 @@
 }
 .prompt:active { translate: 0 3px; }
 .prompt img { flex: none; width: 24px; height: 24px; filter: brightness(0.25); }
+/* The plate shows a key or a finger by one rule: fingers steering, or a mouse pointer on a phone. */
+.finger { display: none; }
+.prompt[data-plate='finger'] .finger { display: block; }
+.prompt[data-plate='finger'] .key { display: none; }
 .key {
   flex: none;
   min-width: 30px;

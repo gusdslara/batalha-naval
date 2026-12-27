@@ -44,7 +44,10 @@ export function strainHull(world: World, amount: number) {
 /** A hull that carries water: slower, and slower to turn. */
 export function weighed(hull: ShipHullConfig, world: World): ShipHullConfig {
   const { crew } = world;
-  const water = crew ? (deckOfShip(crew, world.player.id)?.water ?? 0) : 0;
+  const deck = crew ? deckOfShip(crew, world.player.id) : null;
+  // At anchor she lies where she is.
+  if (deck?.anchored) return { ...hull, maxSpeed: 1e-3, acceleration: 0, drag: hull.drag * 2.5, turnRate: 0, turnAtRest: 0 };
+  const water = deck?.water ?? 0;
   if (water <= 0) return hull;
   const c = world.config.crew.hull;
   return { ...hull, maxSpeed: hull.maxSpeed * (1 - c.drag * water), turnRate: hull.turnRate * (1 - c.turnDrag * water) };
@@ -143,7 +146,7 @@ function empty(world: World, crew: Crew, deck: Manned, a: Actor) {
  */
 export function stepTask(world: World, crew: Crew, a: Actor, input: PirateInput, dt: number): boolean {
   const { task } = a;
-  if (!task) return false;
+  if (!task || task.what === 'dig' || task.what === 'lift') return false;
   const c = world.config.crew.hull;
   const deck = deckOfShip(crew, a.ship);
   if (!deck || a.mode !== 'walk' || a.busy > 0) {

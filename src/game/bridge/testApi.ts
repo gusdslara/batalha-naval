@@ -32,6 +32,8 @@ export interface TestApi {
   frameCrew: (dYaw: number, dPitch: number, zoom: number) => void;
   /** A hit on the player's hull that no enemy fired: the tests of leaks need one at a known moment. */
   strike: (amount: number) => void;
+  /** Plays frames of these lengths (ms) as the ticker would and returns what the lens saw in each: the measure of smooth motion. */
+  film: (deltas: readonly number[]) => ReturnType<GameSession['film']>;
 }
 
 declare global {
@@ -135,5 +137,6 @@ export function bindTestApi(session: GameSession | null) {
     events: () => [...(session?.recentEvents() ?? [])],
     frameCrew: (dYaw, dPitch, zoom) => session?.frameCrew(dYaw, dPitch, zoom),
     strike: (amount) => session?.strike(amount),
+    film: (deltas) => session?.film(deltas) ?? [],
   };
 }

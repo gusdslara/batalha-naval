@@ -5,7 +5,7 @@ import type { ShipKind } from '../types';
  * y up from the water. The clay model (renderer/clay/ships.ts) is built from the same numbers, so
  * what is seen is what is stood on.
  */
-export type PostKind = 'wheel' | 'gun' | 'ladder' | 'barrel';
+export type PostKind = 'wheel' | 'gun' | 'ladder' | 'barrel' | 'capstan' | 'plank';
 
 export interface Post {
   kind: PostKind;
@@ -42,8 +42,8 @@ export interface DeckPlan {
   base: number;
   rail: number;
   floors: readonly Floor[];
-  /** Masts and other things nobody walks through. */
-  pillars: ReadonlyArray<{ x: number; z: number; r: number }>;
+  /** Masts and other things nobody walks through; with `h`, things low enough to jump over. */
+  pillars: ReadonlyArray<{ x: number; z: number; r: number; h?: number }>;
   posts: readonly Post[];
   /** Where a crew stands when the voyage begins. */
   berths: ReadonlyArray<{ x: number; z: number }>;
@@ -117,6 +117,8 @@ const CLASSIC: DeckPlan = {
     { x: 25, z: 0, r: 2.6 },
     { x: -37.5, z: 0, r: 1.6 },
     { x: 30, z: -9, r: 2.6 },
+    // The breeches of the broadside guns.
+    ...[-16, 0, 16].flatMap((x) => [{ x, z: 19.5, r: 3.6, h: 2.5 }, { x, z: -19.5, r: 3.6, h: 2.5 }]),
   ],
   posts: [
     { kind: 'wheel', x: -38.6, z: 0, standX: -42, standZ: 0, face: 0 },
@@ -127,6 +129,9 @@ const CLASSIC: DeckPlan = {
     { kind: 'ladder', x: -4, z: 26, standX: -4, standZ: 15, face: -Math.PI / 2 },
     { kind: 'ladder', x: -4, z: -26, standX: -4, standZ: -15, face: Math.PI / 2 },
     { kind: 'barrel', x: 30, z: -9, standX: 30, standZ: -9, face: Math.PI },
+    { kind: 'capstan', x: 17, z: 0, standX: 17, standZ: 4.6, face: -Math.PI / 2 },
+    { kind: 'plank', x: 25.5, z: 17, standX: 25.5, standZ: 11.5, face: Math.PI / 2 },
+    { kind: 'plank', x: 25.5, z: -17, standX: 25.5, standZ: -11.5, face: -Math.PI / 2 },
   ],
   berths: [
     { x: -42, z: 0 },

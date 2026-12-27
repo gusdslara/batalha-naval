@@ -4,13 +4,14 @@ import type { Ship, World } from '../types';
 import { actorOf, deckOfShip, shipOf, startClimb, tell } from './actors';
 import { floorAt, toSea, type Post, type PostKind } from './deck';
 import { hullUse, startTask } from './hull';
+import { disembark, dropChest, embark, ladderNearBoat, launchBoat, lootUse, plankFootNear, plankOf, startCross, stowBoat, stowChest, turnCapstan } from './shore';
 import type { Actor, Crew, GunState, Manned, PirateInput } from './types';
 
 /** What the context button would do for a pirate right now. */
 export interface Use {
-  what: PostKind | 'leave' | 'patch' | 'scoop' | 'throw';
+  what: PostKind | 'leave' | 'patch' | 'scoop' | 'throw' | 'weigh' | 'dive' | 'launch' | 'embark' | 'ashore' | 'dig' | 'lift' | 'drop' | 'stow';
   deck: Manned;
-  /** Index of the post in the plan of that ship; for a patch, the id of the hole. */
+  /** Index of the post in the plan of that ship; for a patch, the id of the hole; for treasure, the id of the chest. */
   post: number;
 }
 
@@ -34,6 +35,23 @@ export function usable(world: World, crew: Crew, a: Actor): Use | null {
     const deck = deckOfShip(crew, a.ship);
     return deck ? { what: 'leave', deck, post: a.post } : null;
   }
+  if (a.mode === 'row') {
+    const ladder = ladderNearBoat(world, crew);
+    return ladder ? { what: 'ladder', ...ladder } : { what: 'ashore', deck: crew.decks[0]!, post: -1 };
+  }
+  // Treasure first: a chest on the back is set down or stowed, one at the feet is dug out or lifted.
+  const ashore = world.config.crew.shore.enabled;
+  const loot = ashore && a.mode === 'walk' && a.busy <= 0 && !a.task ? lootUse(world, crew, a) : null;
+  if (a.mode === 'walk' && a.busy <= 0 && !a.task) {
+    if (loot && loot.what !== 'drop') return { what: loot.what, deck: crew.decks[0]!, post: loot.chest };
+    if (!a.ship) {
+      const plank = ashore ? plankFootNear(world, crew, a) : null;
+      if (plank) return { what: 'plank', ...plank };
+      const { boat } = crew;
+      if (boat.afloat && !boat.rower && !a.mind && Math.hypot(boat.x - a.x, boat.y - a.z) < reach * 1.6) return { what: 'embark', deck: crew.decks[0]!, post: -1 };
+      return loot ? { what: loot.what, deck: crew.decks[0]!, post: loot.chest } : null;
+    }
+  }
   if (a.mode === 'walk' && a.ship && a.busy <= 0) {
     const deck = deckOfShip(crew, a.ship);
     if (!deck) return null;
@@ -43,18 +61,25 @@ export function usable(world: World, crew: Crew, a: Actor): Use | null {
     if (work && work.what !== 'scoop') return { ...work, deck };
     let best: Use | null = work ? { ...work, deck } : null;
     let near = reach;
+    const ship = shipOf(world, deck.shipId);
     deck.plan.posts.forEach((post, index) => {
-      if (post.kind !== 'wheel' && post.kind !== 'gun') return;
+      if (post.kind === 'barrel') return;
+      // The capstan, the planks and the canoe are for a player's hands; a chest on the back keeps them off wheel and guns.
+      const shore = post.kind === 'capstan' || post.kind === 'plank' || post.kind === 'ladder';
+      if (shore ? !ashore || a.mind !== null || (post.kind === 'plank' && !deck.anchored) || (post.kind === 'ladder' && (crew.boat.afloat || a.haul !== 0 || deck.shipId !== crew.decks[0]!.shipId)) : a.haul !== 0) return;
       if (Math.abs(floorAt(deck.plan, post.standX, post.standZ) - a.y) > 3) return;
-      const d = Math.min(Math.hypot(post.standX - a.x, post.standZ - a.z), Math.hypot(post.x - a.x, post.z - a.z));
+      const d = Math.min(Math.hypot(post.standX - a.x, post.standZ - a.z), shore ? Infinity : Math.hypot(post.x - a.x, post.z - a.z));
       const holder = actorOf(crew, holderOf(deck, index, post));
-      if (d >= near || (holder && (holder.mind === null || a.mind !== null))) return;
+      if (d >= (shore ? Math.min(near, reach * 0.75) : near) || (holder && (holder.mind === null || a.mind !== null))) return;
       near = d;
-      best = { what: post.kind, deck, post: index };
+      const what = post.kind === 'capstan' ? (deck.anchored ? 'weigh' : 'capstan') : post.kind === 'ladder' ? 'launch' : post.kind === 'plank' && ship && !plankOf(world, deck, ship, index)?.lands ? 'dive' : post.kind;
+      best = { what, deck, post: index };
     });
     return best;
   }
   if (a.mode === 'swim') {
+    const { boat } = crew;
+    if (boat.afloat && !boat.rower && !a.mind && Math.hypot(boat.x - a.x, boat.y - a.z) < reach * 1.6) return { what: 'embark', deck: crew.decks[0]!, post: -1 };
     let best: Use | null = null;
     let near = reach * 1.5;
     for (const deck of crew.decks) {
@@ -121,7 +146,23 @@ function takePost(world: World, crew: Crew, a: Actor, { deck, post: index }: Use
 export function interact(world: World, crew: Crew, a: Actor) {
   const use = usable(world, crew, a);
   if (!use) return;
+  const home = shipOf(world, use.deck.shipId);
   if (use.what === 'leave') leavePost(world, crew, a);
+  else if (use.what === 'capstan' || use.what === 'weigh') turnCapstan(world, use.deck, a);
+  else if (use.what === 'plank' || use.what === 'dive') {
+    if (home) startCross(world, a, use.deck, home, use.post, a.ship === 0);
+  } else if (use.what === 'launch') {
+    if (home) launchBoat(world, crew, a, use.deck, home, use.post);
+  } else if (use.what === 'embark') embark(world, crew, a);
+  else if (use.what === 'ashore') disembark(world, crew, a);
+  else if (use.what === 'dig' || use.what === 'lift') {
+    a.vx = a.vz = 0;
+    a.task = { what: use.what, chest: use.post, t: 0 };
+  } else if (use.what === 'drop') dropChest(world, crew, a);
+  else if (use.what === 'stow') stowChest(world, crew, a);
+  else if (use.what === 'ladder' && a.mode === 'row') {
+    if (home) stowBoat(world, crew, a, use.post, home);
+  }
   else if (use.what === 'patch' || use.what === 'scoop' || use.what === 'throw') startTask(world, crew, a, use.what, use.post);
   else if (use.what === 'ladder') {
     const ship = shipOf(world, use.deck.shipId);

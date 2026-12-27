@@ -150,6 +150,8 @@ export interface Extras {
   hand?: number;
   /** How much the clay boils between takes. */
   boil?: number;
+  /** Seen from over the table: coarse body, head and hat, and none of the small pieces. */
+  far?: boolean;
 }
 
 const tinted = (tint: number | undefined, colour: number) => {
@@ -159,13 +161,15 @@ const tinted = (tint: number | undefined, colour: number) => {
 };
 
 const ANKLE = 0.55;
+/** Pieces nobody can tell from the height of the table camera. */
+const FINE: ReadonlySet<string> = new Set(['eye', 'lid', 'brow', 'mouth0', 'mouth1', 'mouth2', 'mouth3', 'jaw', 'parrot']);
 
 /** Puts every piece of one pirate on the table. */
 export function drawPuppet(kit: ClayKit, kind: PirateKind, at: Mount, pose: Pose, extras: Extras = {}) {
   const b: Build = BUILDS[kind];
-  const { tint, glow = 0, hand = 0, boil = 0.22 } = extras;
+  const { tint, glow = 0, hand = 0, boil = 0.22, far = false } = extras;
   const put = (name: FigureName, p: V3, q: Quat, size: number, colour = 0xffffff, stretch?: V3) =>
-    kit.figure(name)?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow, hand: hand + name.length, boil });
+    far && FINE.has(name) ? undefined : (far ? kit.farFigure(name) : kit.figure(name))?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow, hand: hand + name.length, boil });
   const limb = (from: V3, to: V3, thick: number, colour: number) => {
     const way = sub(to, from);
     put(b.bones ? 'bone' : 'limb', from, along(unit(way)), 1, colour, [thick / LIMB.thick, length(way) / LIMB.length, thick / LIMB.thick]);

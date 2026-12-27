@@ -5,6 +5,7 @@ import { deckOf, floorAt, type DeckPlan } from './deck';
 import { stepHull, stepTask } from './hull';
 import { newMind, sail, think } from './mates';
 import { interact, leavePost, stepGuns } from './posts';
+import { buryLoot, dropChest, nearHelp, newBoat, stepBoat, stepLootTask } from './shore';
 import { IDLE_INPUT, type Actor, type Crew, type Manned, type Mind, type PirateInput, type PirateKind } from './types';
 
 export * from './types';
@@ -12,6 +13,7 @@ export { actorOf, deckOfShip, placeOf, shipOf } from './actors';
 export { deckOf, floorAt, toDeck, toRail, toSea, type DeckPlan, type Post, type PostKind } from './deck';
 export { gunAt, muzzleOf, usable, type Use } from './posts';
 export { openHoles, strainHull, weighed } from './hull';
+export { chestOf, plankOf, type Plank } from './shore';
 
 const MATES: readonly PirateKind[] = ['brute', 'beanpole', 'oldsalt', 'cook', 'gunner', 'kid', 'skeleton'];
 const ROLES: ReadonlyArray<Mind['role']> = ['mate', 'gunner', 'hand'];
@@ -21,7 +23,7 @@ function makeActor(id: number, kind: PirateKind, team: number, shipId: number, p
   const mind = newMind(role);
   return {
     id, kind, team, ship: shipId, x, z, y, vx: 0, vz: 0, vy: 0, face: 0, prevX: x, prevZ: z, prevY: y, prevFace: 0,
-    mode: 'walk', post: -1, busy: 0, busyFor: 0, soaked: 0, task: null, carry: false, adrift: 0, held: { ...IDLE_INPUT }, mind, ownMind: mind,
+    mode: 'walk', post: -1, busy: 0, busyFor: 0, soaked: 0, task: null, carry: false, haul: 0, cross: null, adrift: 0, held: { ...IDLE_INPUT }, mind, ownMind: mind,
   };
 }
 
@@ -51,6 +53,8 @@ export function createCrew(world: World): Crew | null {
     water: 0,
     strain: 0,
     holed: 0,
+    anchored: false,
+    orbit: 0,
   };
   const wheel = plan.posts.findIndex((p) => p.kind === 'wheel');
   const captain = makeActor(world.nextId++, 'captain', 0, shipId, plan, plan.posts[wheel]!.standX, plan.posts[wheel]!.standZ, 'hand');
@@ -66,7 +70,7 @@ export function createCrew(world: World): Crew | null {
     mate.ownMind.wait = 1 + rng() * 3;
     actors.push(mate);
   }
-  return { actors, decks: [deck], seat: captain.id };
+  return { actors, decks: [deck], seat: captain.id, boat: newBoat(world.nextId++), loot: buryLoot(world), stowed: 0 };
 }
 
 /** The player lets go of one pirate and takes the next of the crew that is there to be taken. */
@@ -143,9 +147,11 @@ function mindTheSea(world: World, crew: Crew, a: Actor, dt: number) {
   if (a.mode !== 'swim') return;
   const at = placeOf(world, a);
   const far = ship?.alive ? Math.hypot(at.x - ship.x, at.y - ship.y) : Infinity;
-  a.adrift = far > c.rescueFar ? a.adrift + dt : 0;
+  // Nobody is fished out within a swim of a beach or of the canoe.
+  a.adrift = far > c.rescueFar && nearHelp(world, crew, at.x, at.y) > c.shore.landNear ? a.adrift + dt : 0;
   if (a.adrift < c.rescueSec) return;
   tell(world, a, 'fished');
+  if (a.haul) dropChest(world, crew, a, true);
   a.mode = 'away';
   a.busy = a.busyFor = c.respawnSec;
   a.vx = a.vz = a.vy = 0;
@@ -154,11 +160,12 @@ function mindTheSea(world: World, crew: Crew, a: Actor, dt: number) {
 /** Second half of a step, after the ships have moved: guns, legs, and the sea. */
 export function stepCrewBodies(world: World, crew: Crew, dt: number) {
   stepGuns(world, crew, inputs, dt);
+  stepBoat(world, crew, inputs, dt);
   for (const a of crew.actors) {
     let told = inputs.get(a.id) ?? IDLE_INPUT;
     a.soaked = Math.max(0, a.soaked - dt);
     // Hands at work keep the feet where they are.
-    if (stepTask(world, crew, a, told, dt)) told = { ...told, moveX: 0, moveY: 0, jump: false, run: false };
+    if (stepLootTask(world, crew, a, told, dt) || stepTask(world, crew, a, told, dt)) told = { ...told, moveX: 0, moveY: 0, jump: false, run: false };
     if (a.carry && (a.mode === 'swim' || a.mode === 'away' || a.ship === 0)) a.carry = false;
     moveActor(world, crew, a, told, dt);
     mindTheSea(world, crew, a, dt);
@@ -177,10 +184,10 @@ export function abandon(world: World, crew: Crew) {
 export const seatOf = (crew: Crew): Actor | null => actorOf(crew, crew.seat);
 
 /** What the player's pirate is doing, for whoever shows controls and hints. */
-export type SeatState = 'helm' | 'gun' | 'foot' | 'air' | 'swim' | 'climb' | 'away';
+export type SeatState = 'helm' | 'gun' | 'foot' | 'air' | 'swim' | 'climb' | 'away' | 'row';
 export function seatState(crew: Crew): SeatState {
   const a = actorOf(crew, crew.seat);
   if (!a) return 'away';
   if (a.mode === 'post') return crew.decks.some((d) => d.helm === a.id) ? 'helm' : 'gun';
-  return a.mode === 'walk' ? 'foot' : a.mode;
+  return a.mode === 'walk' ? 'foot' : a.mode === 'cross' ? 'climb' : a.mode;
 }

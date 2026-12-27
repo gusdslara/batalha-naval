@@ -9,7 +9,7 @@
   import { untrack } from 'svelte';
   import { i18n, fmt } from '../../i18n/index.svelte';
   import type { GameSession, HudState } from '../../game/GameSession';
-  import { inputMode } from '../../game/input/inputDevice';
+  import { device as machine, inputMode } from '../../game/input/inputDevice';
   import { icons } from '../../ui/icons.svelte';
   import Letters from '../../ui/Letters.svelte';
   import { molded } from '../../ui/clay/mold';
@@ -49,12 +49,14 @@
     }
   });
   const key = $derived(device === 'gamepad' ? 'X' : 'F');
+  /** A phone has no F key: whenever its buttons are on the glass, the plate shows what a finger does. */
+  const fingers = $derived(device === 'touch' || (device === 'mouse' && machine.fingerFirst));
 
   let lesson = $state<string | null>(null);
   $effect(() => {
     const what = topic;
     const pad = device === 'gamepad';
-    const touch = device === 'touch';
+    const touch = fingers;
     return untrack(() => {
       const name = what === 'leak' || what === 'bucket' ? what : `${what}:${touch ? 'touch' : pad ? 'pad' : 'keys'}`;
       if (touch && what !== 'foot' && what !== 'swim' && what !== 'leak' && what !== 'bucket') return void (lesson = null);
@@ -115,6 +117,7 @@
           class={`clay ${styles.prompt}`}
           data-testid="crew-prompt"
           data-use={crew.use}
+          data-plate={fingers ? 'finger' : 'key'}
           tabindex={-1}
           onpointerdown={press}
           onpointerup={release}
@@ -124,11 +127,8 @@
           oncontextmenu={(e) => e.preventDefault()}
           {@attach molded('brass', 'plate')}
         >
-          {#if device === 'touch'}
-            <img src={crew.use === 'wheel' || (crew.use === 'leave' && crew.state === 'helm') ? icons.iconWheel : crew.use === 'patch' ? icons.iconHammer : crew.use === 'scoop' || crew.use === 'throw' ? icons.iconWater : icons.iconUse} alt="" width="24" height="24" draggable="false" />
-          {:else}
-            <kbd class={styles.key} data-testid="crew-key">{key}</kbd>
-          {/if}
+          <img class={styles.finger} src={crew.use === 'wheel' || (crew.use === 'leave' && crew.state === 'helm') ? icons.iconWheel : crew.use === 'patch' ? icons.iconHammer : crew.use === 'scoop' || crew.use === 'throw' ? icons.iconWater : icons.iconUse} alt="" width="24" height="24" draggable="false" />
+          <kbd class={styles.key} data-testid="crew-key">{key}</kbd>
           <Letters text={useText} dye="ink" stamped />
         </button>
       {/key}

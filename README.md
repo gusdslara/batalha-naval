@@ -84,6 +84,7 @@ You are one pirate of a crew of four clay puppets (eight kinds: captain, brute, 
 - **Nobody is captain by nature**: when the wheel is free a mate takes it, and gives it back to whoever asks. Mates man the deck guns by themselves when an enemy is in their arc.
 - **Holes and water**: every 22 points of damage open a hole in the hull (five at most). Water comes in through each open hole, stands on the deck, makes the ship slow and stiff, and **sinks her when the hold is full, whatever is left of her hull**. A plank and a hammer close a hole (2.4 s, and what is nailed on stays when you walk away); a bucket filled at the hatch and emptied over the rail takes water out. Emptied on deck, most of it runs back; emptied in a mate's face, the mate is soaked and hurries for a while. Left alone, the ship's carpenter patches a hole after a few seconds and the others bail.
 - A gauge shows the water and the open holes; short notes teach each thing the first two times it happens.
+- **From the deck everything runs smooth.** The puppets keep their held poses (twelve a second, that is the stop motion), but the ship, the sea, the other ships, the shots, the place of every pirate and the camera move on every frame. On a voyage the ship is heavy: the rudder goes from amidships to hard over in about a third of a second instead of at once. At the wheel with the camera on deck (`V`), the touch stick steers by left and right and sails by forward, because there is no chart under the thumb; from above it still points at a heading. A mate at the wheel picks a side to keep the enemy on and holds that course.
 
 ### Quick Battle and the wheel
 
@@ -178,6 +179,7 @@ bun run test:e2e
   - `16-progress.spec.ts` dashes, levels up, takes cards, pauses over them and finds the match in the captain’s log.
   - `17-islands.spec.ts` shoots at islands: over the beach, against the rock, through a palm and a wreck, and compares the picture before and after.
   - `18-crew.spec.ts` plays the adventure with keys and with fingers: leave and take the wheel, walk, run, jump, fall overboard and climb back, aim and fire a deck gun, switch pirate, end the voyage.
+  - `20-smooth.spec.ts` measures the deck camera frame by frame, at sixty frames a second and with uneven frames (16, 33, 50 ms): sailing, turning, a hit, leaving the wheel, walking, running and switching pirate. Neither the lens nor the deck and the pirate as the lens sees them may jump. On a phone it also steers the ship from the deck with the stick.
   - `19-hull.spec.ts` opens holes, watches the crew mend and bail, patches a hole and carries a bucket by hand, and lets the hold fill until the ship sinks.
   - `visual.spec.ts` compares menu, arena and result with the baselines in `e2e/visual.spec.ts-snapshots/`.
 - Three projects: **desktop-chromium** (1280 × 720, every file), **mobile-chromium** (Pixel 7 in landscape, real multi-touch through CDP) and **mobile-portrait** (Pixel 7 upright: movement, combat, pause, touch, islands, visuals). A few device-specific checks run on one kind of project only.

@@ -87,6 +87,7 @@ export function createWorld(config: GameplayConfig, seed: number): World {
     },
     lastHurtTick: 0,
     regenCarry: 0,
+    rudder: 0,
     warnings: { lowHealth: false, time: false },
     events: [],
   };
@@ -231,6 +232,12 @@ function steerPlayer(world: World, input: InputState, dt: number) {
   if (order && !input.turnLeft && !input.turnRight) {
     // Turns the short way round, easing off at the end so the bow settles instead of shaking.
     turn = clamp(wrapAngle(order.heading - p.heading) * 8, -1, 1);
+  }
+  if (world.crew) {
+    // A voyage is sailed from her own deck, where a rudder that jumps from side to side would throw the whole picture about.
+    const rate = world.config.crew.rudderRate * dt;
+    world.rudder += clamp(turn - world.rudder, -rate, rate);
+    turn = world.rudder;
   }
   if (updateDash(world, input, dt)) {
     p.speed = hull.maxSpeed * dash.speedFactor;

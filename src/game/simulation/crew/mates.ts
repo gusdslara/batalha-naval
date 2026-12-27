@@ -12,7 +12,7 @@ import { IDLE_INPUT, type Actor, type Crew, type Manned, type Mind, type PirateI
  * walk, when to press the context button, where to point a gun. It has no other way to act.
  */
 
-export const newMind = (role: Mind['role']): Mind => ({ role, goal: null, wait: 0, shy: 0, stuck: 0, best: Infinity, pep: 0 });
+export const newMind = (role: Mind['role']): Mind => ({ role, goal: null, wait: 0, shy: 0, stuck: 0, best: Infinity, pep: 0, cheer: 0 });
 
 /** Goals that are not a post of the plan: the hatch with an empty bucket, the rail with a full one. A hole is its own id. */
 const SCOOP = -2;
@@ -74,19 +74,27 @@ export function sail(world: World, crew: Crew, deck: Manned, ship: Ship): InputS
   const { mates } = world.config.crew;
   const { front, broadside } = world.config.player;
   const target = nearestEnemy(world, ship, mates.alarm);
-  if (!target || captainMissing(crew, deck)) return EMPTY_INPUT;
+  if (!target || deck.anchored || captainMissing(crew, deck)) {
+    deck.orbit = 0;
+    return EMPTY_INPUT;
+  }
   const far = Math.hypot(target.x - ship.x, target.y - ship.y);
   const bearing = angleTo(ship.x, ship.y, target.x, target.y);
   const off = wrapAngle(bearing - ship.heading);
-  const side = off >= 0 ? 1 : -1;
-  // Closing in on a slant, then round it; too close, the bow swings away.
-  const want = bearing - side * (far > mates.orbit * 1.25 ? 0.55 : far > mates.orbit * 0.6 ? Math.PI / 2 : 2.1);
-  const turn = steerTowards(world, ship, want);
+  // The side is chosen once and kept: a mate that changed its mind with every wave would weave.
+  if (deck.orbit === 0 || (Math.sign(off) === -deck.orbit && Math.abs(off) > 0.7 && Math.abs(off) < 2.4)) deck.orbit = off >= 0 ? 1 : -1;
+  // Closing in on a slant, then round it; too close, the bow swings away. One course that changes little by little with the distance.
+  const k = far / mates.orbit;
+  const slant = k >= 1.25 ? 0.55 : k >= 1 ? Math.PI / 2 + ((0.55 - Math.PI / 2) * (k - 1)) / 0.25 : k >= 0.6 ? 2.1 + ((Math.PI / 2 - 2.1) * (k - 0.6)) / 0.4 : 2.1;
+  const want = bearing - deck.orbit * slant;
+  // Well clear of the islands, and a steady hand: small errors are left alone.
+  const steer = steerTowards(world, ship, want, 1.7);
+  const turn = Math.abs(steer) < 0.08 ? 0 : steer;
   const clear = (reach: number) => far < reach && clearShot(world, ship.x, ship.y, target.x, target.y, reach);
   const sideReach = broadside.projectileSpeed * broadside.projectileLifetime * 0.95;
   return {
     ...EMPTY_INPUT,
-    steer: { heading: ship.heading + turn * 0.7, thrust: mates.thrust },
+    steer: { heading: ship.heading + turn * 0.125, thrust: mates.thrust },
     fireFront: Math.abs(off) < 0.12 && clear(front.projectileSpeed * front.projectileLifetime * 0.95),
     fireRight: Math.abs(off - Math.PI / 2) < 0.22 && clear(sideReach),
     fireLeft: Math.abs(off + Math.PI / 2) < 0.22 && clear(sideReach),
@@ -229,6 +237,12 @@ export function think(world: World, crew: Crew, a: Actor, dt: number): PirateInp
     }
   }
   mind.pep = Math.max(0, mind.pep - dt);
+  if (mind.cheer > 0) {
+    // A chest has come aboard: a jump for joy, each in its own time.
+    mind.cheer -= dt;
+    out.jump = mind.cheer <= 0;
+    return out;
+  }
   if (a.task) return out;
   if (!mind.goal) {
     if (mind.wait > 0) return out;

@@ -367,6 +367,8 @@ export interface World {
   lastHurtTick: number;
   /** Fraction of a hull point the carpenter carries over. */
   regenCarry: number;
+  /** Where the rudder of the player's ship stands, -1 to 1. On a voyage it follows the wheel with a delay: she is heavy. */
+  rudder: number;
   warnings: { lowHealth: boolean; time: boolean };
   /** Events produced since the last drain (consumed by renderer, audio and UI). */
   events: GameEvent[];

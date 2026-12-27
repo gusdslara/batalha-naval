@@ -328,6 +328,11 @@ export class GameSession {
     const held: InputState = crew ? { ...ship, ...this.readCrew(ship) } : ship;
     if (!this.touchCourse) return held;
     const { angle, thrust } = this.touchCourse;
+    if (crew && this.renderer.crew.low > 0.5) {
+      // From the deck there is no chart under the thumb: left and right turn the wheel, forward fills the sails, back spills them.
+      const [side, ahead] = [Math.cos(angle), -Math.sin(angle)];
+      return { ...held, steer: { heading: this.world.player.heading + side * 0.125, thrust: thrust ? Math.min(1, Math.max(0, ahead * 1.2 + 0.3)) : 0 } };
+    }
     return { ...held, steer: { heading: angle, thrust } };
   }
 
@@ -748,6 +753,23 @@ export class GameSession {
     this.options.app.ticker.redraw();
     this.runTimers(ms);
     return done;
+  }
+
+  /**
+   * Test hook: plays frames of the given lengths (ms) exactly as the ticker would, and says for each
+   * what the lens saw. Motion that is smooth has no jumps in it, whatever the frames are.
+   */
+  film(deltas: readonly number[]) {
+    const out: Array<ReturnType<BattleRenderer['probe']> & { ms: number }> = [];
+    for (const ms of deltas) {
+      if (this.store.getSnapshot().phase === 'running') this.loop.advance(ms);
+      this.runTimers(ms);
+      const alpha = Math.min(1, Math.max(0, this.loop.alpha));
+      this.renderer.render(alpha, ms, this.world.phase === 'choosing' ? 'paused' : 'live');
+      out.push({ ms, ...this.renderer.probe() });
+    }
+    this.options.app.ticker.redraw();
+    return out;
   }
 
   /** Runs `run` after `ms` of session time (real frames, or manual-clock advances in tests). */

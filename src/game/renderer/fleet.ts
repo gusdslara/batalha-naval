@@ -23,6 +23,11 @@ interface ShipView {
   /** Hull recoil offset after firing (springs back to 0). */
   recoilX: number;
   recoilY: number;
+  /** What a push by a shore or another hull moved her at once, paid back to the picture over a moment (deck camera only). */
+  slipX: number;
+  slipY: number;
+  /** The squeeze of the clay as it is shown: from the deck it is eased, never switched. */
+  squeeze: [number, number, number];
 }
 
 /** Where a ship lies right now, with every lean and squeeze: things on board are placed with it. */
@@ -59,6 +64,15 @@ export class Fleet {
   /** How every ship on the table lies in this picture. */
   private readonly berths = new Map<number, Berth>();
   berth = (id: number) => this.berths.get(id) ?? null;
+  /** 0 over the table, where ships are moved by hand between pictures; above 0 the camera is on deck, and they run smooth. */
+  private smooth = 0;
+  /** Seconds of film, for swell and sway that do not go in steps. */
+  private clock = 0;
+  /** Where a ship lies for whoever stands on her: the place and the heading she is drawn at, without sway or squeeze. */
+  lie = (id: number): { x: number; y: number; heading: number } | null => {
+    const view = this.views.get(id);
+    return view ? { x: view.x + view.slipX, y: view.y + view.slipY, heading: view.heading } : null;
+  };
 
   constructor(private readonly fx: Feedback) {}
 
@@ -82,23 +96,46 @@ export class Fleet {
   }
 
   /** Reads the ships into the animator's notes. `filmed` is true on the frames that show a new picture. */
-  follow(world: World, alpha: number, dt: number, filmed: boolean, onBeat: boolean) {
+  follow(world: World, alpha: number, dt: number, filmed: boolean, onBeat: boolean, low = 0) {
     const seen = new Set<number>();
+    this.smooth = low;
+    this.clock += dt;
+    const smooth = low > 0;
     for (const ship of [world.player, ...world.enemies]) {
       seen.add(ship.id);
       let view = this.views.get(ship.id);
-      if (!view) this.views.set(ship.id, (view = { x: ship.x, y: ship.y, heading: ship.heading, heel: 0, hit: 0, recoilX: 0, recoilY: 0 }));
-      // The player's own ship answers on every frame; everybody else is filmed.
-      if (ship.kind === 'player' || filmed) {
-        view.x = ship.prevX + (ship.x - ship.prevX) * alpha;
-        view.y = ship.prevY + (ship.y - ship.prevY) * alpha;
+      if (!view) this.views.set(ship.id, (view = { x: ship.x, y: ship.y, heading: ship.heading, heel: 0, hit: 0, recoilX: 0, recoilY: 0, slipX: 0, slipY: 0, squeeze: [1, 1, 1] }));
+      // The player's own ship answers on every frame; everybody else is filmed, unless the camera stands on a deck.
+      if (ship.kind === 'player' || filmed || smooth) {
+        const x = ship.prevX + (ship.x - ship.prevX) * alpha;
+        const y = ship.prevY + (ship.y - ship.prevY) * alpha;
+        if (smooth && dt > 0) {
+          // Farther than she can sail in a frame: a shore or a hull has pushed her. The picture takes that in over a moment.
+          const far = Math.hypot(x - view.x, y - view.y);
+          if (far > (Math.abs(ship.speed) * 1.5 + 80) * dt + 0.4 && far < 60) {
+            view.slipX += view.x - x;
+            view.slipY += view.y - y;
+          }
+        }
+        view.x = x;
+        view.y = y;
         view.heading = ship.prevHeading + wrapAngle(ship.heading - ship.prevHeading) * alpha;
       }
+      const settle = smooth ? Math.exp(-dt * 7) : 0;
+      view.slipX *= settle;
+      view.slipY *= settle;
       const spring = Math.exp(-dt * 14);
       view.recoilX *= spring;
       view.recoilY *= spring;
       view.hit = Math.max(0, view.hit - dt);
-      if (onBeat) view.heel = ship.alive ? clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 0.085, -0.2, 0.2) : 0;
+      const heel = ship.alive ? clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 0.085, -0.2, 0.2) : 0;
+      if (smooth) view.heel += (heel - view.heel) * (1 - Math.exp(-dt * 3.5));
+      else if (onBeat) view.heel = heel;
+      // The thumb that squeezes the clay: at once between two pictures of a table, eased under a lens that never stops.
+      const dashing = ship.kind === 'player' && world.ability.left > 0;
+      const want = view.hit > 0 ? HIT : dashing ? DASH : ship.charge?.phase === 'run' ? CHARGE : STRAIGHT;
+      const ease = smooth ? 1 - Math.exp(-dt * 12) : 1;
+      for (let i = 0; i < 3; i++) view.squeeze[i]! += ((smooth && ship.kind === 'player' ? 1 + (want[i]! - 1) * 0.2 : want[i]!) - view.squeeze[i]!) * ease;
     }
     for (const id of this.views.keys()) if (!seen.has(id)) this.views.delete(id);
   }
@@ -172,26 +209,29 @@ export class Fleet {
     const beats = SINK_SECONDS * PRESENT_FPS;
     const sunk = ship.alive ? 0 : Math.ceil(clamp(ship.sinkingFor / SINK_SECONDS, 0, 1) * beats) / Math.ceil(beats);
     const hit = view.hit > 0;
-    const dashing = isPlayer && world.ability.left > 0;
     const tired = ship.charge?.phase === 'rest';
     if (sunk < 1) {
+      // Set down by hand between two pictures of the table; from the deck the hand is gone and only the sea moves her.
+      const tremble = hand * (1 - Math.min(1, this.smooth * 4));
+      const swell = this.smooth > 0 ? this.clock * PRESENT_FPS : beat;
       const berth: Berth = {
-        x: view.x + view.recoilX * hand + jitter(beat, ship.id) * 0.7 * hand,
-        y: -1 + Math.sin(beat * 0.55 + ship.id * 2) * 0.9 * hand - sunk * sunk * (ship.kind === 'galleon' ? 110 : 78) - (isPlayer ? (world.crew?.decks[0]?.water ?? 0) * 4.5 : 0),
-        z: view.y + view.recoilY * hand + jitter(ship.id, beat) * 0.7 * hand,
-        turn: view.heading + jitter(ship.id, beat + 9) * 0.018 * hand,
-        pitch: (Math.sin(beat * 0.4 + ship.id) * 0.02 + (Math.min(300, ship.speed) / 150) * 0.03) * hand + sunk * 0.55 + (dashing ? 0.1 : 0),
-        roll: view.heel * hand + jitter(beat, ship.id + 4) * 0.02 * hand + sunk * 0.4 + (tired ? Math.sin(beat * 0.9) * 0.12 * hand : 0),
+        x: view.x + view.slipX + view.recoilX * hand + jitter(beat, ship.id) * 0.7 * tremble,
+        y: -1 + Math.sin(swell * 0.55 + ship.id * 2) * 0.9 * hand - sunk * sunk * (ship.kind === 'galleon' ? 110 : 78) - (isPlayer ? (world.crew?.decks[0]?.water ?? 0) * 4.5 : 0),
+        z: view.y + view.slipY + view.recoilY * hand + jitter(ship.id, beat) * 0.7 * tremble,
+        turn: view.heading + jitter(ship.id, beat + 9) * 0.018 * tremble,
+        pitch: (Math.sin(swell * 0.4 + ship.id) * 0.02 + (Math.min(300, ship.speed) / 150) * 0.03) * hand + sunk * 0.55 + (view.squeeze[0] - 1) * 0.5,
+        roll: view.heel * hand + jitter(beat, ship.id + 4) * 0.02 * tremble + sunk * 0.4 + (tired ? Math.sin(swell * 0.9) * 0.12 * hand : 0),
         size: sizeOf(ship),
         // Squeezed by an invisible thumb, with the volume kept.
-        stretch: hit ? HIT : dashing ? DASH : ship.charge?.phase === 'run' ? CHARGE : STRAIGHT,
+        stretch: view.squeeze,
       };
       kit.ship(ship.kind, damageStage(ship.hp, ship.maxHp, ship.alive))?.put({
         ...berth,
         tint: hit ? 0xffb9a6 : blend(ship.elite ? 0xb79ac4 : 0xffffff, 0x8fc4d2, sunk),
         glow: hit ? 0.35 : 0,
         hand: ship.id * 2.7,
-        boil: 0.4,
+        // Under a lens that stands on her planks the clay keeps almost still: its boiling is for the table.
+        boil: 0.4 * (1 - 0.7 * Math.min(1, this.smooth * 2)),
       });
       this.berths.set(ship.id, berth);
       if (isPlayer) this.fitOut(berth, world, table, sunk);
