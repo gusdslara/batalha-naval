@@ -5,6 +5,7 @@ import type { Ship, World } from '../types';
 import { floorAt, outward, toDeck, toHull, toRail, toSea } from './deck';
 import { wading } from './hull';
 import { stepCross } from './shore';
+import { stepBoarding } from './board';
 import type { Actor, Crew, Manned, PirateEvent, PirateInput } from './types';
 
 /** A ship by its number: the player's, an enemy, or null when it is gone. */
@@ -320,7 +321,7 @@ export function moveActor(world: World, crew: Crew, a: Actor, input: PirateInput
     if (deck) climb(world, a, deck, dt);
     return;
   }
-  if (a.mode === 'cross') return stepCross(world, crew, a, dt);
+  if (a.mode === 'cross') return a.cross && a.cross.kind !== 'plank' ? stepBoarding(world, crew, a, input.jump && !a.held.jump, dt) : stepCross(world, crew, a, dt);
   if (a.mode === 'post' || a.mode === 'row') return;
   const stunned = a.busy > 0;
   if (stunned) a.busy = Math.max(0, a.busy - dt);

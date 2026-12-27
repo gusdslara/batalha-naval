@@ -9,7 +9,8 @@ import { addEnemy, ofType } from './helpers';
 /** A voyage among the islands of the map, where nothing arrives by itself. */
 function voyage(seed = 1): World {
   const config = createVoyageConfig({});
-  const world = createWorld({ ...config, crew: { ...config.crew, shore: { ...config.crew.shore, enabled: true } } }, seed);
+  // The rules of going ashore, without the skeletons that guard the chests (fight.test.ts has those).
+  const world = createWorld({ ...config, crew: { ...config.crew, shore: { ...config.crew.shore, enabled: true }, fight: { ...config.crew.fight, guards: { ...config.crew.fight.guards, perChest: 0 } } } }, seed);
   world.nextSpawnTick = Infinity;
   world.director.bossTick = Infinity;
   return world;
@@ -99,10 +100,16 @@ function goAshore(world: World, island: number) {
 }
 
 describe('going ashore', () => {
-  test('is not offered while it is switched off: no chest is buried, and the capstan, the planks and the canoe answer nobody', () => {
+  test('is on in every voyage: chests are buried on the islands', () => {
     const world = createWorld(createVoyageConfig({}), 1);
+    expect(world.config.crew.shore.enabled).toBe(true);
+    expect(world.crew!.loot.length).toBeGreaterThan(0);
+  });
+
+  test('can be switched off: no chest is buried, and the capstan, the planks and the canoe answer nobody', () => {
+    const base = createVoyageConfig({});
+    const world = createWorld({ ...base, crew: { ...base.crew, shore: { ...base.crew.shore, enabled: false } } }, 1);
     world.nextSpawnTick = Infinity;
-    expect(world.config.crew.shore.enabled).toBe(false);
     expect(world.crew!.loot).toEqual([]);
     mute(world);
     for (const kind of ['capstan', 'plank', 'ladder']) {

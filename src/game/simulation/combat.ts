@@ -80,7 +80,8 @@ export function destroyEnemy(world: World, ship: Ship, byPlayer: boolean, cause:
   if (!ship.alive) return;
   ship.alive = false;
   ship.sinkingFor = 0;
-  ship.speed *= 0.3;
+  // (On a voyage a lens may stand on a deck near by: there a wreck loses its way quickly instead of at once, see stepWrecks.)
+  if (!world.crew) ship.speed *= 0.3;
   ship.charge = undefined;
   ship.aimSide = 0;
   const kind = ship.kind as EnemyKind;

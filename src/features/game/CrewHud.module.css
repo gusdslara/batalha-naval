@@ -24,6 +24,8 @@
   --bg: var(--clay-brass);
   --radius: 16px;
   min-height: 46px;
+  /* (Two plates and a lesson share the column: none of them gives up its height.) */
+  flex: none;
   padding: 6px 18px 6px 10px;
   border: 0;
   display: flex;
@@ -77,6 +79,7 @@
 .water img { flex: none; filter: brightness(0) invert(1); }
 .gauge { width: 96px; height: 12px; border-radius: 6px; background: #0b1226; overflow: hidden; box-shadow: inset 0 2px 0 rgb(0 0 0 / 0.4); }
 .level { display: block; height: 100%; border-radius: 6px; background: #6cc3de; transition: width 0.25s steps(3); }
+.water[data-tone='good'] .life { background: #8fd16a; }
 .water[data-tone='warn'] .level { background: #f2c14e; }
 .water[data-tone='bad'] .level { background: #ff7a6b; }
 .pct { min-width: 3.2ch; text-align: right; }

@@ -46,7 +46,7 @@ export function weighed(hull: ShipHullConfig, world: World): ShipHullConfig {
   const { crew } = world;
   const deck = crew ? deckOfShip(crew, world.player.id) : null;
   // At anchor she lies where she is.
-  if (deck?.anchored) return { ...hull, maxSpeed: 1e-3, acceleration: 0, drag: hull.drag * 2.5, turnRate: 0, turnAtRest: 0 };
+  if (deck?.anchored || (crew && crew.links.length > 0)) return { ...hull, maxSpeed: 1e-3, acceleration: 0, drag: hull.drag * 2.5, turnRate: 0, turnAtRest: 0 };
   const water = deck?.water ?? 0;
   if (water <= 0) return hull;
   const c = world.config.crew.hull;

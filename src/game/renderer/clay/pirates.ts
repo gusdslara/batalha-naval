@@ -532,6 +532,68 @@ const SHARED = {
   hammer: (g) => new Model(g).part(0.2, 0.03, 1.5).coil(1.3, 0.24, 0.2, WOOD, { at: [1.3, 0, 0] }).box([0.5, 0.85, 0.5], 0.18, IRON, { at: [2.6, 0, 0] }),
   /** Water standing on a deck: one unit of it, stretched to the planks it covers. */
   bilge: (g) => new Model(g).part(0.2, 0.09, 3).box([1, 0.5, 1], 0.16, 0x3f9fc4, { at: [0, 0.5, 0] }),
+  /** The capstan: a drum on the deck with four bars. Its foot is at the origin. */
+  capstan: (g) => {
+    const m = new Model(g).part(0.3, 0.07, 2).coil(1.5, 1.7, 1.25, WOOD, { at: [0, 1.5, 0], turn: [0, 0, 90] }).coil(0.35, 1.9, 1.9, 0x7a4a26, { at: [0, 3.1, 0], turn: [0, 0, 90] });
+    m.part(0.24, 0.04, 2);
+    for (let i = 0; i < 2; i++) m.coil(3.3, 0.24, 0.24, 0xb97c47, { at: [0, 2.6, 0], turn: [0, i * 90 + 20, 0] });
+    m.part(0.24, 0.04, 2).loop(1.75, 1.75, 1.75, 0.2, IRON, { at: [0, 0.5, 0] });
+    return m;
+  },
+  /** A board two units long from the origin along x: stretched to the gap it bridges. */
+  board: (g) => {
+    const m = new Model(g).part(0.3, 0.07, 2).box([1, 0.16, 1.5], 0.12, 0xc99a5b, { at: [1, 0, 0] });
+    m.part(0.2, 0.02, 1.5);
+    for (const x of [0.5, 1.5]) m.box([0.05, 0.2, 1.5], 0.04, 0x9a6236, { at: [x, 0.02, 0] });
+    return m;
+  },
+  /** The canoe: bow at +x, keel at the origin. */
+  canoe: (g) => {
+    const m = new Model(g).part(0.42, 0.09, 2.5).ball([7.2, 2.1, 2.7], 0xa8703c, { at: [0, 1.5, 0] });
+    m.carve(() => m.ball([6.5, 1.9, 2.15], 0x7a4a26, { at: [0, 2.3, 0], k: 0.2 }).box([8, 1.2, 3], 0.1, 0xa8703c, { at: [0, 4, 0] }));
+    m.part(0.3, 0.04, 2);
+    for (const x of [-2.6, 2.4]) m.box([0.45, 0.16, 2.1], 0.1, 0xc99a5b, { at: [x, 2.05, 0] });
+    m.part(0.26, 0.03, 2).loop(7.1, 2.6, 2.4, 0.22, 0x7a4a26, { at: [0, 2.8, 0] });
+    return m;
+  },
+  /** A paddle: the grip at the origin, the blade six units along y. */
+  paddle: (g) => new Model(g).part(0.2, 0.03, 1.5).coil(2.4, 0.19, 0.17, WOOD, { at: [0, 2.4, 0], turn: [0, 0, 90] }).ball([0.5, 0.22, 0.22], 0xb97c47, { at: [0, 0, 0] }).box([0.16, 1.25, 0.72], 0.14, 0xc99a5b, { at: [0, 5.6, 0] }),
+  /** A sea chest, bottom at the origin, lock to +x. */
+  chest: (g) => {
+    const m = new Model(g).part(0.3, 0.07, 2).box([1.35, 0.8, 1.9], 0.2, 0x8a5630, { at: [0, 0.8, 0] });
+    m.part(0.3, 0.07, 2).coil(1.9, 1.36, 1.36, 0x9a6236, { at: [0, 1.5, 0], turn: [0, 90, 0] });
+    m.part(0.22, 0.03, 1.5);
+    for (const z of [-1.25, 1.25]) m.box([1.44, 1.2, 0.17], 0.14, GOLD, { at: [0, 1.25, z] });
+    m.part(0.2, 0.03, 1.5).box([0.16, 0.36, 0.3], 0.1, GOLD, { at: [1.42, 1.35, 0] }).ball(0.13, INK, { at: [1.6, 1.3, 0] });
+    return m;
+  },
+  /** Where the map says to dig: a heap of sand with a cross on it. */
+  cross: (g) => {
+    const m = new Model(g).part(0.34, 0.1, 2.5).ball([2.9, 0.7, 2.9], 0xf0d9a0, { at: [0, 0.1, 0] });
+    m.part(0.24, 0.03, 2);
+    for (const turn of [45, -45]) m.box([1.9, 0.14, 0.34], 0.12, 0xc0392b, { at: [0, 0.78, 0], turn: [0, turn, 0] });
+    return m;
+  },
+  /** An anchor, hung by its ring at the origin. */
+  anchor: (g) => {
+    const m = new Model(g).part(0.24, 0.04, 2).coil(2, 0.3, 0.3, IRON, { at: [0, -2.2, 0], turn: [0, 0, 90] }).loop(0.45, 0.45, 0.45, 0.17, IRON, { at: [0, 0, 0], turn: [90, 0, 0] }).box([0.2, 0.2, 1.2], 0.15, IRON, { at: [0, -0.9, 0] });
+    for (const side of [-1, 1]) m.coil(1, 0.3, 0.2, IRON, { at: [0, -3.9, side * 0.8], turn: [side * 55, 0, 90] }).ball([0.25, 0.5, 0.45], IRON, { at: [0, -3.3, side * 1.6] });
+    return m;
+  },
+  /** A cutlass: the grip at the origin, the blade down along -y (a limb at rest), its edge to +x. */
+  cutlass: (g) => {
+    const m = new Model(g).part(0.2, 0.03, 1.5).coil(0.55, 0.26, 0.24, 0x5a3a22, { at: [0, 0.1, 0], turn: [0, 0, 90] }).ball([0.75, 0.2, 0.5], GOLD, { at: [0.15, -0.55, 0] }).ball(0.3, GOLD, { at: [0, 0.75, 0] });
+    m.part(0.18, 0.02, 1.2).box([0.42, 2.6, 0.09], 0.08, 0xcfd6dc, { at: [0.12, -3.3, 0], turn: [0, 0, -4] }).box([0.3, 0.8, 0.08], 0.07, 0xcfd6dc, { at: [0.42, -6.1, 0], turn: [0, 0, -22] });
+    return m;
+  },
+  /** A flintlock, held by the butt at the origin, the barrel along -y. */
+  pistol: (g) => {
+    const m = new Model(g).part(0.2, 0.04, 1.5).box([0.34, 0.75, 0.3], 0.2, 0x7a4a26, { at: [-0.35, 0.35, 0], turn: [0, 0, 28] }).box([0.3, 1.1, 0.3], 0.18, 0x7a4a26, { at: [0, -0.9, 0] });
+    m.part(0.16, 0.02, 1.2).coil(1.5, 0.26, 0.3, IRON, { at: [0.1, -1.9, 0], turn: [0, 0, 90] }).loop(0.34, 0.34, 0.34, 0.08, GOLD, { at: [0.1, -3.3, 0] }).ball([0.16, 0.3, 0.12], GOLD, { at: [0.42, -0.5, 0] });
+    return m;
+  },
+  /** The ramrod: held at the origin, down along -y. */
+  ramrod: (g) => new Model(g).part(0.14, 0.02, 1.2).coil(1.6, 0.1, 0.1, WOOD, { at: [0, -1.6, 0], turn: [0, 0, 90] }).ball(0.2, GOLD, { at: [0, 0.05, 0] }),
   /** Clouds of cotton wool on wires, in front of the painted sky. */
   cloud: (g) => {
     const m = new Model(g).part(3.2, 2.6, 12);
@@ -547,4 +609,4 @@ export const FIGURES = { ...SHARED, ...named('head_', HEADS), ...named('torso_',
 export type FigureName = keyof typeof FIGURES;
 
 /** How many of each can be on the table: every pirate has two of most things. */
-export const FIGURE_COUNT: Partial<Record<FigureName, number>> = { limb: 160, bone: 100, hand: 44, boot: 44, eye: 44, lid: 44, brow: 44, mouth0: 22, mouth1: 22, mouth2: 22, mouth3: 22, cloud: 14, swivel: 40, fork: 40, wheel: 12, hole: 8, patch: 10, bucket: 8, slosh: 8, hammer: 8, bilge: 2 };
+export const FIGURE_COUNT: Partial<Record<FigureName, number>> = { limb: 160, bone: 100, hand: 44, boot: 44, eye: 44, lid: 44, brow: 44, mouth0: 22, mouth1: 22, mouth2: 22, mouth3: 22, cloud: 14, swivel: 40, fork: 40, wheel: 12, hole: 8, patch: 10, bucket: 8, slosh: 8, hammer: 8, bilge: 2, capstan: 4, board: 8, canoe: 2, paddle: 2, chest: 8, cross: 6, anchor: 2, cutlass: 20, pistol: 6, ramrod: 6 };

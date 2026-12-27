@@ -40,6 +40,8 @@
   const crewPressed = new Map<number, CrewButton>();
 
   const running = $derived(hud.phase === 'running' && hud.choice === null);
+  /** Somebody to fight is near and the pirate is on its feet: the cutlass, the guard, the pistol and the dodge come up around the jump. */
+  const fighting = $derived(duty === 'walk' && !!hud.crew?.danger && hud.crew.state !== 'row' && hud.crew.state !== 'swim' && !hud.crew.haul);
   const main = $derived(
     duty === 'aim'
       ? ({ button: 'act', icon: icons.iconAim, label: i18n.t.voyage.fire } as const)
@@ -214,8 +216,16 @@
   </div>
 
   {#if duty !== 'sail'}
-    <div class={styles.cluster} role="group" aria-label={i18n.t.voyage.actions}>
+    <div class={styles.cluster} role="group" aria-label={i18n.t.voyage.actions} data-fight={fighting || undefined}>
+      {#if fighting}
+        {@render crewButton('guard', icons.iconGuard, i18n.t.voyage.guard, 'fight')}
+      {/if}
       {@render crewButton(main.button, main.icon, main.label, 'main')}
+      {#if fighting}
+        {@render crewButton('act', icons.iconSword, i18n.t.voyage.attack, 'fight')}
+        {@render crewButton('shoot', icons.iconAim, i18n.t.voyage.shoot, 'fight')}
+        {@render crewButton('dodge', icons.iconDodge, i18n.t.voyage.dodge, 'fight')}
+      {/if}
     </div>
   {:else}
   <div class={styles.cluster} role="group" aria-label={i18n.t.controls.cannonsGroup} data-covered={hud.covered.guns || undefined}>

@@ -1,5 +1,6 @@
 import type { GameSession } from '../GameSession';
-import { placeOf } from '../simulation/crew';
+import { cleared, plankOf, placeOf, ropeEnds, swingAt } from '../simulation/crew';
+import { toSea } from '../simulation/crew/deck';
 import { elapsedMs, remainingMs } from '../simulation/world';
 
 /**
@@ -32,6 +33,11 @@ export interface TestApi {
   frameCrew: (dYaw: number, dPitch: number, zoom: number) => void;
   /** A hit on the player's hull that no enemy fired: the tests of leaks need one at a known moment. */
   strike: (amount: number) => void;
+  /** Stops new enemies and lays the ship off the beach of the first buried chest: the tests of going ashore start there. */
+  /** With `guards` the skeletons by the chests stay. */
+  layOff: (off?: number, guards?: boolean) => void;
+  /** A ship to board lies off the starboard side (or, with `boards`, has thrown her lines at us); nothing else arrives. Returns her id. */
+  meet: (kind?: 'shooter' | 'chaser', boards?: boolean) => number;
   /** Plays frames of these lengths (ms) as the ticker would and returns what the lens saw in each: the measure of smooth motion. */
   film: (deltas: readonly number[]) => ReturnType<GameSession['film']>;
 }
@@ -112,10 +118,26 @@ function snapshot(session: GameSession) {
           tasks: w.crew.actors.flatMap((a) => (a.task ? [{ actor: a.id, what: a.task.what }] : [])),
           helm: w.crew.decks.map((d) => ({ ship: d.shipId, actor: d.helm })),
           guns: w.crew.decks.flatMap((d) => d.guns.map((g) => ({ ship: d.shipId, post: g.post, actor: g.actor, yaw: round(g.yaw), cooldown: round(g.cooldown) }))),
-          actors: w.crew.actors.map((a) => {
+          foes: w.crew.actors.filter((a) => a.team !== 0 && a.mode !== 'away').map((a) => { const at = placeOf(w, a); return { id: a.id, team: a.team, hp: Math.round(a.hp), stun: round(a.stun), sea: { x: round(at.x), y: round(at.y) } }; }),
+          actors: w.crew.actors.filter((a) => a.team === 0).map((a) => {
             const at = placeOf(w, a);
-            return { id: a.id, kind: a.kind, mode: a.mode, ship: a.ship, post: a.post, x: round(a.x), y: round(a.y), z: round(a.z), face: round(a.face), sea: { x: round(at.x), y: round(at.y), height: round(at.height) } };
+            const swung = a.cross?.kind === 'swing' ? swingAt(w, a, a.cross.back ? a.busy / a.busyFor : 1 - a.busy / a.busyFor) : null;
+            return { swing: swung ? { over: swung.over, back: !!a.cross?.back } : null, hp: Math.round(a.hp), loaded: a.loaded, id: a.id, kind: a.kind, mode: a.mode, ship: a.ship, post: a.post, x: round(a.x), y: round(a.y), z: round(a.z), face: round(a.face), sea: { x: round(at.x), y: round(at.y), height: round(at.height) } };
           }),
+          anchored: w.crew.decks[0]!.anchored,
+          boat: { afloat: w.crew.boat.afloat, rower: w.crew.boat.rower, beached: w.crew.boat.beached, x: round(w.crew.boat.x), y: round(w.crew.boat.y), speed: round(w.crew.boat.speed) },
+          loot: w.crew.loot.map((c) => ({ id: c.id, state: c.state, by: c.by, x: round(c.x), y: round(c.y), dug: round(c.dug), beach: { x: round(c.beach.x), y: round(c.beach.y) } })),
+          stowed: w.crew.stowed,
+          links: w.crew.links.map((l) => {
+            const ship = w.enemies.find((e) => e.id === l.ship)!;
+            const spot = (x: number, z: number) => { const at = toSea(ship, x, z); return { x: round(at.x), y: round(at.y) }; };
+            return {
+              ship: l.ship, by: l.by, side: l.side, taut: l.taut, plundered: l.plundered, cleared: cleared(w.crew!, l.ship),
+              ropes: l.ropes.map((r, i) => { const ends = ropeEnds(w, w.crew!, l, i); return { cut: r.cut, ours: { x: round(ends?.ours.x ?? 0), y: round(ends?.ours.y ?? 0) }, theirs: { x: round(ends?.theirs.x ?? 0), y: round(ends?.theirs.y ?? 0) } }; }),
+              hatch: spot(w.config.crew.hull.hatch[0], w.config.crew.hull.hatch[1]),
+            };
+          }),
+          planks: w.crew.decks[0]!.anchored ? w.crew.decks[0]!.plan.posts.flatMap((_, i) => { const plank = plankOf(w, w.crew!.decks[0]!, w.player, i); return plank?.lands ? [{ x: round(plank.foot.x), y: round(plank.foot.y) }] : []; }) : [],
           camera: session.camera(),
         }
       : null,
@@ -137,6 +159,8 @@ export function bindTestApi(session: GameSession | null) {
     events: () => [...(session?.recentEvents() ?? [])],
     frameCrew: (dYaw, dPitch, zoom) => session?.frameCrew(dYaw, dPitch, zoom),
     strike: (amount) => session?.strike(amount),
+    layOff: (off, guards) => session?.layOff(off, guards),
+    meet: (kind, boards) => session?.meet(kind, boards) ?? 0,
     film: (deltas) => session?.film(deltas) ?? [],
   };
 }

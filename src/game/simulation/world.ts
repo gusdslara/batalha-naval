@@ -3,7 +3,7 @@ import { stepsIn, STEP_MS, STEP_SEC } from './clock';
 import { strikeLand } from './breakage';
 import { segmentHitsCircle } from './collision';
 import { blast, damageEnemy, damagePlayer, destroyEnemy, spawnProjectile } from './combat';
-import { abandon, createCrew, stepCrewBodies, stepCrewMinds, weighed } from './crew';
+import { abandon, boardsInstead, createCrew, stepCrewBodies, stepCrewMinds, weighed } from './crew';
 import { updateDirector } from './director';
 import { updateEnemy } from './enemies';
 import { approach, clamp, dist2, wrapAngle, angleTo } from './math';
@@ -277,7 +277,7 @@ function resolveShipContacts(world: World) {
   // Sinking a ship here never takes it out of the list (wrecks stay until they are under), so it is safe to walk it.
   const live = world.enemies;
   for (const enemy of live) {
-    if (!enemy.alive || !p.alive) continue;
+    if (!enemy.alive || !p.alive || enemy.held) continue;
     const minDist = enemy.radius + p.radius;
     const d2 = dist2(enemy.x, enemy.y, p.x, p.y);
     if (d2 >= minDist * minDist) continue;
@@ -293,6 +293,7 @@ function resolveShipContacts(world: World) {
         if (enemy.kind === 'chaser') enemy.charge = { phase: 'rest', left: world.config.chaser.charge.rest };
       }
     } else if (enemy.kind === 'chaser') {
+      if (world.crew && boardsInstead(world, world.crew, enemy)) continue;
       // Self-destruct: damages the player, never scores.
       const damage = Math.round(world.config.chaser.collisionDamage * (enemy.elite ? world.config.elite.damage : 1));
       world.events.push({ type: 'chaserRammed', shipId: enemy.id, x: enemy.x, y: enemy.y, damage });
@@ -449,7 +450,7 @@ export function stepWrecks(world: World, dt = STEP_SEC): void {
     ship.prevY = ship.y;
     ship.prevHeading = ship.heading;
     ship.sinkingFor += dt;
-    ship.speed = approach(ship.speed, 0, 60 * dt);
+    ship.speed = approach(ship.speed, 0, (world.crew && ship !== world.player ? 360 : 60) * dt);
     ship.x += Math.cos(ship.heading) * ship.speed * dt;
     ship.y += Math.sin(ship.heading) * ship.speed * dt;
     if (ship.sinkingFor >= world.config.wreckLifetime) gone = true;
@@ -497,7 +498,8 @@ export function stepWorld(world: World, input: InputState): void {
 
   // Enemies
   for (const enemy of world.enemies) {
-    if (!enemy.alive) continue;
+    // (One that is grappled to us goes where the lines take her.)
+    if (!enemy.alive || enemy.held) continue;
     updateEnemy(world, enemy, dt);
     const impact = integrate(world, enemy, dt);
     if (impact > CRASH_IMPACT && enemy.charge?.phase === 'run') crash(world, enemy);

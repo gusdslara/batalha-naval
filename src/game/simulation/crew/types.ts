@@ -18,11 +18,20 @@ export interface PirateInput {
   use: boolean;
   /** The main action of what the hands hold: fire the gun they are at. */
   act: boolean;
-  /** Where the eyes point, on the sea chart (radians): a manned gun follows it. */
+  /** Where the eyes point, on the sea chart (radians): a manned gun follows it, and so does a pistol. */
   aim: number;
+  /** On foot `act` is the cutlass. Held: the blade is up to block (and `act` shoves). */
+  guard?: boolean;
+  /** Draws the pistol and fires its one ball. Acts when it goes down. */
+  shoot?: boolean;
+  /** A quick step out of the way, where `move` points (back, with none). Acts when it goes down. */
+  dodge?: boolean;
 }
 
-export const IDLE_INPUT: Readonly<PirateInput> = Object.freeze({ moveX: 0, moveY: 0, run: false, jump: false, use: false, act: false, aim: 0 });
+export const IDLE_INPUT: Readonly<PirateInput> = Object.freeze({ moveX: 0, moveY: 0, run: false, jump: false, use: false, act: false, aim: 0, guard: false, shoot: false, dodge: false });
+
+/** What every pirate starts a fight with. */
+export const UNHURT = { swing: 0, swingT: 0, swingHit: false, queued: false, combo: 0, chain: 0, guardT: 0, stun: 0, dodge: 0, dodgeCool: 0, dodgeX: 0, dodgeZ: 0, shoveCool: 0, loaded: true, reload: 0, draw: 0, calm: 99 } as const;
 
 /**
  * 'walk' on a floor, 'air' above one, 'swim' in the sea, 'post' at the wheel or a gun, 'climb' up a
@@ -33,7 +42,14 @@ export type ActorMode = 'walk' | 'air' | 'swim' | 'post' | 'climb' | 'away' | 'r
 
 /** What a mate has set its mind on (mates.ts). */
 export interface Mind {
-  role: 'mate' | 'gunner' | 'hand';
+  /** 'guard' stands by a buried chest; 'boarder' belongs to an enemy ship. Both are somebody else's crew. */
+  role: 'mate' | 'gunner' | 'hand' | 'guard' | 'boarder';
+  /** Fighters: where a guard belongs (sea chart), who it is after (0: nobody), its own dice, seconds its blade stays up, and cuts still to come. */
+  home?: { x: number; y: number };
+  foe?: number;
+  dice?: number;
+  block?: number;
+  hits?: number;
   /** Spot on board it walks to, and the post it wants there (-1: just to stand about). */
   goal: { x: number; z: number; post: number } | null;
   /** Seconds it stays where it is before it thinks again, and seconds it keeps its hands off posts. */
@@ -94,10 +110,40 @@ export interface Chest {
 
 /** A walk that is not the pirate's to steer: down or up the plank of a ship. */
 export interface Crossing {
-  kind: 'plank';
+  /** 'rope': hand over hand along a grappling line; 'swing': on a rope from the enemy's masthead. */
+  kind: 'plank' | 'rope' | 'swing';
+  /** The ship it belongs to; for a rope or a swing, the enemy at its other end. */
   ship: number;
+  /** The post of the plank, or the index of the rope. */
   post: number;
+  /** Up the plank; along a rope or a swing, towards the enemy. */
   up: boolean;
+  /** A swing: where it started (sea chart and height), and whether the hands have let go. */
+  from?: { x: number; y: number; height: number };
+  back?: boolean;
+}
+
+/** One grappling line from our rail to theirs. */
+export interface Rope {
+  /** Where along our deck it is made fast (x of the plan). */
+  x: number;
+  cut: boolean;
+}
+
+/** Two hulls held together by grapnels. */
+export interface Link {
+  /** The enemy ship. */
+  ship: number;
+  /** Who threw the lines. */
+  by: 'us' | 'them';
+  /** The side of our ship she lies on: 1 starboard, -1 port. */
+  side: 1 | -1;
+  /** Seconds since the grapnels bit, and whether the hulls lie side by side. */
+  t: number;
+  taut: boolean;
+  ropes: Rope[];
+  /** Her hold has been emptied. */
+  plundered: boolean;
 }
 
 /** A hole a hit has opened in the planks of a deck, at a spot of the plan. */
@@ -151,6 +197,31 @@ export interface Actor {
   cross: Crossing | null;
   /** Seconds in the sea without a deck in reach. */
   adrift: number;
+  /** Health: at 0 one of ours is carried off and comes back out of the barrel; anybody else is beaten for good. */
+  hp: number;
+  /** The cut under way (1 to 3 of a sequence, 0: none), seconds into it, whether it has landed, and whether the next is already asked for. */
+  swing: number;
+  swingT: number;
+  swingHit: boolean;
+  queued: boolean;
+  /** The last cut made, and the seconds left to follow it up. */
+  combo: number;
+  chain: number;
+  /** Seconds the blade has been up: a cut that lands on it in the first moments is parried. 0: not guarding. */
+  guardT: number;
+  /** Seconds it sees stars; seconds left of a dodge and until the next; seconds until it can shove again. */
+  stun: number;
+  dodge: number;
+  dodgeCool: number;
+  dodgeX: number;
+  dodgeZ: number;
+  shoveCool: number;
+  /** The pistol: a ball in the barrel, seconds of ramming left, and seconds it has been levelled (0: not drawn). */
+  loaded: boolean;
+  reload: number;
+  draw: number;
+  /** Seconds since it was last hurt. */
+  calm: number;
   /** What it was told in the last step: buttons act when they go down. */
   held: PirateInput;
   /** Null while a player's hands move it. */
@@ -201,6 +272,9 @@ export interface Crew {
   loot: Chest[];
   /** Chests brought home so far. */
   stowed: number;
+  /** Ships we are grappled to, and the step at which lines were last thrown or let go. */
+  links: Link[];
+  lastLink: number;
 }
 
-export type PirateEvent = 'jump' | 'land' | 'thud' | 'splash' | 'climb' | 'aboard' | 'post' | 'unpost' | 'overboard' | 'fished' | 'back' | 'swap' | 'hole' | 'hammer' | 'patched' | 'scoop' | 'throw' | 'pour' | 'soaked' | 'anchor' | 'weigh' | 'plank' | 'dive' | 'launch' | 'embark' | 'ashore' | 'beached' | 'stroke' | 'dig' | 'found' | 'lift' | 'drop' | 'stowed';
+export type PirateEvent = 'jump' | 'land' | 'thud' | 'splash' | 'climb' | 'aboard' | 'post' | 'unpost' | 'overboard' | 'fished' | 'back' | 'swap' | 'hole' | 'hammer' | 'patched' | 'scoop' | 'throw' | 'pour' | 'soaked' | 'anchor' | 'weigh' | 'plank' | 'dive' | 'launch' | 'embark' | 'ashore' | 'beached' | 'stroke' | 'dig' | 'found' | 'lift' | 'drop' | 'stowed' | 'slash' | 'hit' | 'block' | 'parry' | 'break' | 'shove' | 'dodge' | 'aim' | 'shot' | 'miss' | 'reload' | 'loaded' | 'down' | 'beaten' | 'alert' | 'grapple' | 'taut' | 'adrift' | 'rope' | 'swing' | 'release' | 'flop' | 'boarded' | 'cutrope' | 'plunder' | 'scuttle' | 'boarders';

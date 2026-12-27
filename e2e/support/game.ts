@@ -52,6 +52,8 @@ export const advance = (page: Page, ms: number) => page.evaluate((m) => window._
 /** Recent simulation events (same shape as GameEvent in src/game/simulation/types.ts). */
 export interface ObservedEvent {
   type: string;
+  /** Of a pirate: what it did. */
+  what?: string;
   kind?: string;
   shipId?: number;
   weapon?: string;

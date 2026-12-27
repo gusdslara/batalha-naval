@@ -124,6 +124,53 @@ export async function walkTo(page: Page, x: number, z: number, near = 1.6) {
   expect(Math.hypot(at.x - x, at.z - z), 'the pirate never got there').toBeLessThanOrEqual(near);
 }
 
+/** Goes to a point of the sea chart on foot, swimming or at the paddle, wherever the camera looks. */
+export async function seaTo(page: Page, x: number, y: number, near = 3, maxSteps = 260) {
+  const touch = await isTouch(page);
+  let last = Infinity;
+  for (let i = 0; i < maxSteps; i++) {
+    const c = await crew(page);
+    const at = c.actors.find((a) => a.id === c.seat)!.sea;
+    const far = Math.hypot(at.x - x, at.y - y);
+    if (far <= near) return;
+    const blocked = far > last - 0.1 && i > 3;
+    last = far;
+    const turn = Math.atan2(y - at.y, x - at.x) - c.camera.yaw + (blocked ? 1.2 : 0);
+    const ms = blocked ? 400 : far > 30 ? 300 : 100;
+    if (touch) {
+      await pointHelm(page, turn - Math.PI / 2, 0.7);
+      await advance(page, ms);
+      await releaseHelm(page);
+      continue;
+    }
+    const [ahead, right] = [Math.cos(turn), Math.sin(turn)];
+    const keys = [ahead > 0.38 ? 'KeyW' : ahead < -0.38 ? 'KeyS' : null, right > 0.38 ? 'KeyD' : right < -0.38 ? 'KeyA' : null].filter((k) => k !== null);
+    for (const k of keys) await page.keyboard.down(k);
+    await advance(page, ms);
+    for (const k of keys) await page.keyboard.up(k);
+  }
+  const at = (await me(page)).sea;
+  expect(Math.hypot(at.x - x, at.y - y), 'the pirate never got there').toBeLessThanOrEqual(near);
+}
+
+/** Stops new enemies and lays the ship off the beach of the first buried chest. */
+export const layOff = (page: Page, off?: number, guards = false) => page.evaluate(([o, g]) => window.__PIRATE_BATTLE_TEST__!.layOff(o as number | undefined, g as boolean), [off, guards] as const);
+
+/** One of the buttons of a fight for a moment: a key, or its round button on the glass. */
+export async function fightButton(page: Page, what: 'Strike' | 'Block' | 'Pistol' | 'Dodge', ms = 50) {
+  const KEY = { Strike: 'KeyJ', Block: 'KeyL', Pistol: 'KeyI', Dodge: 'KeyH' } as const;
+  if (await isTouch(page)) {
+    const box = (await page.getByRole('button', { name: what, exact: true }).boundingBox())!;
+    await fingerDown(page, what, box.x + box.width / 2, box.y + box.height / 2);
+    await advance(page, ms);
+    await fingerUp(page, what);
+  } else {
+    await page.keyboard.down(KEY[what]);
+    await advance(page, ms);
+    await page.keyboard.up(KEY[what]);
+  }
+}
+
 /** A hit on the hull that no enemy fired. */
 export const strike = (page: Page, amount: number) => page.evaluate((n) => window.__PIRATE_BATTLE_TEST__!.strike(n), amount);
 

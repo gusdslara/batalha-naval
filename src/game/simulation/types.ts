@@ -53,6 +53,8 @@ export interface Ship {
   /** How far the keel is in the shallows, 0 to 1, and the step from which running aground is told again. */
   shoal?: number;
   agroundTick?: number;
+  /** Enemies only: grappled to the player's ship. She neither sails nor fires; the lines move her. */
+  held?: boolean;
 }
 
 export interface Projectile {
@@ -175,6 +177,8 @@ export interface InputState {
   swap?: boolean;
   /** The captain ends the voyage. */
   retire?: boolean;
+  /** Whoever holds the wheel throws the grapnels at the ship alongside, or lets her go. True for one step. */
+  grapple?: boolean;
 }
 
 export const EMPTY_INPUT: Readonly<InputState> = Object.freeze({

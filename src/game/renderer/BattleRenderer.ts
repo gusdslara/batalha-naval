@@ -333,7 +333,7 @@ export class BattleRenderer implements Table {
     return {
       eye: lens.p,
       turn: lens.q,
-      deck: deck ? { at: seen(deck.p), turn: mul(conj(lens.q), deck.q) } : null,
+      deck: deck ? { ship: seat?.ship || world?.player.id || 0, at: seen(deck.p), turn: mul(conj(lens.q), deck.q) } : null,
       pirate: seat ? seen(this.crew.seatAt) : null,
       low: this.crew.low,
       /** Every other ship on the table, on the sea chart. */

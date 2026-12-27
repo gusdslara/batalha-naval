@@ -16,7 +16,9 @@ import { FixedStepLoop } from './simulation/FixedStepLoop';
 import { comboWindow } from './simulation/scoring';
 import { summarize, type MatchFacts } from './simulation/summary';
 import { damagePlayer } from './simulation/combat';
-import { openHoles, actorOf, seatOf, seatState, usable, type PirateKind, type SeatState, type Use } from './simulation/crew';
+import { armEnemy } from './simulation/enemies';
+import { makeEnemy } from './simulation/ships';
+import { openHoles, actorOf, grapple, grappleTarget, maxHpOf, nearestFoe, seatOf, seatState, usable, type PirateKind, type SeatState, type Use } from './simulation/crew';
 import type { EndCause, GameEvent, InputState, TimedEffect, WeaponSlot, World } from './simulation/types';
 import { createWorld, drainEvents, elapsedMs, remainingMs, STEP_MS, stepAftermath, stepWorld } from './simulation/world';
 
@@ -73,6 +75,20 @@ export interface CrewHud {
   water: number;
   /** A full bucket in the hands. */
   carry: boolean;
+  /** A chest on the back; and how many are in the hold. */
+  haul: boolean;
+  chests: number;
+  /** Health of the pirate in whole percent, whether somebody of the other side is near, and whether the pistol has its ball. */
+  hp: number;
+  danger: boolean;
+  loaded: boolean;
+  /** At the wheel: grapnels can be thrown at a ship alongside ('throw'), or she is held by ours and can be let go ('release'). */
+  grapple: 'throw' | 'release' | null;
+  /** Lines hold us to another ship; and they are theirs. */
+  linked: boolean;
+  boarded: boolean;
+  /** On a rope from a masthead, over the gap. */
+  swinging: boolean;
 }
 
 export interface HudState {
@@ -261,6 +277,15 @@ export class GameSession {
       holes: openHoles(deck),
       water: Math.round(deck.water * 100),
       carry: me.carry,
+      haul: me.haul !== 0,
+      chests: crew.stowed,
+      hp: Math.max(0, Math.round((me.hp / maxHpOf(this.world, me)) * 20) * 5),
+      danger: me.mode !== 'away' && nearestFoe(this.world, crew, me, 60) !== null,
+      loaded: me.loaded,
+      grapple: state !== 'helm' ? null : crew.links.some((l) => l.by === 'us') ? 'release' : grappleTarget(this.world, crew) ? 'throw' : null,
+      linked: crew.links.length > 0,
+      boarded: crew.links.some((l) => l.by === 'them'),
+      swinging: me.cross?.kind === 'swing',
     };
   }
 
@@ -337,7 +362,7 @@ export class GameSession {
   }
 
   /** What the player's pirate is told: the hands say left and right of the screen, the rules want the sea chart. */
-  private readCrew(ship: InputState): Pick<InputState, 'pirate' | 'swap' | 'retire'> {
+  private readCrew(ship: InputState): Pick<InputState, 'pirate' | 'swap' | 'retire' | 'grapple'> {
     const hands = this.input.readCrew();
     const view = this.renderer.crew;
     if (hands.camera) view.deckAtHelm = !view.deckAtHelm;
@@ -345,6 +370,8 @@ export class GameSession {
     const atGun = this.store.getSnapshot().crew?.state === 'gun';
     const swap = hands.swap || this.wantSwap;
     const retire = this.wantRetire;
+    const wantGrapple = hands.grapple || this.wantGrapple;
+    this.wantGrapple = false;
     this.wantSwap = this.wantRetire = false;
     return {
       pirate: {
@@ -356,11 +383,22 @@ export class GameSession {
         // At a gun everything that fires the bow gun of the ship fires this one.
         act: hands.act || (atGun && ship.fireFront),
         aim: view.yaw,
+        guard: hands.guard,
+        shoot: hands.shoot,
+        dodge: hands.dodge,
       },
       swap,
       retire,
+      // (Only from the wheel: on foot the same buttons walk.)
+      grapple: wantGrapple && this.store.getSnapshot().crew?.state === 'helm',
     };
   }
+
+  /** The captain at the wheel throws the grapnels, or lets the other ship go. */
+  grapple() {
+    if (this.world.crew && this.store.getSnapshot().phase === 'running') this.wantGrapple = true;
+  }
+  private wantGrapple = false;
 
   /** The player takes over the next pirate of the crew. */
   swapPirate() {
@@ -405,6 +443,18 @@ export class GameSession {
           else if (e.what === 'patched' && openHoles(this.world.crew!.decks[0]!) === 0) this.hang(i18n.t.voyage.patched, 'good');
           else if (e.mine && e.what === 'overboard') this.hang(i18n.t.voyage.overboard, 'alarm');
           else if (e.mine && e.what === 'fished') this.hang(i18n.t.voyage.fished, 'plain');
+          else if (e.what === 'anchor') this.hang(i18n.t.voyage.anchored, 'plain');
+          else if (e.what === 'weigh') this.hang(i18n.t.voyage.weighed, 'plain');
+          else if (e.what === 'found') this.hang(i18n.t.voyage.found, 'good');
+          else if (e.what === 'stowed') this.hang(i18n.t.voyage.stowedChest, 'good');
+          else if (e.what === 'boarders') this.hang(i18n.t.voyage.boarders, 'alarm');
+          else if (e.what === 'grapple') this.hang(i18n.t.voyage.grappled, 'plain');
+          else if (e.what === 'adrift') this.hang(i18n.t.voyage.castOff, 'plain');
+          else if (e.what === 'plunder') this.hang(i18n.t.voyage.plundered, 'good');
+          else if (e.what === 'scuttle') this.hang(i18n.t.voyage.scuttled, 'good');
+          else if (e.mine && e.what === 'flop') this.hang(i18n.t.voyage.flopped, 'plain');
+          else if (e.mine && e.what === 'down') this.hang(i18n.t.voyage.knockedOut, 'alarm');
+          else if (e.what === 'parry' && e.mine) this.hang(i18n.t.voyage.parried, 'good');
           break;
         case 'dashed':
           this.startReload('dash', this.world.ability.cooldown);
@@ -684,6 +734,47 @@ export class GameSession {
   }
 
   /** For the photographer of the tests: turns the camera on deck by hand, and steps back or closer. */
+  /** Test hook: no more enemies come, and the ship lies off the beach of the first buried chest, starboard side to the sand. */
+  layOff(off = 46, guards = false) {
+    const w = this.world;
+    if (!guards && w.crew) w.crew.actors = w.crew.actors.filter((a) => a.team === 0);
+    const chest = w.crew?.loot.find((c) => c.state === 'buried');
+    w.nextSpawnTick = Infinity;
+    w.director.bossTick = Infinity;
+    if (!chest) return;
+    const { beach } = chest;
+    const p = w.player;
+    p.x = p.prevX = beach.x - Math.cos(beach.inland) * off;
+    p.y = p.prevY = beach.y - Math.sin(beach.inland) * off;
+    p.heading = p.prevHeading = beach.inland - Math.PI / 2;
+    p.speed = 0;
+  }
+
+  /**
+   * Test hook: nothing else arrives, no guards, and a ship of this kind lies off the starboard side, guns
+   * silent until she is grappled. With `boards` she throws her own lines at once. Returns her id.
+   */
+  meet(kind: 'shooter' | 'chaser' = 'shooter', boards = false, off = 105): number {
+    const w = this.world;
+    if (!w.crew) return 0;
+    w.crew.actors = w.crew.actors.filter((a) => a.team === 0 || w.enemies.some((e) => e.id === a.team));
+    w.nextSpawnTick = Infinity;
+    w.director.bossTick = Infinity;
+    const p = w.player;
+    p.speed = 0;
+    const ship = makeEnemy(w, kind, p.x - Math.sin(p.heading) * off, p.y + Math.cos(p.heading) * off, p.heading + 0.3, false);
+    armEnemy(w, ship);
+    ship.cooldowns.front = ship.cooldowns.left = 1e9;
+    ship.held = true;
+    w.enemies.push(ship);
+    if (boards) grapple(w, w.crew, ship, 'them', null);
+    else {
+      ship.held = false;
+      ship.cooldowns.front = ship.cooldowns.left = 30;
+    }
+    return ship.id;
+  }
+
   /** Test hook: the hull takes a hit out of nowhere. */
   strike(amount: number) {
     damagePlayer(this.world, amount, this.world.player.x, this.world.player.y, 'enemy');

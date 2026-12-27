@@ -2,6 +2,7 @@ import { spawnProjectile } from '../combat';
 import { clamp, wrapAngle } from '../math';
 import type { Ship, World } from '../types';
 import { actorOf, deckOfShip, shipOf, startClimb, tell } from './actors';
+import { cleared, linkOf, plunder, ropeNear, scuttle, startRope, startSwing, swingNear } from './board';
 import { floorAt, toSea, type Post, type PostKind } from './deck';
 import { hullUse, startTask } from './hull';
 import { disembark, dropChest, embark, ladderNearBoat, launchBoat, lootUse, plankFootNear, plankOf, startCross, stowBoat, stowChest, turnCapstan } from './shore';
@@ -9,7 +10,7 @@ import type { Actor, Crew, GunState, Manned, PirateInput } from './types';
 
 /** What the context button would do for a pirate right now. */
 export interface Use {
-  what: PostKind | 'leave' | 'patch' | 'scoop' | 'throw' | 'weigh' | 'dive' | 'launch' | 'embark' | 'ashore' | 'dig' | 'lift' | 'drop' | 'stow';
+  what: PostKind | 'leave' | 'patch' | 'scoop' | 'throw' | 'weigh' | 'dive' | 'launch' | 'embark' | 'ashore' | 'dig' | 'lift' | 'drop' | 'stow' | 'rope' | 'cut' | 'swing' | 'plunder' | 'scuttle';
   deck: Manned;
   /** Index of the post in the plan of that ship; for a patch, the id of the hole; for treasure, the id of the chest. */
   post: number;
@@ -56,6 +57,20 @@ export function usable(world: World, crew: Crew, a: Actor): Use | null {
     const deck = deckOfShip(crew, a.ship);
     if (!deck) return null;
     if (a.task) return null;
+    if (a.mind === null && !a.haul && !a.carry) {
+      // Lines to another ship: cut theirs, cross ours; the mast to swing from; and on her cleared deck, her hold and her seacocks.
+      const line = ropeNear(world, crew, a);
+      if (line) return { what: line.link.by === 'them' && line.toThem ? 'cut' : 'rope', deck, post: line.index };
+      if (swingNear(world, crew, a)) return { what: 'swing', deck, post: -1 };
+      const link = linkOf(crew, a.ship);
+      if (link && cleared(crew, a.ship)) {
+        const [hx, hz] = world.config.crew.hull.hatch;
+        // Down her hatch: first what she carries, then her seacocks.
+        if (Math.hypot(a.x - hx, a.z - hz) < world.config.crew.shore.hatchReach) return { what: link.plundered ? 'scuttle' : 'plunder', deck, post: -1 };
+      }
+    }
+    // Nothing else on a deck that is not ours is for our hands.
+    if (deck.shipId !== crew.decks[0]!.shipId) return null;
     // A hole in the planks or a bucket in the hands comes before everything else.
     const work = hullUse(world, crew, deck, a);
     if (work && work.what !== 'scoop') return { ...work, deck };
@@ -147,6 +162,22 @@ export function interact(world: World, crew: Crew, a: Actor) {
   const use = usable(world, crew, a);
   if (!use) return;
   const home = shipOf(world, use.deck.shipId);
+  if (use.what === 'rope' || use.what === 'cut') {
+    const line = ropeNear(world, crew, a);
+    if (!line) return;
+    if (use.what === 'rope') return startRope(world, crew, a, line.link, line.index, line.toThem);
+    line.link.ropes[line.index]!.cut = true;
+    return tell(world, a, 'cutrope');
+  }
+  if (use.what === 'swing') {
+    const link = swingNear(world, crew, a);
+    return link ? startSwing(world, a, link) : undefined;
+  }
+  if (use.what === 'plunder' || use.what === 'scuttle') {
+    const link = linkOf(crew, a.ship);
+    if (link) (use.what === 'plunder' ? plunder : scuttle)(world, a, link);
+    return;
+  }
   if (use.what === 'leave') leavePost(world, crew, a);
   else if (use.what === 'capstan' || use.what === 'weigh') turnCapstan(world, use.deck, a);
   else if (use.what === 'plank' || use.what === 'dive') {

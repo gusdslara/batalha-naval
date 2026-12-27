@@ -117,6 +117,8 @@ const CLASSIC: DeckPlan = {
     { x: 25, z: 0, r: 2.6 },
     { x: -37.5, z: 0, r: 1.6 },
     { x: 30, z: -9, r: 2.6 },
+    // The capstan: low enough to vault.
+    { x: 17, z: 0, r: 2.4, h: 3.4 },
     // The breeches of the broadside guns.
     ...[-16, 0, 16].flatMap((x) => [{ x, z: 19.5, r: 3.6, h: 2.5 }, { x, z: -19.5, r: 3.6, h: 2.5 }]),
   ],

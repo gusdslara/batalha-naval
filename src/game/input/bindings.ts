@@ -1,7 +1,7 @@
 import type { InputState } from '../simulation/types';
 
 /** Held on/off controls. The direction stick (`InputState.steer`) is an analogue order, and a picked card or the aim help are no controls either. */
-export type Control = Exclude<keyof InputState, 'steer' | 'choose' | 'assist' | 'pirate' | 'swap' | 'retire'>;
+export type Control = Exclude<keyof InputState, 'steer' | 'choose' | 'assist' | 'pirate' | 'swap' | 'retire' | 'grapple'>;
 
 /** Keyboard layout (KeyboardEvent.code, layout-independent). Shown in the menu and in README.md. */
 export const KEY_BINDINGS: Record<Control, readonly string[]> = {
@@ -35,7 +35,7 @@ export const GAMEPAD_PAUSE_BUTTON = 9; // Start
  * A voyage: what the same hands do when they move a pirate. On foot W/A/S/D and the arrows walk, as
  * seen by the camera; at the wheel they sail as before. Nothing here takes a key away from the ship.
  */
-export type CrewButton = 'up' | 'down' | 'left' | 'right' | 'run' | 'jump' | 'use' | 'act' | 'swap' | 'camera' | 'lookLeft' | 'lookRight';
+export type CrewButton = 'up' | 'down' | 'left' | 'right' | 'run' | 'jump' | 'use' | 'act' | 'swap' | 'camera' | 'lookLeft' | 'lookRight' | 'guard' | 'shoot' | 'dodge' | 'grapple';
 export const CREW_KEYS: Record<CrewButton, readonly string[]> = {
   up: ['KeyW', 'ArrowUp'],
   down: ['KeyS', 'ArrowDown'],
@@ -50,6 +50,12 @@ export const CREW_KEYS: Record<CrewButton, readonly string[]> = {
   camera: ['KeyV'],
   lookLeft: ['KeyQ'],
   lookRight: ['KeyE'],
+  /** On foot J is the cutlass; these are the rest of a fight. */
+  guard: ['KeyL', 'KeyZ'],
+  shoot: ['KeyI', 'KeyR'],
+  dodge: ['KeyH', 'KeyX'],
+  /** At the wheel: grapnels at the ship alongside, or let her go. */
+  grapple: ['KeyG'],
 };
 /** The same on a gamepad (standard mapping); the left stick walks and the right one looks. */
 export const CREW_PAD: Record<CrewButton, readonly number[]> = {
@@ -65,4 +71,8 @@ export const CREW_PAD: Record<CrewButton, readonly number[]> = {
   camera: [11], // right stick pressed
   lookLeft: [],
   lookRight: [],
+  guard: [6], // LT
+  shoot: [3], // Y
+  dodge: [4], // LB
+  grapple: [13], // D-pad down, at the wheel (every face button there belongs to the guns)
 };

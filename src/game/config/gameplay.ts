@@ -199,6 +199,78 @@ export interface CrewConfig {
     /** Within this of a beach or the canoe, a swimmer is left alone. */
     landNear: number;
   };
+  /** Cutlass, pistol and the feet that get out of their way. */
+  fight: {
+    /** Health of one of ours; it mends by `regen` a second once nothing has hurt it for `regenAfter`. */
+    hp: number;
+    regen: number;
+    regenAfter: number;
+    /** How far a cut reaches and how wide (radians to each side); within `assist` the blade turns to the nearest enemy. */
+    reach: number;
+    arc: number;
+    assist: number;
+    /** The three cuts of a sequence: how long each takes, when it lands, what it does; and how long the next may wait. */
+    swingSec: readonly [number, number, number];
+    hitAt: readonly [number, number, number];
+    damage: readonly [number, number, number];
+    chainSec: number;
+    /** Speeds: the step into a cut, what a cut does to whoever it hits, and the third one. */
+    lunge: number;
+    knock: number;
+    finisherKnock: number;
+    finisherStun: number;
+    /** A blade that is up covers this much to each side; a cut in its first `parrySec` is parried and stuns whoever made it. */
+    guardArc: number;
+    parrySec: number;
+    parryStun: number;
+    blockPush: number;
+    breakStun: number;
+    /** Share of the walking pace behind a raised blade. */
+    guardPace: number;
+    shoveReach: number;
+    shovePush: number;
+    shoveStun: number;
+    shoveCool: number;
+    /** Share of a jump a shove lifts somebody by. */
+    shoveHop: number;
+    dodgeSec: number;
+    dodgeSpeed: number;
+    dodgeCool: number;
+    /** Everybody who is not ours is this much slower with a blade: time to see it coming. */
+    foeSlow: number;
+    pistol: { drawSec: number; reloadSec: number; range: number; cone: number; damage: number; recoil: number; knock: number };
+    /** Whoever stands by a buried chest: how many, their health, from how far they come and how far they follow, what one is worth, and how they fight. */
+    guards: { perChest: number; hp: number; alert: number; leash: number; score: number; pause: readonly [number, number]; guardShare: number };
+    /** Mates fight whoever of the other side comes this near on their own deck. */
+    mates: { alert: number };
+  };
+  /** Grapnels, lines and what happens on the other deck. */
+  board: {
+    /** From how far a captain can throw the grapnels (between the middles of the hulls). */
+    reach: number;
+    /** A chaser that reaches us on a voyage throws its own lines instead of blowing itself up: not before `calmSec` of the voyage, nor within `againSec` of the last boarding. */
+    enemyBoards: boolean;
+    calmSec: number;
+    againSec: number;
+    /** Where on our deck the lines are made fast (x of the plan), the water left between the hulls, and how fast she is hauled in and turned. */
+    ropes: readonly number[];
+    gap: number;
+    pull: number;
+    swing: number;
+    /** How hard the lines brake our own ship. */
+    brake: number;
+    ropePace: number;
+    /** A swing: seconds out, how high the rope lifts off the deck, and the height of a masthead. */
+    swingSec: number;
+    swingLift: number;
+    mastHigh: number;
+    /** Her crew: how many, their health, after how long one of them comes over, and how many at a time. */
+    boarders: number;
+    boarderHp: number;
+    boardAfter: number;
+    boardParty: number;
+    plunderScore: number;
+  };
   /** Holes and water. */
   hull: {
     /** Damage that opens one more hole, and how many can be open at once. */
@@ -539,7 +611,7 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
     },
     rudderRate: 3.4,
     shore: {
-      enabled: false,
+      enabled: true,
       plankReach: 64,
       plankBoard: 20,
       plankPace: 15,
@@ -558,6 +630,46 @@ export const DEFAULT_GAMEPLAY: BaseGameplayConfig = {
       hatchReach: 9,
       chestScore: 400,
       landNear: 160,
+    },
+    fight: {
+      hp: 100,
+      regen: 7,
+      regenAfter: 4,
+      reach: 8.5,
+      arc: 1.15,
+      assist: 1.7,
+      swingSec: [0.34, 0.34, 0.52],
+      hitAt: [0.13, 0.13, 0.25],
+      damage: [16, 16, 30],
+      chainSec: 0.45,
+      lunge: 20,
+      knock: 34,
+      finisherKnock: 62,
+      finisherStun: 0.7,
+      guardArc: 1.35,
+      parrySec: 0.24,
+      parryStun: 1.2,
+      blockPush: 18,
+      breakStun: 0.6,
+      guardPace: 0.45,
+      shoveReach: 7.5,
+      shovePush: 82,
+      shoveStun: 0.9,
+      shoveCool: 0.9,
+      shoveHop: 0.5,
+      dodgeSec: 0.26,
+      dodgeSpeed: 62,
+      dodgeCool: 0.8,
+      foeSlow: 2.3,
+      pistol: { drawSec: 0.38, reloadSec: 4.2, range: 150, cone: 0.2, damage: 60, recoil: 38, knock: 55 },
+      guards: { perChest: 2, hp: 70, alert: 75, leash: 120, score: 60, pause: [0.7, 1.5], guardShare: 0.28 },
+      mates: { alert: 45 },
+    },
+    board: {
+      reach: 130, enemyBoards: true, calmSec: 45, againSec: 60,
+      ropes: [-12, 22], gap: 8, pull: 30, swing: 0.8, brake: 2.5, ropePace: 13,
+      swingSec: 1.5, swingLift: 13, mastHigh: 80,
+      boarders: 2, boarderHp: 80, boardAfter: 5, boardParty: 1, plunderScore: 250,
     },
     hull: {
       holeEvery: 22,

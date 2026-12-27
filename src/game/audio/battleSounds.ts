@@ -106,6 +106,83 @@ export class BattleSounds {
         return [...this.at(e, { name: 'grunt_jump', pitch: voice * 0.9, volume: 0.3 * loud }), ...this.at(e, { name: 'whoosh', volume: 0.5 * loud, after: 0.12 }), ...this.at(e, { name: DROPS, pitch: 1.5, volume: 0.35 * loud, after: 0.42 })];
       case 'pour':
         return this.at(e, { name: 'slosh', pitch: 0.8, volume: 0.5 * loud });
+      case 'anchor':
+        return [...this.at(e, { name: 'hammer', pitch: 0.6, volume: 0.5 * loud }), ...this.at(e, { name: DROPS, pitch: 0.8, volume: 0.7 * loud, after: 0.25 })];
+      case 'weigh':
+        return [...this.at(e, { name: 'hammer', pitch: 0.6, volume: 0.5 * loud }), ...this.at(e, { name: 'hammer', pitch: 0.7, volume: 0.45 * loud, after: 0.3 }), ...this.at(e, { name: 'slosh', pitch: 0.7, volume: 0.5 * loud, after: 0.5 })];
+      case 'plank':
+        return this.at(e, { name: 'step_wood', pitch: 0.7, volume: 0.6 * loud });
+      case 'dive':
+        return this.at(e, { name: 'yelp', pitch: voice * 1.2, volume: 0.4 * loud });
+      case 'launch':
+        return this.at(e, { name: DROPS, pitch: 1.1, volume: 0.6 * loud });
+      case 'embark':
+        return this.at(e, { name: 'step_wood', pitch: 1.2, volume: 0.45 * loud });
+      case 'ashore':
+        return this.at(e, { name: 'step_sand', pitch: 0.8, volume: 0.5 * loud });
+      case 'beached':
+        return this.at(e, { name: 'step_sand', pitch: 0.55, volume: 0.8 * loud });
+      case 'stroke':
+        return this.at(e, { name: 'slosh', pitch: 1.25 + (e.actor % 2) * 0.1, volume: 0.3 * loud });
+      case 'dig':
+        return this.at(e, { name: 'step_sand', pitch: 0.7 + ((e.x + e.y) % 3) * 0.08, volume: 0.55 * loud });
+      case 'found':
+        return [...this.at(e, { name: 'hammer', pitch: 0.75, volume: 0.5 * loud }), ...this.at(e, { name: 'cheer', pitch: voice, volume: 0.45 * loud, after: 0.12 })];
+      case 'lift':
+        return this.at(e, { name: 'grunt_jump', pitch: voice * 0.8, volume: 0.45 * loud });
+      case 'drop':
+        return this.at(e, { name: 'step_wood', pitch: 0.6, volume: 0.6 * loud });
+      case 'stowed':
+        return [...this.at(e, { name: 'step_wood', pitch: 0.6, volume: 0.6 }), { name: 'cheer', pitch: voice, volume: 0.5, after: 0.1 }, { name: 'cheer', pitch: voice * 1.2, volume: 0.35, after: 0.22 }];
+      case 'slash':
+        return this.at(e, { name: 'whoosh', pitch: 1.5 + (e.actor % 3) * 0.1, volume: 0.4 * loud });
+      case 'hit':
+        return [...this.at(e, { name: 'pop', pitch: 0.7, volume: 0.6 * loud }), ...this.at(e, { name: 'yelp', pitch: voice, volume: 0.4 * loud, after: 0.03 })];
+      case 'block':
+        return this.at(e, { name: 'hammer', pitch: 1.7, volume: 0.55 * loud });
+      case 'parry':
+        return [...this.at(e, { name: 'hammer', pitch: 2.1, volume: 0.7 }), ...this.at(e, { name: 'hammer', pitch: 2.6, volume: 0.4, after: 0.07 })];
+      case 'break':
+        return [...this.at(e, { name: 'crack', pitch: 1.5, volume: 0.45 * loud }), ...this.at(e, { name: 'grunt_land', pitch: voice, volume: 0.4 * loud, after: 0.05 })];
+      case 'shove':
+        return this.at(e, { name: 'grunt_jump', pitch: voice * 0.85, volume: 0.45 * loud });
+      case 'dodge':
+        return this.at(e, { name: 'whoosh', pitch: 1.9, volume: 0.3 * loud });
+      case 'aim':
+        return this.at(e, { name: 'hammer', pitch: 2.4, volume: 0.3 * loud });
+      case 'shot':
+        return [...this.at(e, { name: 'crack', pitch: 1.8, volume: 0.9 * loud }), ...this.at(e, { name: 'pop', pitch: 0.5, volume: 0.7 * loud })];
+      case 'loaded':
+        return this.at(e, { name: 'hammer', pitch: 1.9, volume: 0.35 * loud });
+      case 'down':
+        return [...this.at(e, { name: 'yelp', pitch: voice * 0.7, volume: 0.6 }), ...this.at(e, { name: 'pop', volume: 0.5, after: 0.2 })];
+      case 'beaten':
+        return [...this.at(e, { name: 'crack', pitch: 1.3, volume: 0.6 }), ...this.at(e, { name: 'pop', pitch: 1.4, volume: 0.5, after: 0.08 }), ...this.at(e, { name: 'pop', pitch: 1.8, volume: 0.4, after: 0.16 })];
+      case 'alert':
+        return this.at(e, { name: 'hum', pitch: 0.6, volume: 0.5 });
+      case 'grapple':
+      case 'boarders':
+        return [{ name: 'whoosh', pitch: 0.9, volume: 0.6 }, { name: 'whoosh', pitch: 1.1, volume: 0.5, after: 0.12 }, { name: 'hammer', pitch: 0.8, volume: 0.6, after: 0.4 }, { name: 'hammer', pitch: 0.9, volume: 0.5, after: 0.52 }];
+      case 'taut':
+        return [{ name: 'crack', pitch: 0.8, volume: 0.5 }, { name: 'ship_collision', pitch: 0.8, volume: 0.45, after: 0.05 }];
+      case 'adrift':
+        return [{ name: 'whoosh', pitch: 0.7, volume: 0.4 }];
+      case 'rope':
+        return this.at(e, { name: 'grunt_jump', pitch: voice, volume: 0.35 * loud });
+      case 'swing':
+        return [...this.at(e, { name: 'whoosh', pitch: 0.75, volume: 0.6 * loud }), ...this.at(e, { name: 'cheer', pitch: voice * 1.15, volume: 0.5 * loud, after: 0.25 })];
+      case 'release':
+        return this.at(e, { name: 'grunt_jump', pitch: voice * 1.1, volume: 0.4 * loud });
+      case 'flop':
+        return this.at(e, { name: 'yelp', pitch: voice * 1.25, volume: 0.6 * loud });
+      case 'boarded':
+        return this.at(e, { name: 'grunt_land', pitch: voice, volume: 0.45 * loud });
+      case 'cutrope':
+        return [...this.at(e, { name: 'whoosh', pitch: 1.6, volume: 0.5 * loud }), ...this.at(e, { name: 'crack', pitch: 1.9, volume: 0.5 * loud, after: 0.08 })];
+      case 'plunder':
+        return [{ name: 'cheer', pitch: voice, volume: 0.5 }, { name: 'cheer', pitch: voice * 1.2, volume: 0.4, after: 0.15 }];
+      case 'scuttle':
+        return [{ name: 'crack', pitch: 0.7, volume: 0.8 }, { name: 'slosh', pitch: 0.6, volume: 0.7, after: 0.2 }];
       case 'soaked':
         return [...this.at(e, { name: DROPS, pitch: 1.6, volume: 0.5 }), ...this.at(e, { name: 'yelp', pitch: voice * 1.15, volume: 0.45, after: 0.06 })];
       default:

@@ -50,7 +50,8 @@ function nearestEnemy(world: World, ship: Ship, reach: number): Ship | null {
   let best: Ship | null = null;
   let near = reach * reach;
   for (const e of world.enemies) {
-    if (!e.alive) continue;
+    // (Nobody fires into a ship that is lashed to ours, with our own people on her deck.)
+    if (!e.alive || e.held) continue;
     const d2 = (e.x - ship.x) ** 2 + (e.y - ship.y) ** 2;
     if (d2 < near) {
       near = d2;

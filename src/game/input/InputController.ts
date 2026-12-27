@@ -28,6 +28,10 @@ export interface CrewHands {
   /** Pressed since the last read. */
   swap: boolean;
   camera: boolean;
+  guard: boolean;
+  shoot: boolean;
+  dodge: boolean;
+  grapple: boolean;
 }
 
 /** Elements that own the keyboard: game keys are never captured while they have focus. */
@@ -275,8 +279,9 @@ export class InputController {
   }
 
   /** What the hands tell the pirate in this step. Consumes the taps since the last read. */
+  private grappleHeld = false;
   readCrew(): CrewHands {
-    const none = { x: 0, y: 0, run: false, jump: false, use: false, act: false, swap: false, camera: false };
+    const none = { x: 0, y: 0, run: false, jump: false, use: false, act: false, swap: false, camera: false, guard: false, shoot: false, dodge: false, grapple: false };
     if (!this.enabled || !this.crewMode) return none;
     const key = (b: CrewButton) => this.crewKeys.has(b) || this.crewTouch.has(b) || this.crewTaps.has(b);
     let x = (key('right') ? 1 : 0) - (key('left') ? 1 : 0) + this.touchMove.x;
@@ -301,7 +306,8 @@ export class InputController {
     }
     const held = (b: CrewButton) => key(b) || padNow.has(b);
     const edge = (b: CrewButton) => this.crewTaps.has(b) || (padNow.has(b) && !this.crewPadPrev.has(b));
-    const hands: CrewHands = { x, y, run: held('run'), jump: held('jump'), use: held('use'), act: held('act') || this.mouse.has('fireFront'), swap: edge('swap'), camera: edge('camera') };
+    const hands: CrewHands = { x, y, run: held('run'), jump: held('jump'), use: held('use'), act: held('act') || this.mouse.has('fireFront'), swap: edge('swap'), camera: edge('camera'), guard: held('guard'), shoot: held('shoot'), dodge: held('dodge'), grapple: edge('grapple') || (this.crewKeys.has('grapple') && !this.grappleHeld) };
+    this.grappleHeld = this.crewKeys.has('grapple');
     this.crewPadPrev = padNow;
     this.crewTaps.clear();
     return hands;

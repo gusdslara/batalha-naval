@@ -17,7 +17,7 @@ export const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const length = (a: V3) => Math.hypot(a[0], a[1], a[2]);
-const unit = (a: V3): V3 => {
+export const unit = (a: V3): V3 => {
   const l = length(a);
   return l > 1e-6 ? [a[0] / l, a[1] / l, a[2] / l] : [0, -1, 0];
 };
@@ -42,7 +42,7 @@ export const pitch = (a: number) => about(0, 0, 1, -a);
 export const roll = (a: number) => about(1, 0, 0, a);
 const DOWN: V3 = [0, -1, 0];
 /** The turn that lays a limb, which hangs down when at rest, along `to`. */
-function along(to: V3): Quat {
+export function along(to: V3): Quat {
   const d = dot(DOWN, to);
   if (d < -0.9999) return [0, 0, 1, 0];
   const c = cross(DOWN, to);

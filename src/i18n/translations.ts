@@ -230,7 +230,7 @@ export interface Messages {
     confirmRetire: string;
     retireYes: string;
     /** What the context button does. */
-    use: { leaveWheel: string; leaveGun: string; wheel: string; gun: string; ladder: string; patch: string; scoop: string; throw: string };
+    use: { leaveWheel: string; leaveGun: string; wheel: string; gun: string; ladder: string; patch: string; scoop: string; throw: string; capstan: string; weigh: string; plank: string; dive: string; launch: string; embark: string; ashore: string; dig: string; lift: string; drop: string; stow: string; rope: string; cut: string; swing: string; plunder: string; scuttle: string };
     holed: string;
     patched: string;
     water: string;
@@ -238,6 +238,36 @@ export interface Messages {
     holesOpen: string;
     leakTip: string;
     bucketTip: string;
+    anchored: string;
+    weighed: string;
+    found: string;
+    stowedChest: string;
+    rowTip: string;
+    haulTip: string;
+    rowKeys: string;
+    rowPad: string;
+    knockedOut: string;
+    parried: string;
+    attack: string;
+    guard: string;
+    shoot: string;
+    dodge: string;
+    health: string;
+    fightTip: string;
+    fightKeys: string;
+    fightPad: string;
+    boarders: string;
+    grappled: string;
+    castOff: string;
+    plundered: string;
+    scuttled: string;
+    flopped: string;
+    grapple: string;
+    letGo: string;
+    boardTip: string;
+    swingTip: string;
+    swingKeys: string;
+    swingPad: string;
     reasonFlooded: string;
     /** One line per situation and device. */
     tips: { helmKeys: string; footKeys: string; gunKeys: string; swimKeys: string; helmPad: string; footPad: string; gunPad: string; swimPad: string };
@@ -554,7 +584,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       retire: 'Encerrar viagem',
       confirmRetire: 'Encerrar a viagem e guardar a pontuação?',
       retireYes: 'Encerrar',
-      use: { leaveWheel: 'Largar o leme', leaveGun: 'Largar o canhão', wheel: 'Pegar o leme', gun: 'Assumir o canhão', ladder: 'Subir a bordo', patch: 'Tapar o buraco', scoop: 'Encher o balde', throw: 'Esvaziar o balde' },
+      use: { leaveWheel: 'Largar o leme', leaveGun: 'Largar o canhão', wheel: 'Pegar o leme', gun: 'Assumir o canhão', ladder: 'Subir a bordo', patch: 'Tapar o buraco', scoop: 'Encher o balde', throw: 'Esvaziar o balde', capstan: 'Lançar âncora', weigh: 'Levantar âncora', plank: 'Atravessar a prancha', dive: 'Pular do trampolim', launch: 'Descer a canoa', embark: 'Entrar na canoa', ashore: 'Sair da canoa', dig: 'Cavar', lift: 'Pegar o baú', drop: 'Largar o baú', stow: 'Guardar no porão', rope: 'Atravessar pela corda', cut: 'Cortar a corda', swing: 'Balançar na corda', plunder: 'Saquear o porão', scuttle: 'Afundar o navio' },
       holed: 'Buraco no casco!',
       patched: 'Casco remendado',
       water: 'Água no porão',
@@ -562,6 +592,36 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       holesOpen: 'Buracos abertos: {n}',
       leakTip: 'Está entrando água: saia do leme e pregue uma tábua no buraco',
       bucketTip: 'Encha o balde na escotilha e esvazie por cima da amurada',
+      anchored: 'Âncora no fundo',
+      weighed: 'Âncora a bordo',
+      found: 'Baú desenterrado!',
+      stowedChest: 'Tesouro no porão!',
+      rowTip: 'Reme para onde quer ir; na areia, saia da canoa',
+      haulTip: 'Leve o baú até a escotilha do navio',
+      rowKeys: 'W A S D remam · Shift rema forte · F sai da canoa',
+      rowPad: 'Analógico rema · B rema forte · X sai da canoa',
+      knockedOut: 'Nocauteado! De volta pelo barril',
+      parried: 'Aparou!',
+      attack: 'Golpear',
+      guard: 'Bloquear',
+      shoot: 'Pistola',
+      dodge: 'Esquivar',
+      health: 'Saúde do pirata',
+      fightTip: 'Golpeie três vezes seguidas; bloqueie na hora certa para aparar',
+      fightKeys: 'J golpeia · L bloqueia (L + J empurra) · H esquiva · I atira',
+      fightPad: 'RT golpeia · LT bloqueia (LT + RT empurra) · LB esquiva · Y atira',
+      boarders: 'Abordagem! Corte as cordas deles',
+      grappled: 'Arpéus lançados!',
+      castOff: 'Cordas soltas',
+      plundered: 'Porão saqueado!',
+      scuttled: 'Navio a pique!',
+      flopped: 'Errou o pulo!',
+      grapple: 'Lançar arpéus',
+      letGo: 'Soltar o navio',
+      boardTip: 'Navios presos: vá até uma corda na amurada ou balance do mastro',
+      swingTip: 'Solte no alto, por cima do convés deles',
+      swingKeys: 'Espaço solta a corda por cima do convés deles',
+      swingPad: 'A solta a corda por cima do convés deles',
       reasonFlooded: 'O porão encheu de água.',
       tips: {
         helmKeys: 'W A D navegam · Espaço, Q e E atiram · V muda a câmera',
@@ -885,7 +945,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       retire: 'End voyage',
       confirmRetire: 'End the voyage and keep the score?',
       retireYes: 'End it',
-      use: { leaveWheel: 'Leave the wheel', leaveGun: 'Leave the gun', wheel: 'Take the wheel', gun: 'Man the gun', ladder: 'Climb aboard', patch: 'Patch the hole', scoop: 'Fill the bucket', throw: 'Empty the bucket' },
+      use: { leaveWheel: 'Leave the wheel', leaveGun: 'Leave the gun', wheel: 'Take the wheel', gun: 'Man the gun', ladder: 'Climb aboard', patch: 'Patch the hole', scoop: 'Fill the bucket', throw: 'Empty the bucket', capstan: 'Drop anchor', weigh: 'Weigh anchor', plank: 'Cross the plank', dive: 'Jump off the board', launch: 'Lower the canoe', embark: 'Get in the canoe', ashore: 'Get out of the canoe', dig: 'Dig', lift: 'Pick up the chest', drop: 'Put the chest down', stow: 'Stow in the hold', rope: 'Cross on the rope', cut: 'Cut the rope', swing: 'Swing across', plunder: 'Plunder the hold', scuttle: 'Scuttle the ship' },
       holed: 'Hole in the hull!',
       patched: 'Hull patched',
       water: 'Water in the hold',
@@ -893,6 +953,36 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       holesOpen: 'Open holes: {n}',
       leakTip: 'Water is coming in: leave the wheel and hammer a plank over the hole',
       bucketTip: 'Fill the bucket at the hatch and empty it over the rail',
+      anchored: 'Anchor down',
+      weighed: 'Anchor aboard',
+      found: 'Chest dug up!',
+      stowedChest: 'Treasure in the hold!',
+      rowTip: 'Paddle where you want to go; on the sand, get out of the canoe',
+      haulTip: "Carry the chest to the ship's hatch",
+      rowKeys: 'W A S D paddle · Shift paddles hard · F gets out',
+      rowPad: 'Stick paddles · B paddles hard · X gets out',
+      knockedOut: 'Knocked out! Back through the barrel',
+      parried: 'Parried!',
+      attack: 'Strike',
+      guard: 'Block',
+      shoot: 'Pistol',
+      dodge: 'Dodge',
+      health: "Pirate's health",
+      fightTip: 'Strike three times in a row; block at the right moment to parry',
+      fightKeys: 'J strikes · L blocks (L + J shoves) · H dodges · I shoots',
+      fightPad: 'RT strikes · LT blocks (LT + RT shoves) · LB dodges · Y shoots',
+      boarders: 'Boarders! Cut their ropes',
+      grappled: 'Grapnels away!',
+      castOff: 'Lines cast off',
+      plundered: 'Hold plundered!',
+      scuttled: 'She is going down!',
+      flopped: 'Missed the jump!',
+      grapple: 'Throw grapnels',
+      letGo: 'Let her go',
+      boardTip: 'Ships held: go to a rope at the rail or swing from the mast',
+      swingTip: 'Let go high up, over their deck',
+      swingKeys: 'Space lets go of the rope over their deck',
+      swingPad: 'A lets go of the rope over their deck',
       reasonFlooded: 'The hold filled with water.',
       tips: {
         helmKeys: 'W A D sail · Space, Q and E fire · V changes the camera',
@@ -1216,7 +1306,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       retire: 'Terminer le voyage',
       confirmRetire: 'Terminer le voyage et garder le score ?',
       retireYes: 'Terminer',
-      use: { leaveWheel: 'Lâcher la barre', leaveGun: 'Lâcher le canon', wheel: 'Prendre la barre', gun: 'Prendre le canon', ladder: 'Monter à bord', patch: 'Boucher le trou', scoop: 'Remplir le seau', throw: 'Vider le seau' },
+      use: { leaveWheel: 'Lâcher la barre', leaveGun: 'Lâcher le canon', wheel: 'Prendre la barre', gun: 'Prendre le canon', ladder: 'Monter à bord', patch: 'Boucher le trou', scoop: 'Remplir le seau', throw: 'Vider le seau', capstan: "Jeter l'ancre", weigh: "Lever l'ancre", plank: 'Traverser la planche', dive: 'Sauter du plongeoir', launch: 'Mettre le canot à l’eau', embark: 'Monter dans le canot', ashore: 'Sortir du canot', dig: 'Creuser', lift: 'Prendre le coffre', drop: 'Poser le coffre', stow: 'Ranger dans la cale', rope: 'Traverser par la corde', cut: 'Couper la corde', swing: 'Se balancer', plunder: 'Piller la cale', scuttle: 'Saborder le navire' },
       holed: 'Trou dans la coque !',
       patched: 'Coque réparée',
       water: 'Eau dans la cale',
@@ -1224,6 +1314,36 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       holesOpen: 'Trous ouverts : {n}',
       leakTip: "L'eau entre : quittez la barre et clouez une planche sur le trou",
       bucketTip: "Remplissez le seau à l'écoutille et videz-le par-dessus bord",
+      anchored: 'Ancre au fond',
+      weighed: 'Ancre à bord',
+      found: 'Coffre déterré !',
+      stowedChest: 'Trésor dans la cale !',
+      rowTip: 'Pagayez vers où vous voulez aller ; sur le sable, sortez du canot',
+      haulTip: "Portez le coffre jusqu'à l'écoutille du navire",
+      rowKeys: 'W A S D pagaient · Maj pagaie fort · F sort du canot',
+      rowPad: 'Le stick pagaie · B pagaie fort · X sort du canot',
+      knockedOut: 'Assommé ! De retour par le tonneau',
+      parried: 'Paré !',
+      attack: 'Frapper',
+      guard: 'Bloquer',
+      shoot: 'Pistolet',
+      dodge: 'Esquiver',
+      health: 'Santé du pirate',
+      fightTip: 'Frappez trois fois de suite ; bloquez au bon moment pour parer',
+      fightKeys: 'J frappe · L bloque (L + J pousse) · H esquive · I tire',
+      fightPad: 'RT frappe · LT bloque (LT + RT pousse) · LB esquive · Y tire',
+      boarders: "À l'abordage ! Coupez leurs cordes",
+      grappled: 'Grappins lancés !',
+      castOff: 'Cordes larguées',
+      plundered: 'Cale pillée !',
+      scuttled: 'Navire coulé !',
+      flopped: 'Saut manqué !',
+      grapple: 'Lancer les grappins',
+      letGo: 'Lâcher le navire',
+      boardTip: 'Navires liés : allez à une corde au bastingage ou balancez-vous du mât',
+      swingTip: 'Lâchez en haut, au-dessus de leur pont',
+      swingKeys: 'Espace lâche la corde au-dessus de leur pont',
+      swingPad: 'A lâche la corde au-dessus de leur pont',
       reasonFlooded: "La cale s'est remplie d'eau.",
       tips: {
         helmKeys: 'W A D naviguent · Espace, Q et E tirent · V change la caméra',
@@ -1547,7 +1667,7 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       retire: 'Terminar el viaje',
       confirmRetire: '¿Terminar el viaje y guardar la puntuación?',
       retireYes: 'Terminar',
-      use: { leaveWheel: 'Soltar el timón', leaveGun: 'Soltar el cañón', wheel: 'Tomar el timón', gun: 'Tomar el cañón', ladder: 'Subir a bordo', patch: 'Tapar el agujero', scoop: 'Llenar el cubo', throw: 'Vaciar el cubo' },
+      use: { leaveWheel: 'Soltar el timón', leaveGun: 'Soltar el cañón', wheel: 'Tomar el timón', gun: 'Tomar el cañón', ladder: 'Subir a bordo', patch: 'Tapar el agujero', scoop: 'Llenar el cubo', throw: 'Vaciar el cubo', capstan: 'Echar el ancla', weigh: 'Levar el ancla', plank: 'Cruzar la tabla', dive: 'Saltar del trampolín', launch: 'Bajar la canoa', embark: 'Subir a la canoa', ashore: 'Salir de la canoa', dig: 'Cavar', lift: 'Coger el cofre', drop: 'Soltar el cofre', stow: 'Guardar en la bodega', rope: 'Cruzar por la cuerda', cut: 'Cortar la cuerda', swing: 'Balancearse', plunder: 'Saquear la bodega', scuttle: 'Hundir el barco' },
       holed: '¡Agujero en el casco!',
       patched: 'Casco reparado',
       water: 'Agua en la bodega',
@@ -1555,6 +1675,36 @@ export const TRANSLATIONS: Record<Locale, Messages> = {
       holesOpen: 'Agujeros abiertos: {n}',
       leakTip: 'Entra agua: deja el timón y clava una tabla sobre el agujero',
       bucketTip: 'Llena el cubo en la escotilla y vacíalo por la borda',
+      anchored: 'Ancla en el fondo',
+      weighed: 'Ancla a bordo',
+      found: '¡Cofre desenterrado!',
+      stowedChest: '¡Tesoro en la bodega!',
+      rowTip: 'Rema hacia donde quieras ir; en la arena, sal de la canoa',
+      haulTip: 'Lleva el cofre hasta la escotilla del barco',
+      rowKeys: 'W A S D reman · Mayús rema fuerte · F sale de la canoa',
+      rowPad: 'El stick rema · B rema fuerte · X sale de la canoa',
+      knockedOut: '¡Noqueado! De vuelta por el barril',
+      parried: '¡Parada!',
+      attack: 'Golpear',
+      guard: 'Bloquear',
+      shoot: 'Pistola',
+      dodge: 'Esquivar',
+      health: 'Salud del pirata',
+      fightTip: 'Golpea tres veces seguidas; bloquea en el momento justo para parar',
+      fightKeys: 'J golpea · L bloquea (L + J empuja) · H esquiva · I dispara',
+      fightPad: 'RT golpea · LT bloquea (LT + RT empuja) · LB esquiva · Y dispara',
+      boarders: '¡Abordaje! Corta sus cuerdas',
+      grappled: '¡Garfios lanzados!',
+      castOff: 'Cuerdas sueltas',
+      plundered: '¡Bodega saqueada!',
+      scuttled: '¡Barco a pique!',
+      flopped: '¡Salto fallado!',
+      grapple: 'Lanzar garfios',
+      letGo: 'Soltar el barco',
+      boardTip: 'Barcos amarrados: ve a una cuerda en la borda o balancéate desde el mástil',
+      swingTip: 'Suelta en lo alto, sobre su cubierta',
+      swingKeys: 'Espacio suelta la cuerda sobre su cubierta',
+      swingPad: 'A suelta la cuerda sobre su cubierta',
       reasonFlooded: 'La bodega se llenó de agua.',
       tips: {
         helmKeys: 'W A D navegan · Espacio, Q y E disparan · V cambia la cámara',

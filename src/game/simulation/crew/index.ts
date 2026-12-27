@@ -2,11 +2,14 @@ import { createRng } from '../random';
 import { EMPTY_INPUT, type InputState, type World } from '../types';
 import { actorOf, holdActor, keepApart, moveActor, placeOf, shipOf, tell } from './actors';
 import { deckOf, floorAt, type DeckPlan } from './deck';
+import { stepLinks } from './board';
+import { beat, fightThink, stepFight } from './fight';
 import { stepHull, stepTask } from './hull';
 import { newMind, sail, think } from './mates';
 import { interact, leavePost, stepGuns } from './posts';
 import { buryLoot, dropChest, nearHelp, newBoat, stepBoat, stepLootTask } from './shore';
-import { IDLE_INPUT, type Actor, type Crew, type Manned, type Mind, type PirateInput, type PirateKind } from './types';
+import { groundHeight } from '../terrain';
+import { IDLE_INPUT, UNHURT, type Actor, type Crew, type Manned, type Mind, type PirateInput, type PirateKind } from './types';
 
 export * from './types';
 export { actorOf, deckOfShip, placeOf, shipOf } from './actors';
@@ -14,6 +17,8 @@ export { deckOf, floorAt, toDeck, toRail, toSea, type DeckPlan, type Post, type 
 export { gunAt, muzzleOf, usable, type Use } from './posts';
 export { openHoles, strainHull, weighed } from './hull';
 export { chestOf, plankOf, type Plank } from './shore';
+export { maxHpOf, nearestFoe } from './fight';
+export { boardsInstead, cleared, grapple, grappleTarget, linkOf, ropeEnds, swingAt } from './board';
 
 const MATES: readonly PirateKind[] = ['brute', 'beanpole', 'oldsalt', 'cook', 'gunner', 'kid', 'skeleton'];
 const ROLES: ReadonlyArray<Mind['role']> = ['mate', 'gunner', 'hand'];
@@ -24,7 +29,29 @@ function makeActor(id: number, kind: PirateKind, team: number, shipId: number, p
   return {
     id, kind, team, ship: shipId, x, z, y, vx: 0, vz: 0, vy: 0, face: 0, prevX: x, prevZ: z, prevY: y, prevFace: 0,
     mode: 'walk', post: -1, busy: 0, busyFor: 0, soaked: 0, task: null, carry: false, haul: 0, cross: null, adrift: 0, held: { ...IDLE_INPUT }, mind, ownMind: mind,
+    hp: 0, ...UNHURT,
   };
+}
+
+/** The skeletons that stand by every buried chest, on dry ground around it. */
+function postGuards(world: World, crew: Crew) {
+  const { guards } = world.config.crew.fight;
+  const plan = deckOf('player')!;
+  for (const chest of crew.loot) {
+    for (let i = 0; i < guards.perChest; i++) {
+      const turn = chest.beach.inland + 0.9 + i * 1.7;
+      let [x, y] = [chest.x + Math.cos(turn) * 9, chest.y + Math.sin(turn) * 9];
+      if (groundHeight(world, x, y) < 1.5) [x, y] = [chest.x + Math.cos(chest.beach.inland) * (3 + i * 3), chest.y + Math.sin(chest.beach.inland) * (3 + i * 3)];
+      const guard = makeActor(world.nextId++, 'skeleton', 1, 0, plan, 0, 0, 'guard');
+      guard.x = guard.prevX = x;
+      guard.z = guard.prevZ = y;
+      guard.y = guard.prevY = Math.max(0, groundHeight(world, x, y));
+      guard.face = guard.prevFace = chest.beach.inland + Math.PI;
+      guard.hp = guards.hp;
+      guard.ownMind.home = { x, y };
+      crew.actors.push(guard);
+    }
+  }
 }
 
 /**
@@ -70,7 +97,10 @@ export function createCrew(world: World): Crew | null {
     mate.ownMind.wait = 1 + rng() * 3;
     actors.push(mate);
   }
-  return { actors, decks: [deck], seat: captain.id, boat: newBoat(world.nextId++), loot: buryLoot(world), stowed: 0 };
+  for (const a of actors) a.hp = world.config.crew.fight.hp;
+  const crew: Crew = { actors, decks: [deck], seat: captain.id, boat: newBoat(world.nextId++), loot: buryLoot(world), stowed: 0, links: [], lastLink: -1e9 };
+  postGuards(world, crew);
+  return crew;
 }
 
 /** The player lets go of one pirate and takes the next of the crew that is there to be taken. */
@@ -97,6 +127,7 @@ function swapSeat(world: World, crew: Crew) {
 }
 
 const inputs = new Map<number, PirateInput>();
+let grappleAsked = false;
 
 /**
  * First half of a step, before the ships move: every pirate gets its input, context buttons are
@@ -105,10 +136,11 @@ const inputs = new Map<number, PirateInput>();
 export function stepCrewMinds(world: World, crew: Crew, input: InputState, dt: number): InputState {
   for (const a of crew.actors) holdActor(a);
   if (input.swap) swapSeat(world, crew);
+  grappleAsked = !!input.grapple;
   inputs.clear();
   for (const a of crew.actors) {
     if (a.mode === 'away') continue;
-    const told = a.id === crew.seat ? (input.pirate ?? IDLE_INPUT) : a.mind ? think(world, crew, a, dt) : IDLE_INPUT;
+    const told = a.id === crew.seat ? (input.pirate ?? IDLE_INPUT) : a.mind ? (fightThink(world, crew, a, dt) ?? think(world, crew, a, dt)) : IDLE_INPUT;
     inputs.set(a.id, told);
     if (told.use && !a.held.use) interact(world, crew, a);
   }
@@ -126,6 +158,8 @@ function mindTheSea(world: World, crew: Crew, a: Actor, dt: number) {
   const { crew: c } = world.config;
   const deck = crew.decks[0]!;
   const ship = shipOf(world, deck.shipId);
+  // Only our own are fished out and come back.
+  if (a.team !== 0) return;
   if (a.mode === 'away') {
     a.busy -= dt;
     if (a.busy > 0 || !ship?.alive) return;
@@ -159,6 +193,8 @@ function mindTheSea(world: World, crew: Crew, a: Actor, dt: number) {
 
 /** Second half of a step, after the ships have moved: guns, legs, and the sea. */
 export function stepCrewBodies(world: World, crew: Crew, dt: number) {
+  stepLinks(world, crew, grappleAsked, dt);
+  grappleAsked = false;
   stepGuns(world, crew, inputs, dt);
   stepBoat(world, crew, inputs, dt);
   for (const a of crew.actors) {
@@ -166,6 +202,9 @@ export function stepCrewBodies(world: World, crew: Crew, dt: number) {
     a.soaked = Math.max(0, a.soaked - dt);
     // Hands at work keep the feet where they are.
     if (stepLootTask(world, crew, a, told, dt) || stepTask(world, crew, a, told, dt)) told = { ...told, moveX: 0, moveY: 0, jump: false, run: false };
+    told = stepFight(world, crew, a, told, dt);
+    // Bones do not swim.
+    if (a.team !== 0 && a.mode === 'swim') beat(world, crew, a);
     if (a.carry && (a.mode === 'swim' || a.mode === 'away' || a.ship === 0)) a.carry = false;
     moveActor(world, crew, a, told, dt);
     mindTheSea(world, crew, a, dt);

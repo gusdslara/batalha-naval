@@ -121,6 +121,18 @@
 /* A voyage: the pirate's own buttons. The big one jumps, or fires the gun in hand. */
 .button[data-kind='main'] { width: var(--bow); height: var(--bow); margin-bottom: calc(var(--side) / 3); }
 .button[data-kind='aux'] { --disc: var(--disc-navy); width: max(44px, calc(var(--side) * 0.8)); height: max(44px, calc(var(--side) * 0.8)); }
+/* A fight: guard and cutlass on either side of the jump, pistol and dodge above them, each under the same thumb. */
+.button[data-kind='fight'] { width: var(--side); height: var(--side); }
+.button[data-crew='act'][data-kind='fight'] { --disc: var(--disc-navy); }
+.button[data-crew='shoot'], .button[data-crew='dodge'] {
+  position: absolute;
+  bottom: calc(var(--side) + var(--gap));
+  width: var(--dash);
+  height: var(--dash);
+}
+.button[data-crew='dodge'] { right: calc((var(--side) - var(--dash)) / 2); }
+.button[data-crew='shoot'] { left: calc((var(--side) - var(--dash)) / 2); }
+.button[data-crew='shoot'][data-ready='false'] { --disc: var(--disc-spent); }
 /* Above the stick, out of the way of the thumb that steers. */
 .aux {
   position: absolute;
