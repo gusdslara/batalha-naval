@@ -4,9 +4,12 @@ import { deckOf } from '../simulation/crew/deck';
 import { wrapAngle } from '../simulation/math';
 import type { Ship, World } from '../simulation/types';
 import { SHOOTER_WINDUP_SEC } from '../simulation/world';
+import { mountOf } from './crewView';
 import type { Feedback } from './feedback';
+import { drawJoiner, joinerAt } from './folk';
 import { drawSign } from './juice';
 import { CLAY, damageStage } from './palette';
+import { mul, place, yaw } from './puppet';
 import { PRESENT_FPS } from './stage';
 import { blend, clamp, drawBar, jitter, SIGN_HEIGHT, type Table } from './table';
 
@@ -294,7 +297,10 @@ export class Fleet {
     if (own.ram > 0) this.fix(table, berth, 'prow', [48, 10, 0], { size: 0.75 + own.ram * 0.14 });
     for (let i = 0; i < own.trailBarrel; i++) this.fix(table, berth, 'barrel', [-48 + (i === 2 ? 4 : 0), 27, i === 2 ? 0 : (i ? 7 : -7)], { size: 0.3 });
     if (own.magnet > 0) this.fix(table, berth, 'horseshoe', [25, 93, 0], { size: 0.8 + own.magnet * 0.2, turn: Math.PI / 2 });
-    if (own.carpenter > 0 && !world.crew) this.fix(table, berth, 'sailor', [-12, 19 + (!still && beat % 6 < 2 ? 3 : 0), 12], { turn: still ? 0 : Math.floor(beat / 6) * 1.1 });
+    if (own.carpenter > 0 && !world.crew) {
+      const deck = mountOf(berth);
+      drawJoiner(table, joinerAt(...place(deck, [-12, 18.5, 12]), mul(deck.q, yaw(-0.6)), berth.size), true, 1);
+    }
     for (let i = 0; i < own.fastReload; i++) this.fix(table, berth, 'bomb', [34 - i * 9, 20, i % 2 ? 6 : -6], { size: 0.55 });
     if (own.hotShot > 0) this.fix(table, berth, 'flame', [64, 24, 0], { size: 0.5 + own.hotShot * 0.12, turn: Math.PI / 2, glow: 0.8 });
   }

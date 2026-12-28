@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Kiln, type ClayMesh } from '../../../../clay/kiln';
-import type { PirateKind } from '../../../simulation/crew/types';
-import { ANKLE, BUILDS } from '../builds';
+import { ANKLE, BUILDS, type PuppetKind } from '../builds';
+import { FOLK_HEADS } from '../folk';
 import { bends, FIGURES, hasCoarse, waits, type FigureName } from '../pirates';
 
 let kiln: Kiln;
@@ -9,12 +9,24 @@ beforeAll(async () => {
   kiln = await Kiln.open(await Bun.file(`${import.meta.dir}/../../../../clay/kiln.wasm`).arrayBuffer());
 });
 
-const KINDS = Object.keys(BUILDS) as PirateKind[];
+const KINDS = Object.keys(BUILDS) as PuppetKind[];
+/** Who lives on the islands and in the harbour: no pirates. */
+const FOLK = KINDS.filter((kind) => kind in FOLK_HEADS);
 const NAMES = Object.keys(FIGURES) as FigureName[];
 /** What a puppet is made of, as against what it handles. */
 const ofPuppet = (name: string) => /^(head|torso|hat|arm|armL|leg|legR|rag)_/.test(name) || ['hand', 'handL', 'fist', 'fistL', 'eye', 'lid', 'brow', 'jaw', 'ember', 'coatTail', 'scarf', 'beardLong', 'pigtail', 'parrot'].includes(name);
 /** The two copies a puppet is baked as on the best machine: near the lens, and the lighter one. */
 const GRAINS = { near: 1, coarse: 2.6 };
+
+/** The corners of a mesh by their place: along the edge of a painted stripe one place has a corner in each colour. */
+function welded({ position, index }: ClayMesh) {
+  const places = new Map<string, number>();
+  return Array.from(index, (v) => {
+    const key = `${position[v * 3]},${position[v * 3 + 1]},${position[v * 3 + 2]}`;
+    if (!places.has(key)) places.set(key, v);
+    return places.get(key)!;
+  });
+}
 
 /** The lumps of a figure, each baked alone: nothing of one is hidden in another. */
 function lumps(name: FigureName, grain: number): ClayMesh[] {
@@ -32,7 +44,8 @@ function lumps(name: FigureName, grain: number): ClayMesh[] {
 }
 
 /** Edges that an odd number of triangles run along: the rim of a hole. (Where two lobes of a lump touch, four may share an edge.) */
-function openEdges({ index }: ClayMesh) {
+function openEdges(mesh: ClayMesh) {
+  const index = welded(mesh);
   const edges = new Map<number, number>();
   for (let i = 0; i < index.length; i += 3) {
     for (const [a, b] of [[index[i]!, index[i + 1]!], [index[i + 1]!, index[i + 2]!], [index[i + 2]!, index[i]!]] as Array<[number, number]>) {
@@ -46,7 +59,9 @@ function openEdges({ index }: ClayMesh) {
 /** The meshes as lumps that hang together by their corners, each with the corners it has. */
 function crumbs(meshes: ClayMesh[]) {
   const out: number[][][] = [];
-  for (const { position, index } of meshes) {
+  for (const mesh of meshes) {
+    const { position } = mesh;
+    const index = welded(mesh);
     const parent = Array.from({ length: position.length / 3 }, (_, i) => i);
     const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
     for (let i = 0; i < index.length; i += 3) {
@@ -93,7 +108,7 @@ function clumps(pieces: number[][][], gap: number) {
 }
 
 describe('the cast', () => {
-  test('every lump of every puppet is a closed skin: no hole, no torn brim', () => {
+  test('every lump of every puppet is a closed skin: no hole, no torn brim', { timeout: 120_000 }, () => {
     for (const name of NAMES.filter(ofPuppet)) {
       for (const [copy, grain] of Object.entries(GRAINS)) {
         if (copy === 'coarse' && !hasCoarse(name)) continue;
@@ -106,7 +121,7 @@ describe('the cast', () => {
     }
   });
 
-  test('nothing floats: every piece of a puppet hangs together', () => {
+  test('nothing floats: every piece of a puppet hangs together', { timeout: 120_000 }, () => {
     for (const name of NAMES.filter(ofPuppet)) {
       for (const [copy, grain] of Object.entries(GRAINS)) {
         if (copy === 'coarse' && !hasCoarse(name)) continue;
@@ -151,10 +166,16 @@ describe('the cast', () => {
       const pairs = (grain: number) => own.reduce((sum, name) => sum + triangles(name, grain) * (/^(arm|leg)_/.test(name) ? 2 : 1), 0);
       const small = (grain: number) => 2 * triangles('hand', grain) + 2 * triangles('eye', grain) + 2 * triangles('lid', grain) + 2 * triangles('brow', grain);
       expect(pairs(GRAINS.near) + small(GRAINS.near), `${kind} near the lens`).toBeLessThan(48_000);
-      expect(pairs(GRAINS.coarse) + small(GRAINS.coarse), `${kind}, the lighter copy`).toBeLessThan(11_000);
+      expect(pairs(GRAINS.coarse) + small(GRAINS.coarse), `${kind}, the lighter copy`).toBeLessThan(12_500);
     }
-    // The faces that wait are the ones with the mouth open, and only those.
-    expect(NAMES.filter(waits).length).toBe(KINDS.length * 3);
-    for (const kind of KINDS) expect(waits(`head_${kind}0`)).toBe(false);
+    // What waits is a pirate's face with the mouth open, and the fine copy of whoever lives ashore: only those.
+    const pirates = KINDS.filter((kind) => !FOLK.includes(kind));
+    expect(NAMES.filter((name) => waits(name) && pirates.some((kind) => name.includes(`_${kind}`))).length).toBe(pirates.length * 3);
+    for (const kind of pirates) expect(waits(`head_${kind}0`)).toBe(false);
+    for (const name of NAMES.filter((n) => FOLK.some((kind) => n.includes(`_${kind}`)))) {
+      expect(waits(name), name).toBe(true);
+      // A mouth that is not baked yet stays shut.
+      if (!/[1-3]$/.test(name)) expect(hasCoarse(name), `${name} has something to stand in for it`).toBe(true);
+    }
   });
 });

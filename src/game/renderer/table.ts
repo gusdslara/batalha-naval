@@ -15,6 +15,8 @@ export interface Table {
   over: (x: number, z: number, h: number) => { x: number; y: number; z: number; scale: number; turn?: number; roll?: number };
   /** The camera stands on deck: there are no edges of a table to keep signs away from. */
   readonly low: boolean;
+  /** How far the lens is from a point (x, z) of the table at height `h`; without end while it hangs over the table. */
+  lensTo: (x: number, z: number, h: number) => number;
   /** Whether something with this reach around (x, y) can be in the picture. */
   shows: (x: number, y: number, reach: number) => boolean;
 }

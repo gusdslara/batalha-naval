@@ -293,6 +293,11 @@ export class BattleRenderer implements Table {
     return this.studio.low > 0.5;
   }
 
+  readonly lensTo = (x: number, z: number, h: number) => {
+    const { eye } = this.studio;
+    return this.low ? Math.hypot(x - eye.x, h - eye.y, z - eye.z) : Infinity;
+  };
+
   readonly shows = (x: number, y: number, reach: number) => {
     const { left, right, top, bottom } = this.view;
     const above = x > left - reach && x < right + reach && y > top - reach && y < bottom + reach;

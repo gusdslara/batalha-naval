@@ -1,11 +1,10 @@
-import type { PirateKind } from '../simulation/crew/types';
 import type { ClayKit } from './clay/ClayKit';
 import type { Bend } from './clay/Pieces';
-import { ANKLE, BUILDS, GIVE, PALM, type Build } from './clay/builds';
+import { ANKLE, BUILDS, GIVE, PALM, type Build, type PuppetKind } from './clay/builds';
 import { FIGURES, type FigureName } from './clay/pirates';
 
 /**
- * The armature inside every pirate. A pose says where the hips are, how the spine bends and where
+ * The armature inside every pirate, and inside whoever lives on the islands. A pose says where the hips are, how the spine bends and where
  * hands and feet should be; elbows and knees are found from that, as an animator finds them by
  * pulling a hand. Everything is in the puppet's own frame: x to its front, y up, z to its right.
  */
@@ -187,6 +186,8 @@ export interface Extras {
   boil?: number;
   /** Not one of the two the lens is nearest to: the lighter copy of every piece. */
   coarse?: boolean;
+  /** Near enough all the same to be looked in the face: the head and the eyes stay the fine ones. */
+  face?: boolean;
   /** Seen from over the table: the lighter copies, and none of the small pieces. */
   far?: boolean;
   /** Not of our crew: a boarder wears a black rag over the nose, a guard has embers for eyes. */
@@ -201,10 +202,12 @@ const tinted = (tint: number | undefined, colour: number) => {
 
 /** Pieces nobody can tell from the height of the table camera. */
 const FINE: ReadonlySet<string> = new Set(['eye', 'lid', 'brow', 'jaw', 'parrot', 'ember']);
+/** Pieces of a face, which can be the fine ones on a body that is not. */
+const FACE = /^(head_[a-z]+\d|eye|lid|brow|jaw)$/;
 const UP: V3 = [0, 1, 0];
 
 /** Where the joints of one pirate come to lie for a pose: what `drawPuppet` builds on, and what the tests measure. */
-export function skeletonOf(kind: PirateKind, pose: Pose, extras: Extras = {}) {
+export function skeletonOf(kind: PuppetKind, pose: Pose, extras: Extras = {}) {
   const b: Build = BUILDS[kind];
   const hips: V3 = [pose.hip[0], b.hip + pose.hip[1], pose.hip[2]];
   const qHips = mul(mul(yaw(pose.twist), pitch(pose.lean)), roll(pose.roll));
@@ -293,13 +296,15 @@ export function bentAt(p: V3, { first, second = IDENTITY, joints: [l1, h1, l2, h
   return add(j1, rotate(r1, sub(add(j2, rotate(r2, sub(p, j2))), j1)));
 }
 
-/** Puts every piece of one pirate on the table. */
-export function drawPuppet(kit: ClayKit, kind: PirateKind, at: Mount, pose: Pose, extras: Extras = {}) {
+/** Puts every piece of one pirate or islander on the table. */
+export function drawPuppet(kit: ClayKit, kind: PuppetKind, at: Mount, pose: Pose, extras: Extras = {}) {
   const { tint, glow = 0, hand = 0, boil = 0.22, far = false, foe = false } = extras;
   const coarse = far || !!extras.coarse;
+  const plainFace = far || (coarse && !extras.face);
   const { b, hips, qTrunk, wide, neck, qHead, arms, legs } = skeletonOf(kind, pose, extras);
   const put = (name: FigureName, p: V3, q: Quat, size: number, colour = 0xffffff, stretch?: V3, bend?: Bend, light = glow) =>
-    far && FINE.has(name) ? undefined : (coarse ? kit.farFigure(name) : kit.figure(name))?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow: light, hand: hand + name.length, boil, bend });
+    // The fine copy may still be in the kiln: then the lighter one stands in.
+    far && FINE.has(name) ? undefined : (((FACE.test(name) ? plainFace : coarse) ? null : kit.figure(name)) ?? kit.farFigure(name))?.put({ ...xyz(place(at, p)), q: mul(at.q, q), size: size * at.s, stretch, tint: tinted(tint, colour), glow: light, hand: hand + name.length, boil, bend });
 
   /* ---- trunk and head */
   put(`torso_${kind}`, hips, qTrunk, 1, 0xffffff, [wide, pose.squash, wide]);
@@ -307,8 +312,10 @@ export function drawPuppet(kit: ClayKit, kind: PirateKind, at: Mount, pose: Pose
   const mouth = Math.round(Math.min(3, Math.max(0, pose.mouth))) as 0 | 1 | 2 | 3;
   const [ex, ey, ez, er] = b.eye;
   if (!b.bones) {
-    // Faces are swapped whole between takes, as replacement faces are: the mouth is part of the head.
-    put(!coarse && kit.figure(`head_${kind}${mouth}`) ? `head_${kind}${mouth}` : `head_${kind}0`, neck, qHead, b.head);
+    // Faces are swapped whole between takes, as replacement faces are: the mouth is part of the head. Islanders have two.
+    const wanted = `head_${kind}${mouth}` in FIGURES ? mouth : mouth === 3 ? 2 : 0;
+    const face = `head_${kind}${wanted}` as FigureName;
+    put(!plainFace && kit.figure(face) ? face : `head_${kind}0`, neck, qHead, b.head);
     const shut = pose.lids >= 0.5;
     for (const s of [-1, 1]) {
       if (b.patch && s < 0) continue; // under the patch

@@ -255,12 +255,6 @@ export const SMALL = {
     horseshoe(m, 0, 1.2);
     return m;
   },
-  /** One of the crew with a hammer. */
-  sailor: (g) => {
-    const m = new Model(g).part(1.4, 0.5, 6).ball([4.4, 5, 4.4], 0x2f78c4, { at: [0, 4, 0] }).ball(3.6, 0xe9b48a, { at: [0, 10.6, 0], k: 0.4 });
-    m.part(1.2, 0.3, 6).ball([4, 2, 4], 0xd23f30, { at: [0, 13, 0] }).coil(4, 1.2, 1.2, WOOD, { at: [5, 9, 3], turn: [0, -30, 40] }).box([1.8, 1.8, 3], 0.8, IRON, { at: [8.4, 12, 4.8] });
-    return m;
-  },
   /** Gold rag on the mast of an elite. */
   pennant: (g) => new Model(g).part(1.5, 0.5, 9).box([15, 1.5, 4.4], 1.3, 0xffc93a, { at: [-15, 0, 0], sag: [2, 1] }).part(1.4, 0.3, 6).ball(3.8, 0xffe08a),
   star: (g) => new Model(g).part(1.2, 0.3, 6).star(5, 8, 3.6, 2, 1.2, 0xffd84f),

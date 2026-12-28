@@ -3,6 +3,7 @@ import { localX, localZ } from '../simulation/collision';
 import { read } from '../simulation/landform';
 import { isRubble, type Land, type Thing } from '../simulation/terrain';
 import type { LandmarkName } from './clay/landmarks';
+import { drawIslander } from './folk';
 import type { Pose } from './clay/Pieces';
 import type { Feedback } from './feedback';
 import { CLAY } from './palette';
@@ -20,8 +21,8 @@ const FALL = 0.75;
 const SETTLE = 0.42;
 const POSE = 1 / 12;
 
-/** Model of every stage. Things that fall show their first model on the way down. */
-export const STAGES: Record<Exclude<ThingType, 'tower' | 'cone' | 'powder'>, readonly (LandmarkName | 'bush' | null)[]> = {
+/** Model of every stage. Things that fall show their first model on the way down. Islanders are puppets (folk.ts). */
+export const STAGES: Record<Exclude<ThingType, 'tower' | 'cone' | 'powder' | 'islander'>, readonly (LandmarkName | 'bush' | null)[]> = {
   palm: ['palm0', 'palm0'],
   tree: ['tree0', 'stump'],
   deadTree: ['deadTree', 'deadTree'],
@@ -50,7 +51,6 @@ export const STAGES: Record<Exclude<ThingType, 'tower' | 'cone' | 'powder'>, rea
   goat: ['goat', 'goat'],
   crab: ['crab', 'crab'],
   hen: ['hen', 'hen'],
-  islander: ['islander0', 'islander1'],
 };
 /** These come down in one piece, away from the shot. */
 export const FALLS: ReadonlySet<ThingType> = new Set<ThingType>(['palm', 'tree', 'deadTree', 'watchtower', 'column', 'idol']);
@@ -78,6 +78,10 @@ export function drawThing(thing: Thing, land: Land, kind: IslandKind, table: Tab
   const { kit, still, beat } = table;
   if (type === 'tower' || type === 'cone') return;
   const hand = land.island * 5 + id;
+  if (type === 'islander') {
+    drawIslander(thing, land, table, hand, isRubble(thing));
+    return;
+  }
   const pose = still ? 0 : Math.floor((beat + hand * 5) / 4);
   if (type === 'powder') {
     if (stage === 0) kit.piece('barrel')?.put({ x: thing.x, y: thing.base + 7, z: thing.y, turn: thing.turn, size: size * 0.95, hand, boil: 0.25 });
@@ -149,7 +153,7 @@ function drawSmall(thing: Thing, land: Land, table: Table, place: Pose, hand: nu
     kit.landmark(still || Math.floor((beat + hand) / 2) % 2 ? 'fire0' : 'fire1')?.put({ x: thing.x, y: thing.base + lift, z: thing.y, size: type === 'torch' ? 0.95 : 1.15, glow: 0.75, hand: hand + (still ? 0 : beat % 7), boil: 0.6 });
     return;
   }
-  if (type === 'goat' || type === 'hen' || type === 'crab' || type === 'islander') {
+  if (type === 'goat' || type === 'hen' || type === 'crab') {
     drawAlive(thing, land, table, place, hand, scared);
     return;
   }
@@ -157,13 +161,13 @@ function drawSmall(thing: Thing, land: Land, table: Table, place: Pose, hand: nu
   if (name && name !== 'bush') kit.landmark(name)?.put(name === 'timber' ? { ...place, size: size * 0.8 } : place);
 }
 
-/** How far each strolls, and how many poses one step takes. */
-const STROLL = { goat: { far: 13, pace: 5 }, hen: { far: 8, pace: 3 }, crab: { far: 9, pace: 3 }, islander: { far: 11, pace: 4 } } as const;
+/** How far each strolls, how many poses one step takes, and its size next to an islander. */
+const STROLL = { goat: { far: 13, pace: 5, size: 0.85 }, hen: { far: 8, pace: 3, size: 0.75 }, crab: { far: 9, pace: 3, size: 0.75 } } as const;
 
 /** They walk a little, stop, look around and walk back; near a blast they crouch and tremble. */
 function drawAlive(thing: Thing, land: Land, { kit, still, beat }: Table, place: Pose, hand: number, scared: boolean) {
   const type = thing.type as keyof typeof STROLL;
-  const { far, pace } = STROLL[type];
+  const { far, pace, size } = STROLL[type];
   const step = still ? 0 : Math.floor(beat / pace) + hand * 13;
   // Sixteen steps there and back, with a rest at each end.
   const round = step % 28;
@@ -175,9 +179,8 @@ function drawAlive(thing: Thing, land: Land, { kit, still, beat }: Table, place:
   const ground = read(land.height, land.form, localX(land.lie, x, y), localZ(land.lie, x, y));
   const hop = going && step % 2 ? 1.6 : 0;
   const facing = way + (round < 14 ? 0 : Math.PI) + (type === 'crab' ? Math.PI / 2 : 0);
-  const name: LandmarkName = type === 'islander' ? (scared || (!going && step % 2 === 1 && round < 6) ? (hand % 2 ? 'islander3' : 'islander1') : hand % 2 ? 'islander2' : 'islander0') : type;
-  kit.landmark(name)?.put({
-    ...place, x, z: y, y: Math.max(3, ground) - 0.6 + hop, turn: facing + (going ? jitter(step, hand) * 0.24 : 0),
+  kit.landmark(type)?.put({
+    ...place, size: thing.size * size, x, z: y, y: Math.max(3, ground) - 0.6 + hop, turn: facing + (going ? jitter(step, hand) * 0.24 : 0),
     // A goat with nothing to do eats.
     pitch: going ? (step % 2 ? 0.07 : -0.05) : type === 'goat' && step % 4 < 2 ? -0.3 : type === 'hen' && step % 3 === 0 ? -0.55 : 0,
     roll: scared && !still ? jitter(beat, hand) * 0.3 : going ? (step % 2 ? 0.08 : -0.08) : 0,

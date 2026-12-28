@@ -1,14 +1,15 @@
 import { Model } from '../../../clay/shape';
 import type { PirateKind } from '../../simulation/crew/types';
-import { LIMB } from './builds';
+import { LIMB, type FolkKind } from './builds';
 import { ARMS, HATS, HEADS, LEGS, ODD, TORSOS } from './cast';
+import { basket, FOLK_ARMS, FOLK_HATS, FOLK_HEADS, FOLK_LEGS, FOLK_TORSOS } from './folk';
 import { clay, GOLD, hand, INK, IRON, trim, WOOD, type MouthShape } from './sculpt';
 
-export { BUILDS, LIMB, type Build } from './builds';
+export { BUILDS, LIMB, type Build, type FolkKind, type PuppetKind } from './builds';
 
 /**
  * Every piece a puppet is put together from, and what puppets handle on board. The cast itself is in
- * cast.ts, its measures in builds.ts, the sculptor's tools in sculpt.ts; this is the list the kiln
+ * cast.ts, the islanders in folk.ts, their measures in builds.ts, the sculptor's tools in sculpt.ts; this is the list the kiln
  * works through.
  */
 
@@ -68,8 +69,9 @@ const SHARED = {
   },
   /** Hangs from the hands by its rim: the rim is at the origin, the bottom below. */
   bucket: (g) => {
-    const m = new Model(g).part(0.24, 0.06, 2).coil(1.05, 1.15, 0.9, 0xa8703c, { at: [0, -1.05, 0], turn: [0, 0, -90] });
-    m.carve(() => m.coil(0.9, 0.9, 0.7, 0x5c3a20, { at: [0, -0.75, 0], turn: [0, 0, -90], k: 0.1 }));
+    const m = new Model(g).part(0.17, 0.035, 2).coil(1.05, 1.17, 0.94, 0xa8703c, { at: [0, -1.05, 0], turn: [0, 0, -90] });
+    // A roll has round ends: the top and the bottom are cut off flat, and then it is hollowed.
+    m.carve(() => m.box([1.7, 1, 1.7], 0.05, 0xc48a50, { at: [0, 1.02, 0], k: 0.05 }).box([1.7, 1, 1.7], 0.05, 0xa8703c, { at: [0, -3.2, 0], k: 0.05 }).coil(0.5, 0.88, 0.7, 0x5c3a20, { at: [0, -0.66, 0], turn: [0, 0, -90], k: 0.05 }));
     m.part(0.2, 0.03, 1.5).loop(1.14, 1.14, 1.14, 0.16, IRON, { at: [0, -0.35, 0] }).loop(0.98, 0.98, 0.98, 0.15, IRON, { at: [0, -1.7, 0] });
     return m;
   },
@@ -130,13 +132,16 @@ const SHARED = {
   /** A cutlass: the grip at the origin, the blade down along -y (a limb at rest), its edge to +x. */
   cutlass: (g) => {
     const STEEL = 0xcfd6dc;
+    const DULL = 0x98a1aa;
     // The grip with its pommel, a guard as thick as a finger, and the bow that keeps the knuckles.
     const m = new Model(g).part(0.17, 0.03, 1.2).rod([0, 0.62, 0], [0, -0.45, 0], 0.24, 0.27, 0x5a3a22).ball(0.33, GOLD, { at: [0, 0.8, 0] }).ball([0.82, 0.24, 0.58], GOLD, { at: [0.14, -0.62, 0] });
     m.rod([0.84, -0.6, 0], [0.8, 0.3, 0], 0.15, 0.13, GOLD).rod([0.8, 0.3, 0], [0.16, 0.86, 0], 0.13, 0.14, GOLD);
-    // The blade is rolled out of grey clay, as thick as the thumb that flattened it: broader towards the point, which is clipped.
-    m.part(0.17, 0.02, 1.2).box([0.44, 2.65, 0.15], 0.14, STEEL, { at: [0.12, -3.3, 0], turn: [0, 0, -4] }).box([0.34, 0.85, 0.14], 0.13, STEEL, { at: [0.4, -6.0, 0], turn: [0, 0, -20], k: 0.3 });
+    // The blade is one strip of grey clay, bent as it was laid down, in a mesh finer than it is thick: its edge is a line.
+    m.part(0.105, 0.012, 1.6).box([2.95, 0.46, 0.17], 0.15, STEEL, { at: [0.34, -3.5, 0], along: [0, -1, 0], up: [1, 0, 0], sag: [0, 0.5] });
+    // The point is clipped from behind with one stroke of a knife.
+    m.carve(() => m.box([1.2, 0.6, 1], 0.05, STEEL, { at: [-0.72, -6.25, 0], turn: [0, 0, -52], k: 0.06 }));
     // The groove down its back, drawn with a tool.
-    if (g < 2) m.cut(() => { for (const z of [-0.17, 0.17]) m.rod([-0.08, -1.3, z], [0.14, -5.2, z], 0.06, 0.05, 0x98a1aa, 0.03); });
+    m.cut(() => { for (const z of [-0.2, 0.2]) m.bow(1.9, 0.07, 0.05, 12, DULL, { at: [0.2, -3.2, z], along: [0, -1, 0], up: [-1, 0, 0], k: 0.04 }); });
     return m;
   },
   /** A flintlock, held by the butt at the origin, the barrel along -y. */
@@ -160,20 +165,29 @@ const SHARED = {
 } as const satisfies Record<string, (g: number) => Model>;
 
 const KINDS = Object.keys(HEADS) as PirateKind[];
-const named = <P extends string>(prefix: P, set: Record<PirateKind, (g: number) => Model>) =>
-  Object.fromEntries(Object.entries(set).map(([kind, make]) => [prefix + kind, make])) as Record<`${P}${PirateKind}`, (g: number) => Model>;
+const FOLK = Object.keys(FOLK_HEADS) as FolkKind[];
+const named = <P extends string, K extends string>(prefix: P, set: Record<K, (g: number) => Model>) =>
+  Object.fromEntries((Object.entries(set) as Array<[K, (g: number) => Model]>).map(([kind, make]) => [prefix + kind, make])) as Record<`${P}${K}`, (g: number) => Model>;
 /** One head for every mouth: faces are swapped whole between takes. */
 const heads = Object.fromEntries(KINDS.flatMap((kind) => ([0, 1, 2, 3] as const).map((mouth) => [`head_${kind}${mouth}`, (g: number) => HEADS[kind](g, mouth)]))) as Record<`head_${PirateKind}${MouthShape}`, (g: number) => Model>;
+/** An islander has two: shut and open. */
+const folkHeads = Object.fromEntries(FOLK.flatMap((kind) => ([0, 2] as const).map((mouth) => [`head_${kind}${mouth}`, (g: number) => FOLK_HEADS[kind](g, mouth)]))) as Record<`head_${FolkKind}${0 | 2}`, (g: number) => Model>;
 
-export const FIGURES = { ...SHARED, ...heads, ...named('torso_', TORSOS), ...named('hat_', HATS), ...named('arm_', ARMS), ...named('leg_', LEGS), ...ODD };
+export const FIGURES = { ...SHARED, ...heads, ...named('torso_', TORSOS), ...named('hat_', HATS), ...named('arm_', ARMS), ...named('leg_', LEGS), ...ODD,
+  ...folkHeads, ...named('torso_', FOLK_TORSOS), ...named('hat_', FOLK_HATS), ...named('arm_', FOLK_ARMS), ...named('leg_', FOLK_LEGS), basket };
 export type FigureName = keyof typeof FIGURES;
 
-/** The faces with their mouths open: a pirate keeps its mouth shut until they are out of the kiln, so nobody waits for them. */
-export const waits = (name: string) => /^head_[a-z]+[123]$/.test(name);
+/** Whether a piece belongs to somebody who lives on an island. */
+const isFolk = (name: string) => new RegExp(`^(head|torso|hat|arm|leg)_(${FOLK.join('|')})[02]?$`).test(name);
+/**
+ * What nobody waits for. The faces with their mouths open: a pirate keeps its mouth shut until they are
+ * out of the kiln. And the fine copies of the islanders: until then the lighter ones stand in.
+ */
+export const waits = (name: string) => /^head_[a-z]+[123]$/.test(name) || isFolk(name);
 /** Limbs: these pieces bend at their joints. */
 export const bends = (name: string) => /^(arm|armL|leg|legR)_/.test(name);
 /** Pieces of a puppet that have a lighter copy for whoever is not near the lens. Of the heads only the one with the mouth shut. */
 export const hasCoarse = (name: string) => /^(torso|hat|arm|armL|leg|legR|rag)_|^head_[a-z]+0$|^(hand|handL|fist|fistL|eye|lid|brow|jaw|coatTail|scarf|beardLong|pigtail)$/.test(name);
 
 /** How many of each can be on the table: every pirate has two of most things. */
-export const FIGURE_COUNT: Partial<Record<FigureName, number>> = { limb: 160, hand: 24, handL: 24, fist: 24, fistL: 24, eye: 44, lid: 44, brow: 44, ember: 16, cloud: 14, swivel: 40, fork: 40, wheel: 12, hole: 8, patch: 10, bucket: 8, slosh: 8, hammer: 8, bilge: 2, capstan: 4, board: 8, canoe: 2, paddle: 2, chest: 8, cross: 6, anchor: 2, cutlass: 20, pistol: 6, ramrod: 6 };
+export const FIGURE_COUNT: Partial<Record<FigureName, number>> = { limb: 160, hand: 24, handL: 24, fist: 24, fistL: 24, eye: 44, lid: 44, brow: 44, ember: 16, cloud: 14, swivel: 40, fork: 40, wheel: 12, hole: 8, patch: 10, bucket: 8, slosh: 8, hammer: 8, bilge: 2, capstan: 4, board: 8, canoe: 2, paddle: 2, chest: 8, cross: 6, anchor: 2, cutlass: 20, pistol: 6, ramrod: 6, basket: 8 };

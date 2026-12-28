@@ -405,8 +405,30 @@ mod tests {
                 .fold(0.0f32, |far, (p, _)| far.max(p[1].abs()))
         };
         let (stain, paint) = (bake(2.0), bake(4.0));
-        assert_eq!(stain.index.len(), paint.index.len(), "paint moves no clay");
-        assert!(bleed(&paint) > 0.0, "the band is painted");
+        assert_eq!(reach(&stain, 0), reach(&paint, 0), "paint moves no clay");
+        // Every face is of one colour, and paint opens no seam in the clay: corners in the same place are one.
+        for t in paint.index.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|v| paint.color[v as usize * 4 + 1] < 0.5);
+            assert!(a == b && b == c, "a face with paint on half of it");
+        }
+        let mut places = std::collections::HashMap::new();
+        let welded: Vec<u32> = paint
+            .index
+            .iter()
+            .map(|&v| {
+                let p = &paint.position[v as usize * 3..v as usize * 3 + 3];
+                let next = places.len() as u32;
+                *places
+                    .entry([p[0], p[1], p[2]].map(f32::to_bits))
+                    .or_insert(next)
+            })
+            .collect();
+        let whole = mesh::Mesh {
+            index: welded,
+            ..Default::default()
+        };
+        assert_eq!(open_edges(&whole), 0);
+        assert!(bleed(&paint) > 0.55, "the band is painted to its edge");
         assert!(
             bleed(&paint) <= bleed(&stain),
             "{} against {}",

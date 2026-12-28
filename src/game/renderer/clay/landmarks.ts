@@ -20,8 +20,6 @@ const DARK = 0x2a2326;
 const IRON = 0x474b57;
 const CREAM = 0xfaf0d8;
 const RED = 0xd23f30;
-/** A little darker. */
-const shade = (color: number) => [16, 8, 0].reduce((out, s) => out | (Math.round(((color >> s) & 255) * 0.88) << s), 0);
 const UP: Vec3 = [0, 0, 90];
 
 const of = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length]!;
@@ -520,48 +518,64 @@ function torch(g: number): Model {
 
 /* ------------------------------------------------------------------ who lives here */
 
+/** Coat, beard, a bell, and the look of somebody who has eaten a sail. */
 function goat(g: number): Model {
-  const m = new Model(g).part(1.3, 0.8, 5).ball([7, 5, 4.6], 0xf4efe2, { at: [0, 8, 0] });
-  for (const x of [-4, 4]) for (const z of [-2.4, 2.4]) m.part(1.2, 0.2, 5).coil(2.6, 1.3, 1.2, 0x5a4a42, { at: [x, 2.6, z], turn: UP });
-  m.part(1.2, 0.3, 5).ball([4, 3.2, 3], 0xf4efe2, { at: [8.4, 12, 0], turn: [0, 0, -16] }).ball([1.6, 1.4, 1.7], 0xe3b9a4, { at: [12, 11, 0], k: 0.6 }).coil(1.7, 1.1, 0.4, 0xe9e2d2, { at: [10, 7.6, 0], turn: [0, 0, -96] });
-  for (const s of [-1, 1]) m.part(1, 0.1, 4).coil(2.6, 1, 0.5, 0x8c7a66, { at: [6.8, 16, s * 1.6], turn: [0, 0, 122] }).ball(0.8, 0x1c1a22, { at: [10, 13.4, s * 2.4] }).ball([1.8, 0.8, 1.2], 0xd8cbb8, { at: [6.6, 12.6, s * 3.6], turn: [s * 30, 0, 0] });
-  return m.part(1.1, 0.3, 5).ball([1.8, 1.2, 1.2], 0xf4efe2, { at: [-7.4, 11, 0], turn: [0, 0, -40] });
+  const [COAT, SADDLE, HORN, HOOF] = [0xf4efe2, 0xa9825c, 0xb9a98c, 0x4a3c36];
+  const m = new Model(g).part(0.75, 0.35, 3).ball([7.2, 4.4, 4], COAT, { at: [-0.4, 8.8, 0] }).ball([4, 4.4, 3.8], COAT, { at: [3.8, 9.4, 0], k: 2 }).ball([3.6, 3.8, 3.7], COAT, { at: [-5, 8.6, 0], k: 2 });
+  m.rod([5, 10.4, 0], [8.6, 14.6, 0], 2.7, 1.9, COAT, 1.6);
+  m.stain(() => m.ball([4.6, 2.6, 4.4], SADDLE, { at: [-2.4, 12.4, 0], k: 1 }));
+  // A ragged hem of wool all along the flank, each lock pinched out with two fingers and combed back.
+  m.part(0.5, 0.2, 2.2);
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) m.rod([-5.2 + i * 1.25, 7.8, s * 3.1], [-6.1 + i * 1.25, 5.5 - (i % 3) * 0.35, s * 3.35], 0.95, 0.3, COAT, 0.35);
+  for (const [x, lean] of [[4.6, 0.3], [-5, -0.5]] as const) for (const s of [-1, 1]) {
+    m.part(0.6, 0.12, 2.5).rod([x, 7.4, s * 2.2], [x + lean, 4, s * 2.3], 1.35, 0.85, COAT).ball(0.95, COAT, { at: [x + lean, 3.9, s * 2.3], k: 0.3 }).rod([x + lean, 3.9, s * 2.3], [x, 1.2, s * 2.3], 0.78, 0.7, COAT, 0.2).rod([x, 1.2, s * 2.3], [x + 0.2, 0.55, s * 2.3], 0.85, 1.0, HOOF);
+  }
+  m.part(0.55, 0.12, 2).ball([2.5, 2.2, 2.1], COAT, { at: [9.6, 15.4, 0] }).taper([2.0, 1.35, 1.4], 0.9, [0.95, 0.9], COAT, { at: [11.7, 14.2, 0], turn: [0, 0, -24], k: 0.8 }).ball([0.95, 0.9, 1.15], 0xd9a392, { at: [13.5, 13.4, 0], k: 0.3 });
+  m.cut(() => m.bow(1, 0.16, 0.12, 40, 0x6a4038, { at: [13.6, 12.7, 0], along: [0, 0, 1], up: [-0.4, 1, 0], k: 0.1 }));
+  m.part(0.5, 0.1, 1.6).rod([12, 12.7, 0], [11.7, 9.8, 0], 0.7, 0.2, COAT, 0.2);
+  for (const s of [-1, 1]) {
+    m.part(0.45, 0.06, 1.6).bow(3, 0.85, 0.32, 105, HORN, { at: [7.4, 18.9, s * 1.35], along: [-0.8, 0.55, s * 0.24], up: [-0.6, -0.8, 0] });
+    m.ball([0.5, 0.75, 1.5], COAT, { at: [8.6, 15.6, s * 3], turn: [s * 24, s * 14, 0] });
+    m.part(0.32, 0.02, 1.4).ball(0.72, CREAM, { at: [10.9, 15.9, s * 1.6] }).ball([0.36, 0.3, 0.42], DARK, { at: [11.4, 16, s * 1.95] });
+  }
+  m.part(0.45, 0.06, 1.6).loop(1.9, 2, 1.9, 0.42, RED, { at: [7.6, 12.7, 0], turn: [0, 0, -42] }).ball([0.7, 0.85, 0.7], 0xe3ac35, { at: [9.4, 10.7, 0] });
+  return m.part(0.55, 0.1, 2).rod([-8, 10.6, 0], [-10.2, 13, 0], 1, 0.4, COAT);
 }
 
+/** Stalks on its head, and one claw it is proud of. */
 function crab(g: number): Model {
-  const m = new Model(g).part(1.1, 0.3, 5).ball([4.6, 2.6, 5.6], 0xe0482f, { at: [0, 3, 0] });
+  const [SHELL, BELLY, CLAW] = [0xe0482f, 0xf3b08a, 0xef6a42];
+  const m = new Model(g).part(0.55, 0.16, 2.4).ball([4.3, 2.3, 5.8], SHELL, { at: [0, 3.5, 0] }).ball([3.7, 1.4, 5], BELLY, { at: [0.3, 2.5, 0], k: 0.2 });
+  m.stain(() => {
+    for (const [x, z] of [[-1.2, -2], [-1.6, 1.4], [0.6, 0.2], [-0.4, 3.2], [0.2, -3.6]] as const) m.ball(0.62, 0xf7c9a0, { at: [x, 5.7, z], k: 0.8 });
+  });
   for (const s of [-1, 1]) {
-    for (const x of [-2.6, 0, 2.6]) m.part(0.9, 0.1, 4).coil(2.4, 0.8, 0.5, 0xc53a26, { at: [x, 1.6, s * 6.4], turn: [0, s * -90 + x * 9, -32] });
-    m.part(1, 0.2, 4).ball([2.6, 1.5, 1.9], 0xef6a42, { at: [6, 3, s * 5], turn: [0, s * 24, 14] });
-    m.part(0.9, 0, 4).ball(1.2, CREAM, { at: [3.4, 6, s * 1.7] }).ball(0.6, 0x1c1a22, { at: [4.4, 6.4, s * 1.7] });
+    for (const [i, x] of [-2.7, -0.7, 1.3].entries()) m.part(0.42, 0.05, 1.8).rod([x * 0.8, 3.2, s * 4.6], [x * 1.3, 4.3, s * 7.4], 0.72, 0.58, SHELL).rod([x * 1.3, 4.3, s * 7.4], [x * 1.7, 0.4, s * (9.2 - i * 0.3)], 0.58, 0.24, CLAW, 0.2);
+    const big = s > 0 ? 1.35 : 0.95;
+    m.part(0.45, 0.06, 1.8).rod([3, 3.4, s * 4], [5.6, 4.2, s * 5.8], 0.8, 0.85, SHELL).ball([1.7 * big, 1.25 * big, 1.35 * big], CLAW, { at: [7.6, 4.8, s * 5], turn: [0, s * 26, 12], k: 0.3 });
+    // Two fingers that close on each other, the upper one bent like a beak.
+    m.bow(3.3 * big, 1.0 * big, 0.26, 62, CLAW, { at: [8.6, 5.3 + 0.3 * big, s * 4.6], along: [0.8, 0.62, -s * 0.42], up: [-0.45, 0.8, 0], k: 0.35 });
+    m.bow(2.9 * big, 0.72 * big, 0.2, -48, CLAW, { at: [8.7, 4.8 - 0.35 * big, s * 4.6], along: [0.9, -0.12, -s * 0.42], up: [0, 1, 0], k: 0.3 });
+    m.part(0.32, 0.02, 1.2).rod([3.2, 4.6, s * 1.4], [3.9, 6.9, s * 1.7], 0.42, 0.36, SHELL).ball(1.05, CREAM, { at: [4, 7.6, s * 1.75] });
+    m.part(0.2, 0.02, 1).ball([0.3, 0.48, 0.48], DARK, { at: [4.95, 7.7, s * 1.8] });
   }
   return m;
 }
 
+/** A hen with opinions: feathers laid on one by one. */
 function hen(g: number): Model {
-  const m = new Model(g).part(1.1, 0.4, 5).ball([4, 3.4, 3.2], 0xc9713a, { at: [0, 4.4, 0] }).ball([2.6, 2.4, 1.6], 0x7d4327, { at: [-4, 6.6, 0], turn: [0, 0, 40], k: 1 }).ball([2, 2.2, 1.9], 0xd98a4c, { at: [3.6, 8, 0], k: 1 });
-  return m.part(0.9, 0.1, 4).coil(0.9, 0.9, 0.3, 0xf2b632, { at: [6, 8, 0] }).ball([1.4, 1, 0.6], RED, { at: [3.4, 10.4, 0] }).ball(0.5, 0x1c1a22, { at: [4.8, 8.8, 1.4] }).ball(0.5, 0x1c1a22, { at: [4.8, 8.8, -1.4] });
-}
-
-/** Somebody who lives on the island: `who` 0 wears a straw hat, 1 a kerchief. In take 1 an arm goes up. */
-function islander(g: number, who: 0 | 1, take: 0 | 1): Model {
-  const m = new Model(g);
-  const shirt = who ? 0xd2553a : 0x3f86c8;
-  const skin = who ? 0xa86b48 : 0xe9b48a;
-  for (const s of [-1, 1]) m.part(1.3, 0.3, 6).coil(2.4, 1.7, 1.5, 0x4c5a78, { at: [0, 3, s * 1.9], turn: UP }).ball([2.4, 1.1, 1.5], 0x5b3b28, { at: [0.8, 0.8, s * 1.9] });
-  m.part(1.4, 0.4, 7).ball([3.6, 4.6, 4], shirt, { at: [0, 8.4, 0] });
-  m.part(1.3, 0.3, 6).ball([3.7, 3.7, 3.6], skin, { at: [0.3, 15, 0] }).ball([1, 0.9, 1], shade(skin), { at: [4, 14.6, 0], k: 0.5 });
+  const [FEATHER, WING, TAIL, COMB, LEG] = [0xc9713a, 0xa85428, 0x6a3a26, 0xd8402f, 0xe8a63a];
+  const m = new Model(g).part(0.5, 0.16, 2).ball([3.7, 3, 3], FEATHER, { at: [0, 5, 0] }).ball([2.6, 2.7, 2.5], FEATHER, { at: [2, 5.6, 0], k: 1 }).rod([2.6, 6.6, 0], [3.7, 9.2, 0], 1.9, 1.35, 0xd98a4c, 0.8);
+  for (let i = 0; i < 5; i++) m.part(0.42, 0.06, 1.6).bow(1.9, 0.72, 0.4, 50, i % 2 ? TAIL : WING, { at: [-3.9 - Math.abs(i - 2) * 0.1, 7.6, (i - 2) * 0.72], along: [-0.75, 0.85, (i - 2) * 0.16], up: [1, 0.6, 0] });
   for (const s of [-1, 1]) {
-    const lift = take ? (s > 0 ? 58 : -30) : -34;
-    m.part(1.2, 0.2, 5).coil(3, 1.3, 1.1, shirt, { at: [0.6, 10 + lift * 0.03, s * 5.4], turn: [0, s * -78, lift] }).ball(1.4, skin, { at: [1.1, 10 + lift * 0.085, s * 8.2], k: 0.4 });
-    m.part(0.9, 0, 4).ball(0.7, 0x1c1a22, { at: [3.5, 15.9, s * 1.4] });
+    m.part(0.42, 0.06, 1.6);
+    for (let i = 0; i < 3; i++) m.ball([2.2 - i * 0.35, 1.05, 0.55], i % 2 ? FEATHER : WING, { at: [-0.5 - i * 0.75, 5.9 - i * 0.85, s * (2.85 + i * 0.05)], turn: [s * 8, 0, 14], k: 0.05 });
+    m.part(0.36, 0.03, 1.4).rod([0.5, 2.6, s * 1.1], [0.6, 0.5, s * 1.2], 0.42, 0.36, LEG);
+    for (const a of [-0.5, 0, 0.5]) m.rod([0.6, 0.45, s * 1.2], [2, 0.35, s * 1.2 + a * 1.6], 0.36, 0.26, LEG);
+    m.part(0.28, 0.02, 1.2).ball(0.46, CREAM, { at: [4.4, 9.8, s * 0.98] }).ball([0.22, 0.26, 0.2], DARK, { at: [4.6, 9.85, s * 1.36] });
   }
-  if (who) {
-    m.part(1.2, 0.4, 5).ball([3.9, 2.4, 3.8], 0xf2c84a, { at: [-0.3, 17, 0], turn: [0, 0, 8] }).ball([1.6, 1, 1], 0xf2c84a, { at: [-4.4, 16, 0.6], k: 0.8 });
-    return m;
-  }
-  // A hat of straw against the lamp.
-  m.part(1.3, 0.5, 5).slab([5.6, 0.9, 5.6], 5.6, 0.7, THATCH[2], { at: [0, 17.8, 0] }).ball([3.1, 2.2, 3.1], THATCH[0], { at: [0, 19, 0], k: 0.6 });
+  m.part(0.36, 0.04, 1.4).rod([4.8, 9.3, 0], [6.1, 8.9, 0], 0.62, 0.18, LEG).ball([0.36, 0.7, 0.36], COMB, { at: [5, 8.2, 0] });
+  for (const [x, y, r] of [[4.3, 10.7, 0.55], [3.6, 11.1, 0.66], [2.9, 10.7, 0.52]] as const) m.ball([r, r * 1.15, 0.4], COMB, { at: [x, y, 0], k: 0.15 });
   return m;
 }
 
@@ -631,10 +645,6 @@ export const LANDMARKS = {
   goat,
   crab,
   hen,
-  islander0: (g) => islander(g, 0, 0),
-  islander1: (g) => islander(g, 0, 1),
-  islander2: (g) => islander(g, 1, 0),
-  islander3: (g) => islander(g, 1, 1),
   /** One slab of an old floor. */
   flagstone: (g) => new Model(g).part(2.4, 0.9, 9).slab([10.8, 1.8, 10.8], 3, 1.5, 0xffffff),
   /** Stones, tufts and flowers that nobody asked for and every beach has. */

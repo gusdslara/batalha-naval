@@ -296,6 +296,11 @@ impl Op {
         }
     }
 
+    /// Paint laid on with a brush: its edge is a line, not a smear.
+    pub fn is_brush(&self) -> bool {
+        self.sharp && self.mode == Mode::Stain
+    }
+
     /// Never larger than the distance.
     fn at_least(&self, m: V3) -> f32 {
         len(sub(m, self.center)) - self.radius * 1.02
@@ -337,20 +342,58 @@ pub fn field<'a>(ops: impl Iterator<Item = &'a Op>, m: V3, outlines: &Outlines) 
     d
 }
 
+/// Distance to the edge of a stain or a brush stroke, a little unsteady as a hand is.
+pub fn edge(op: &Op, m: V3, outlines: &Outlines, seed: u32, cell: f32) -> f32 {
+    let fine = (cell * 2.0).min(1.0);
+    let (fine, rough) = if op.sharp {
+        (fine * 0.4, 0.3)
+    } else {
+        (fine, 1.5)
+    };
+    let wave = 6.0 * fine;
+    op.distance(m, outlines)
+        + rough * fine * noise3(m[0] / wave, m[1] / wave, m[2] / wave, seed ^ 91)
+}
+
+/// Which brush strokes cover a point: a bit for each of the first 64, in the order they were painted.
+pub fn strokes(brushes: &[&Op], m: V3, outlines: &Outlines, seed: u32, cell: f32) -> u64 {
+    let mut on = 0;
+    for (i, op) in brushes.iter().take(64).enumerate() {
+        if edge(op, m, outlines, seed, cell) < 0.0 {
+            on |= 1 << i;
+        }
+    }
+    on
+}
+
 /// Which clay shows at a surface point: seams between pieces stay crisp. `cell` is the size of the
-/// mesh: on small, fine pieces a cut dyes less around itself and a stain has a finer edge.
+/// mesh: on small, fine pieces a cut dyes less around itself. `painted` says which brush strokes
+/// lie here (see `strokes`): a stroke covers or it does not.
 pub fn color<'a>(
     ops: impl Iterator<Item = &'a Op>,
     m: V3,
     outlines: &Outlines,
     seed: u32,
     cell: f32,
+    painted: u64,
 ) -> V3 {
+    let mut brush = 0;
     let reach = (cell * 1.2).min(0.6);
     let fine = (cell * 2.0).min(1.0);
     let mut nearest = 1.0e3_f32;
     let mut out = [1.0, 1.0, 1.0];
     for op in ops {
+        if op.is_brush() {
+            let on = brush < 64 && painted >> brush & 1 == 1;
+            brush += 1;
+            if on {
+                let t = op.k.clamp(0.0, 1.0);
+                for i in 0..3 {
+                    out[i] += (op.color[i] - out[i]) * t;
+                }
+            }
+            continue;
+        }
         let s = op.distance(m, outlines);
         match op.mode {
             Mode::Add => {
@@ -365,14 +408,7 @@ pub fn color<'a>(
                 }
             }
             Mode::Stain => {
-                let (fine, rough) = if op.sharp {
-                    (fine * 0.4, 0.3)
-                } else {
-                    (fine, 1.5)
-                };
-                let wave = 6.0 * fine;
-                let ragged =
-                    s + rough * fine * noise3(m[0] / wave, m[1] / wave, m[2] / wave, seed ^ 91);
+                let ragged = edge(op, m, outlines, seed, cell);
                 let t = (0.5 - ragged / (2.0 * fine)).clamp(0.0, 1.0) * op.k.clamp(0.0, 1.0);
                 for i in 0..3 {
                     out[i] += (op.color[i] - out[i]) * t;

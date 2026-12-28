@@ -293,10 +293,10 @@ const bruteArm: Piece = (g) => {
     m.bow(0.5, 0.08, 0.08, 150, ink, { at: [x, y - 0.42, z], along: [1, 0, 0], up: [0, 1, 0], k: 1 }).ball(0.14, ink, { at: [x, y + 0.66, z], k: 1 });
   });
   clay(m, 0.17, 0.02, 1);
-  m.rod([0, -long + 0.85, 0], [0, -long + 0.2, 0], 1.14, 1.08, LEATHER);
+  m.rod([0, -long + 0.85, 0], [0, -long + 0.2, 0], 1.27, 1.22, LEATHER);
   if (close(g)) {
     trim(m);
-    for (let i = 0; i < 6; i++) m.ball(0.14, STEEL, { at: [Math.cos(i * 1.05) * 1.14, -long + 0.52, Math.sin(i * 1.05) * 1.14] });
+    for (let i = 0; i < 6; i++) m.ball(0.14, STEEL, { at: [Math.cos(i * 1.05) * 1.27, -long + 0.52, Math.sin(i * 1.05) * 1.27] });
   }
   return m;
 };
@@ -889,17 +889,28 @@ const jaw: Piece = (g) => {
   return m;
 };
 
-/** What is left of somebody's best hat, worn fore and aft. */
+/** What is left of somebody's best hat: a tall crown with a dent, a wide brim that hangs at the sides and is pinned up in front with a bone. Something has been eating it. */
 const skeletonHat: Piece = (g) => {
   const m = new Model(g);
-  clay(m, CELL.cloth, 0.08, 1.2);
-  m.group([0, 0, 0], [-7, 0, 4], () => {
-    m.ball([1.6, 1.05, 1.5], FADED, { at: [0, 0.7, 0] });
-    m.box([2.5, 0.25, 1.0], 0.23, FADED, { at: [0, 0.45, 0], sag: [0, 1.0], k: 0.3 });
-    for (const s of [-1, 1]) m.box([2.9, 0.72, close(g) ? 0.26 : 0.4], close(g) ? 0.25 : 0.38, FADED, { at: [0, 1.3, s * 1.22], turn: [s * -10, 0, 0], sag: [0, 1.5], k: 0.3 });
+  const thin = close(g) ? 0.26 : 0.36;
+  m.group([0, -0.05, 0], [-6, 0, -4], () => {
+    clay(m, 0.22, 0.05, 1.6);
+    m.ball([2.35, thin, 2.0], FADED, { at: [-0.35, 0.3, 0] });
+    // The brim hangs down on both sides and over the neck.
+    for (const s of [-1, 1]) m.ball([1.95, thin, 1.35], FADED, { at: [-0.2, 0.0, s * 1.95], turn: [s * 24, 0, 0], k: 0.35 });
+    m.taper([1.5, 1.05, 1.42], 0.65, [0.74, 0.76], FADED, { at: [-0.05, 1.2, 0], k: 0.3 });
     m.carve(() => {
-      m.ball([0.6, 0.7, 0.7], FADED, { at: [1.9, 1.5, 1.3] }).ball([0.5, 0.6, 0.6], FADED, { at: [-1.2, 1.9, -1.3] }).ball([0.42, 0.5, 0.6], FADED, { at: [-2.7, 0.3, 1.2] }).ball([0.3, 0.32, 0.6], FADED, { at: [0.8, 1.2, -1.25] });
+      m.ball([1.05, 0.5, 0.42], FADED, { at: [-0.05, 2.42, 0], k: 0.3 });
+      // Bites, each as clean as a thumb.
+      m.ball([0.55, 0.8, 0.5], FADED, { at: [-1.35, -0.6, 2.95], k: 0.08 }).ball([0.5, 0.8, 0.45], FADED, { at: [0.75, -0.6, -3.05], k: 0.08 }).ball([0.36, 0.5, 0.36], FADED, { at: [-1.2, 1.7, -0.85], k: 0.06 });
     });
+    // The front of the brim, turned up against the crown.
+    clay(m, 0.2, 0.04, 1.4);
+    m.box([thin * 0.9, 0.85, 1.25], thin * 0.85, FADED, { at: [1.62, 1.0, 0], turn: [0, 0, 6], sag: [0.35, 0] });
+    clay(m, 0.17, 0.03, 1);
+    m.loop(1.45, 1.38, 1.3, 0.2, SHROUD, { at: [-0.05, 0.62, 0] });
+    clay(m, 0.13, 0.02, 0.8);
+    bone(m, [1.98, 0.75, -0.62], [1.92, 1.25, 0.62], 0.14, 1.9);
   });
   return m;
 };

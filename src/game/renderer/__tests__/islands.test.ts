@@ -154,7 +154,8 @@ describe('things on islands', () => {
   });
 
   test('everything an island may carry can be drawn', () => {
-    const elsewhere: ThingType[] = ['tower', 'cone', 'powder'];
+    // An islander is a puppet: folk.test.ts.
+    const elsewhere: ThingType[] = ['tower', 'cone', 'powder', 'islander'];
     for (const type of Object.keys(THINGS) as ThingType[]) {
       if (elsewhere.includes(type)) continue;
       for (const name of STAGES[type as keyof typeof STAGES]) if (name) expect(name in LANDMARKS || name in SMALL).toBe(true);

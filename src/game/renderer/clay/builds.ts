@@ -1,5 +1,9 @@
 import type { PirateKind } from '../../simulation/crew/types';
 
+/** Those who live on the islands: only the picture knows them, the rules do not. */
+export type FolkKind = 'fisher' | 'granny' | 'lass' | 'joiner';
+export type PuppetKind = PirateKind | FolkKind;
+
 /**
  * The measures of the cast, in one place: the armature reads them to find the joints, the sculptor to
  * roll every limb to its length, the animator for the walk. One pirate is about ten units tall; x is
@@ -65,7 +69,7 @@ export interface Build {
   bones?: boolean;
 }
 
-export const BUILDS: Record<PirateKind, Build> = {
+export const BUILDS: Record<PuppetKind, Build> = {
   captain: {
     brow: 0x2b2024, browSize: 2.3, browLift: 0.1, lid: 0.45,
     hip: 3.5, hipWide: 1.05, thigh: 2, shin: 1.9, torso: 4, shoulder: [0, 3.35, 2.05], upper: 1.95, fore: 1.85, armThick: 0.72, legThick: 0.74, hand: 1.05, boot: 1.1, head: 1,
@@ -123,6 +127,31 @@ export const BUILDS: Record<PirateKind, Build> = {
     eye: [1.35, 2.15, 0.7, 0.3], mouth: [1.4, 0.75, 0.9], hat: [0, 3.35, 0], skin: 0xece4cc, sleeve: 0xece4cc, trouser: 0xece4cc, shoe: 0xece4cc, hunch: 0.12,
     gait: { bob: 0.5, sway: 0.1, swing: 0.9, width: 1, cadence: 1.05, lean: 0.02, lift: 1.9 },
     bones: true,
+  },
+  /* ---- the islanders (folk.ts) */
+  fisher: {
+    brow: 0xe9e4d6, browSize: 2.3, browLift: 0.05, lid: 0.6,
+    hip: 4.0, hipWide: 0.78, thigh: 2.2, shin: 2.1, torso: 3.5, shoulder: [0, 2.95, 1.62], upper: 2.1, fore: 2.0, armThick: 0.5, legThick: 0.58, hand: 1, boot: 1, head: 0.95,
+    eye: [1.36, 2.42, 0.6, 0.38], mouth: [1.42, 1.12, 0.72], hat: [0, 3.35, 0], skin: 0x9c6440, sleeve: 0x9c6440, trouser: 0xd8c49a, shoe: 0x9c6440, hunch: 0.14,
+    gait: { bob: 0.45, sway: 0.06, swing: 0.5, width: 0.85, cadence: 0.95, lean: 0.05, lift: 1.4 },
+  },
+  granny: {
+    brow: 0xd9d4ca, browSize: 1.9, browLift: 0.3, lid: 0.5,
+    hip: 2.5, hipWide: 0.75, thigh: 1.3, shin: 1.25, torso: 3.5, shoulder: [0.05, 2.75, 1.72], upper: 1.6, fore: 1.55, armThick: 0.6, legThick: 0.58, hand: 0.95, boot: 0.9, head: 1.02,
+    eye: [1.5, 2.1, 0.62, 0.38], mouth: [1.65, 0.92, 0.72], hat: [0, 3.1, 0], skin: 0xc98a66, sleeve: 0xf3e6cf, trouser: 0xf3e6cf, shoe: 0x4a3028, hunch: 0.24,
+    gait: { bob: 0.3, sway: 0.2, swing: 0.3, width: 0.85, cadence: 1.5, lean: 0.06, lift: 0.6 },
+  },
+  lass: {
+    brow: 0x2a1f1e, browSize: 1.15, browLift: 0.3, lid: 0.12,
+    hip: 2.2, hipWide: 0.55, thigh: 1.25, shin: 1.25, torso: 2.35, shoulder: [0, 1.95, 1.12], upper: 1.25, fore: 1.2, armThick: 0.4, legThick: 0.44, hand: 0.78, boot: 0.82, head: 1.12,
+    eye: [1.5, 2.12, 0.74, 0.52], mouth: [1.6, 0.9, 0.7], hat: [0, 3.1, 0], skin: 0x8a5638, sleeve: 0x8a5638, trouser: 0x8a5638, shoe: 0x6a4028, hunch: 0,
+    gait: { bob: 0.7, sway: 0.08, swing: 0.8, width: 0.6, cadence: 1.35, lean: 0.06, lift: 1.3 },
+  },
+  joiner: {
+    brow: 0x7a3a20, browSize: 1.9, browLift: 0.08, lid: 0.4,
+    hip: 3.4, hipWide: 1.0, thigh: 1.9, shin: 1.8, torso: 3.75, shoulder: [0, 3.15, 1.98], upper: 1.9, fore: 1.85, armThick: 0.7, legThick: 0.72, hand: 1.08, boot: 1.1, head: 0.98,
+    eye: [1.48, 2.15, 0.66, 0.4], mouth: [1.62, 0.92, 0.8], hat: [0, 3.05, 0], skin: 0xe9b48a, sleeve: 0xf3ecd8, trouser: 0x3a6ea8, shoe: 0x4a3226, hunch: 0.04,
+    gait: { bob: 0.32, sway: 0.08, swing: 0.5, width: 1.1, cadence: 1, lean: 0.03, lift: 1.3 },
   },
 };
 

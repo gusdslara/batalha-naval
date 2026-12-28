@@ -226,8 +226,8 @@ src/
       crew/       The adventure: actors, deck plans, posts, mates, holes and water
     renderer/     Three.js: host, BattleRenderer and what it conducts (fleet, scenery, compass…), camera
       clay/       Studio (lamp, camera, sea), film stage, materials, models and the kit that holds them
-                  (builds.ts, sculpt.ts, cast.ts, pirates.ts: the measures, the bench and the eight puppets)
-                  (puppet.ts and crewView.ts beside it: the armature, the animator and the deck camera)
+                  (builds.ts, sculpt.ts, cast.ts, folk.ts, pirates.ts: the measures, the bench, the eight pirates and the islanders)
+                  (puppet.ts, crewView.ts and folk.ts beside it: the armature, the animators and the deck camera)
     assets/       Models the clay of a match, with progress and retry
     input/        Keyboard, mouse, gamepad and direction stick → InputState
     audio/        Web Audio engine (WAVs, buses, loops)

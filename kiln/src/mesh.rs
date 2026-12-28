@@ -1,6 +1,8 @@
 //! Surface nets: one vertex per cell the surface crosses, pulled onto the clay, with baked contact shade.
 
-use crate::shape::{Mode, Op, Outlines, PART, V3, color, field, len, lumps};
+use std::collections::HashMap;
+
+use crate::shape::{Mode, Op, Outlines, PART, V3, color, edge, field, len, lumps, strokes};
 
 #[derive(Default)]
 pub struct Mesh {
@@ -55,6 +57,7 @@ fn add_part(
     let floor = frame.floor;
     let [mut cell, depth, spacing] = [params[0], params[1], params[2]];
     let own: Vec<&Op> = all.iter().filter(|op| op.part == part).collect();
+    let brushes: Vec<&Op> = own.iter().copied().filter(|op| op.is_brush()).collect();
     let mut lo = [f32::MAX; 3];
     let mut hi = [f32::MIN; 3];
     for op in own.iter().filter(|op| op.mode == Mode::Add) {
@@ -212,7 +215,7 @@ fn add_part(
                     shut += weight * (1.0 - field(all.iter(), q, outlines) / step).clamp(0.0, 1.0);
                     total += weight;
                 }
-                let tint = color(own.iter().copied(), p, outlines, seed, cell);
+                let tint = color(own.iter().copied(), p, outlines, seed, cell, 0);
                 vertex[id(i, j, k)] = first + buried.len() as u32;
                 buried.push(
                     field(all.iter().filter(|op| op.part != part), p, outlines) < -BURIED * cell,
@@ -230,6 +233,7 @@ fn add_part(
     }
 
     let hidden = |v: u32| buried[(v - first) as usize];
+    let laid = mesh.index.len();
     for k in 0..n[2] - 1 {
         for j in 0..n[1] - 1 {
             for i in 0..n[0] - 1 {
@@ -267,4 +271,200 @@ fn add_part(
             }
         }
     }
+
+    if !brushes.is_empty() {
+        let flat = mesh.index.split_off(laid);
+        let brush = Brush {
+            own: &own,
+            strokes: &brushes,
+            outlines,
+            seed,
+            cell,
+        };
+        brush.paint(mesh, flat.as_chunks::<3>().0.to_vec());
+    }
+}
+
+/// Paint is laid on after the clay is shaped. The mesh is cut where the edge of a stroke runs, so a
+/// stripe ends in a line however wide the cells are, and a corner on that line is there once for
+/// each side, in the colour of that side.
+struct Brush<'a> {
+    own: &'a [&'a Op],
+    strokes: &'a [&'a Op],
+    outlines: &'a Outlines,
+    seed: u32,
+    cell: f32,
+}
+
+impl Brush<'_> {
+    fn paint(&self, mesh: &mut Mesh, mut faces: Vec<[u32; 3]>) {
+        // A thin stroke can slip between two corners without either knowing: there the mesh is made finer.
+        for _ in 0..3 {
+            let before = faces.len();
+            faces = self.refine(mesh, faces);
+            if faces.len() == before {
+                break;
+            }
+        }
+        for op in self.strokes.iter().take(64) {
+            faces = self.cut(mesh, faces, op);
+        }
+        let mut coats: HashMap<(u32, u64), u32> = HashMap::new();
+        let bare = mesh.position.len() / 3;
+        for face in faces {
+            let [a, b, c] = face.map(|v| spot(mesh, v));
+            let middle = [0, 1, 2].map(|i| (a[i] + b[i] + c[i]) / 3.0);
+            let on = strokes(self.strokes, middle, self.outlines, self.seed, self.cell);
+            for v in face {
+                if on == 0 {
+                    mesh.index.push(v);
+                    continue;
+                }
+                let coat = *coats.entry((v, on)).or_insert_with(|| {
+                    debug_assert!((v as usize) < bare);
+                    let p = spot(mesh, v);
+                    let tint = color(
+                        self.own.iter().copied(),
+                        p,
+                        self.outlines,
+                        self.seed,
+                        self.cell,
+                        on,
+                    );
+                    copy(mesh, v, v, 0.0);
+                    let last = mesh.color.len() - 4;
+                    mesh.color[last..last + 3].copy_from_slice(&tint);
+                    (mesh.position.len() / 3 - 1) as u32
+                });
+                mesh.index.push(coat);
+            }
+        }
+    }
+
+    fn far(&self, op: &Op, p: V3) -> f32 {
+        edge(op, p, self.outlines, self.seed, self.cell)
+    }
+
+    /// Halves every edge that a stroke crosses more than once. Whether an edge is halved depends on the
+    /// edge alone, so the two faces that share it agree.
+    fn refine(&self, mesh: &mut Mesh, faces: Vec<[u32; 3]>) -> Vec<[u32; 3]> {
+        let mut halves: HashMap<(u32, u32), Option<u32>> = HashMap::new();
+        let mut out = Vec::with_capacity(faces.len());
+        for [a, b, c] in faces {
+            let mut half = |mesh: &mut Mesh, u: u32, v: u32| {
+                *halves.entry((u.min(v), u.max(v))).or_insert_with(|| {
+                    let (p, q) = (spot(mesh, u.min(v)), spot(mesh, u.max(v)));
+                    let long = len([p[0] - q[0], p[1] - q[1], p[2] - q[2]]);
+                    let crossed = |op: &&Op| {
+                        let on = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t| {
+                            let at = [0, 1, 2].map(|i| p[i] + (q[i] - p[i]) * t);
+                            self.far(op, at) < 0.0
+                        });
+                        on.windows(2).filter(|w| w[0] != w[1]).count() > 1
+                    };
+                    if long < self.cell * 0.15 || !self.strokes.iter().any(crossed) {
+                        return None;
+                    }
+                    copy(mesh, u.min(v), u.max(v), 0.5);
+                    Some((mesh.position.len() / 3 - 1) as u32)
+                })
+            };
+            let ring = [
+                (a, half(mesh, a, b)),
+                (b, half(mesh, b, c)),
+                (c, half(mesh, c, a)),
+            ];
+            match ring.map(|(_, h)| h) {
+                [None, None, None] => out.push([a, b, c]),
+                [Some(x), Some(y), Some(z)] => {
+                    out.extend([[a, x, z], [x, b, y], [z, y, c], [x, y, z]])
+                }
+                _ => {
+                    let walk: Vec<u32> = ring
+                        .iter()
+                        .flat_map(|&(v, h)| [Some(v), h])
+                        .flatten()
+                        .collect();
+                    // From a corner in the middle of a halved edge the rest is seen whole.
+                    let from = walk
+                        .iter()
+                        .position(|v| ![a, b, c].contains(v))
+                        .unwrap_or(0);
+                    let at = |i: usize| walk[(from + i) % walk.len()];
+                    for i in 1..walk.len() - 1 {
+                        out.push([at(0), at(i), at(i + 1)]);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Cuts the faces along the edge of one stroke.
+    fn cut(&self, mesh: &mut Mesh, faces: Vec<[u32; 3]>, op: &Op) -> Vec<[u32; 3]> {
+        let mut reach: HashMap<u32, f32> = HashMap::new();
+        let mut seams: HashMap<(u32, u32), u32> = HashMap::new();
+        let mut out = Vec::with_capacity(faces.len());
+        for face in faces {
+            let d = face.map(|v| {
+                *reach.entry(v).or_insert_with(|| {
+                    let d = self.far(op, spot(mesh, v));
+                    // A corner as good as on the line counts as on it: no slivers.
+                    if d.abs() < self.cell * 0.04 { 0.0 } else { d }
+                })
+            });
+            let inside = d.iter().any(|&d| d < 0.0);
+            let outside = d.iter().any(|&d| d > 0.0);
+            if !inside || !outside {
+                out.push(face);
+                continue;
+            }
+            let (mut within, mut beyond) = (Vec::with_capacity(4), Vec::with_capacity(4));
+            for i in 0..3 {
+                let j = (i + 1) % 3;
+                if d[i] <= 0.0 {
+                    within.push(face[i]);
+                }
+                if d[i] >= 0.0 {
+                    beyond.push(face[i]);
+                }
+                if d[i] * d[j] < 0.0 {
+                    let (u, v) = (face[i].min(face[j]), face[i].max(face[j]));
+                    let seam = *seams.entry((u, v)).or_insert_with(|| {
+                        let (p, q) = (reach[&u], reach[&v]);
+                        copy(mesh, u, v, p / (p - q));
+                        (mesh.position.len() / 3 - 1) as u32
+                    });
+                    within.push(seam);
+                    beyond.push(seam);
+                }
+            }
+            for side in [within, beyond] {
+                for i in 1..side.len().max(2) - 1 {
+                    out.push([side[0], side[i], side[i + 1]]);
+                }
+            }
+        }
+        out
+    }
+}
+
+fn spot(mesh: &Mesh, v: u32) -> V3 {
+    let i = v as usize * 3;
+    [mesh.position[i], mesh.position[i + 1], mesh.position[i + 2]]
+}
+
+/// A new corner on the way from `u` to `v`.
+fn copy(mesh: &mut Mesh, u: u32, v: u32, t: f32) {
+    let (u, v) = (u as usize, v as usize);
+    let between = |list: &[f32], size: usize, i: usize| {
+        list[u * size + i] + (list[v * size + i] - list[u * size + i]) * t
+    };
+    let p = [0, 1, 2].map(|i| between(&mesh.position, 3, i));
+    let n = [0, 1, 2].map(|i| between(&mesh.normal, 3, i));
+    let c = [0, 1, 2, 3].map(|i| between(&mesh.color, 4, i));
+    let l = len(n).max(1.0e-6);
+    mesh.position.extend_from_slice(&p);
+    mesh.normal.extend_from_slice(&n.map(|n| n / l));
+    mesh.color.extend_from_slice(&c);
 }

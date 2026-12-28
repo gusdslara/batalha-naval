@@ -54,7 +54,7 @@ function step(b: Build, run: number, phase: number, held: number, offset: number
   return [half * (2 * ease(w) - 1), Math.sin(Math.PI * w) * lift, 0, 0.75 * (1 - w * 1.5)];
 }
 
-function walking(b: Build, run: number, phase: number, held: number): Pose {
+export function walking(b: Build, run: number, phase: number, held: number): Pose {
   const g = b.gait;
   const a = held * TAU;
   const swing = g.swing * (0.34 + 0.2 * run);
@@ -330,6 +330,9 @@ interface Glide {
 const GLIDE = 0.42;
 /** How many puppets are shown as their finely modelled copy: the ones nearest the lens. */
 const NEAR_PUPPETS = 2;
+/** And how many more keep their fine face on a lighter body, as long as the lens is this near (units). */
+const NEAR_FACES = 4;
+const FACE_REACH = 80;
 /** The ways of being somewhere that begin or end with a pirate set down in another place (a seat in the canoe, a post, a rope). */
 const SET_DOWN: ReadonlySet<Actor['mode']> = new Set(['row', 'cross', 'post', 'climb']);
 /** True when a pirate has just changed deck, or begun or ended one of those: whatever its place did then, however little, is a cut. */
@@ -1042,8 +1045,9 @@ zoom = 1;
         if (chest.dug > 0.15) kit.figure('chest')?.put({ x: chest.x, y: chest.height - 2.6 * (1 - chest.dug), z: chest.y, q: mul(yaw(chest.id * 1.3), roll(0.25 * (1 - chest.dug))), hand: chest.id, boil: 0.2 });
       } else kit.figure('chest')?.put({ x: chest.x, y: chest.height, z: chest.y, turn: chest.id * 1.3, hand: chest.id, boil: 0.2, glow: still ? 0 : 0.06 + Math.sin(beat * 0.5) * 0.04 });
     }
-    // The two the lens is nearest to are the finely modelled copies; the rest of the deck gets the lighter ones.
-    const nearest = this.low < 0.5 ? [] : crew.actors
+    // The two the lens is nearest to are the finely modelled copies; the rest of the deck gets the lighter ones,
+    // and whoever is near enough to be looked in the face keeps a fine one.
+    const byDistance = this.low < 0.5 ? [] : crew.actors
       .filter((a) => a.mode !== 'away')
       .map((a) => {
         const ship = a.ship ? shipOf(world, a.ship) : null;
@@ -1051,9 +1055,9 @@ zoom = 1;
         const spot = frame ? place(frame, CrewView.spot(a, alpha).at) : null;
         return { id: a.id, far: spot ? Math.hypot(spot[0] - this.eye[0], spot[1] - this.eye[1], spot[2] - this.eye[2]) - (a.id === crew.seat ? 1e3 : 0) : Infinity };
       })
-      .sort((x, y) => x.far - y.far)
-      .slice(0, NEAR_PUPPETS)
-      .map((x) => x.id);
+      .sort((x, y) => x.far - y.far);
+    const nearest = byDistance.slice(0, NEAR_PUPPETS).map((x) => x.id);
+    const faces = byDistance.slice(NEAR_PUPPETS, NEAR_PUPPETS + NEAR_FACES).filter((x) => x.far < FACE_REACH).map((x) => x.id);
     for (const a of crew.actors) {
       const act = this.acts.get(a.id);
       if (act && a.mode === 'away') act.last = null;
@@ -1075,7 +1079,7 @@ zoom = 1;
       const b = BUILDS[a.kind];
       let { at, face } = CrewView.spot(a, alpha);
       let pose = act.shown;
-      const extras: Extras = { far, coarse: !nearest.includes(a.id), foe: a.team !== 0, fists: act.clip === 'rope' || act.clip === 'swing' || act.clip === 'climb', hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
+      const extras: Extras = { far, coarse: !nearest.includes(a.id), face: faces.includes(a.id), foe: a.team !== 0, fists: act.clip === 'rope' || act.clip === 'swing' || act.clip === 'climb', hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
       const arm = (b.upper + b.fore) * 0.86;
       if (a.mode === 'swim') at = [at[0], SWIM_LEVEL + (still ? 0 : Math.sin(act.beats * 0.7) * 0.25), at[2]];
       if (act.clip === 'walk') {

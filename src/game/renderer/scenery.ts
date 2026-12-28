@@ -9,7 +9,9 @@ import { strewnOver, touches, type Strewn } from './clay/islands';
 import { FORT_TOP } from './clay/models';
 import type { Pieces } from './clay/Pieces';
 import type { Feedback } from './feedback';
+import { drawJoiner, joinerAt } from './folk';
 import { CLAY } from './palette';
+import { yaw } from './puppet';
 import { drawBar, jitter, type Table } from './table';
 import { drawThing, smokeOf, type Shock } from './things';
 
@@ -25,6 +27,9 @@ const TOWER = 1.2;
 /** The mountain is modelled a little lower than it stands. */
 const CONE = { size: 1.02, rise: 1.14 } as const;
 const HARBOUR_FLOATS = 10;
+/** The planks of a pier over the water, and where its carpenters stand on them: along it, across it, and the way they look. */
+const PIER_TOP = 11.6;
+const JOINERS = [[15, 4.5, 0.5, 'joiner'], [41, -5.5, -2.9, 'fisher'], [44, 6.5, 0.2, 'joiner']] as const;
 
 interface Place {
   island: IslandConfig;
@@ -251,12 +256,8 @@ export class Scenery {
     // The sign of the harbour lies on the water while there is still timber to give.
     if (open) kit.piece('anchor')?.put({ x: at.x, y: 3, z: at.y, size: 2.3, tint: active ? 0xa9f07c : 0xffffff, glow: active ? 0.35 : 0.1, boil: 0.25 });
     const [c, s] = [Math.cos(quay.angle), Math.sin(quay.angle)];
-    for (let i = 0; i < 3; i++) {
-      // Carpenters: they stroll, and run and hammer while a ship is being mended.
-      const pace = still ? 0 : active ? beat : Math.floor(beat / 5);
-      const along = 14 + ((pace * 4 + i * 17) % 44);
-      kit.piece('sailor')?.put({ x: quay.x + c * along - s * (i - 1) * 7, y: 12 + (active && (beat + i) % 2 ? 4 : 0), z: quay.y + s * along + c * (i - 1) * 7, turn: quay.angle + (i % 2 ? 0 : Math.PI), size: 1.05, hand: i });
-    }
+    // Carpenters: they wait for work, and hammer while a ship is being mended.
+    JOINERS.forEach(([along, across, turn, kind], i) => drawJoiner(table, joinerAt(quay.x + c * along - s * across, PIER_TOP, quay.y + s * along + c * across, yaw(quay.angle + turn)), active, index * 3 + i, kind));
     this.flag(table, quay.x - c * 8 - s * 18, 8, quay.y - s * 8 + c * 18, open ? 0x3d8fd8 : 0x8a8f96, 1.3, index);
   }
 

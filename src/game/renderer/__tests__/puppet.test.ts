@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import type { PirateKind } from '../../simulation/crew/types';
-import { ANKLE, BUILDS, GIVE, PALM } from '../clay/builds';
+import { ANKLE, BUILDS, GIVE, PALM, type PuppetKind } from '../clay/builds';
 import type { ClayKit } from '../clay/ClayKit';
 import { bends, FIGURES, hasCoarse, type FigureName } from '../clay/pirates';
 import { add, bentAt, drawPuppet, REST, rotate, scale, skeletonOf, sub, type Extras, type Pose, type V3 } from '../puppet';
 
-const KINDS = Object.keys(BUILDS) as PirateKind[];
+const KINDS = Object.keys(BUILDS) as PuppetKind[];
 const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Poses at the ends of what the animator asks for: folded right up, stretched right out, upside down. */
@@ -141,6 +140,25 @@ describe('the armature of a puppet', () => {
           }
         }
       }
+    }
+  });
+
+  test('a puppet near enough to be looked in the face keeps a fine one on a lighter body', () => {
+    const face = /^(head_|eye$|lid$|brow$|jaw$)/;
+    const drawn = (kind: PuppetKind, extras: Extras, baked = true) => {
+      const asked: Array<{ name: string; coarse: boolean }> = [];
+      const shelf = (coarse: boolean) => (name: FigureName) => (coarse || baked ? { put: () => asked.push({ name, coarse }) } : null);
+      drawPuppet({ figure: shelf(false), farFigure: shelf(true) } as unknown as ClayKit, kind, { p: [0, 0, 0], q: [0, 0, 0, 1], s: 1 }, { ...REST, mouth: 2 }, extras);
+      return asked;
+    };
+    for (const kind of KINDS) {
+      const pieces = drawn(kind, { coarse: true, face: true });
+      // A skeleton has one face for everything.
+      const face2 = `head_${kind}${kind === 'skeleton' ? 0 : 2}`;
+      expect(pieces.some((p) => p.name === face2 && !p.coarse), `the open mouth of ${kind}`).toBe(true);
+      for (const p of pieces) if (hasCoarse(p.name as FigureName)) expect(p.coarse, p.name).toBe(!face.test(p.name));
+      // While the fine copy is still in the kiln the lighter one stands in: nobody is without a head.
+      expect(drawn(kind, {}, false).map((p) => p.name)).toContain(`head_${kind}0`);
     }
   });
 
