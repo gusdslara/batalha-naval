@@ -1,18 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, type Component } from 'svelte';
   import { appState } from '../../app/appState.svelte';
   import { i18n, fmt } from '../../i18n/index.svelte';
-  import { loadGameAssets } from '../../game/assets/loadGameAssets';
   import { audio, GAME_SOUNDS } from '../../game/audio/AudioEngine';
   import Button from '../../ui/Button.svelte';
   import Letters from '../../ui/Letters.svelte';
   import { molded } from '../../ui/clay/mold';
   import MenuBackdrop from '../menu/MenuBackdrop.svelte';
   import { clayReady } from '../../ui/clay/skins';
-  import Battle from './Battle.svelte';
   import styles from './GameScreen.module.css';
 
-  type LoadState = { status: 'loading'; progress: number } | { status: 'error'; message: string } | { status: 'ready'; match: number };
+  type LoadState = { status: 'loading'; progress: number } | { status: 'error'; message: string } | { status: 'ready'; match: number; Battle: Component };
 
   let loadState = $state.raw<LoadState>({ status: 'loading', progress: 0 });
   let attempt = $state(0);
@@ -24,13 +22,14 @@
     let active = true;
     loadState = { status: 'loading', progress: 0 };
     audio.preload(GAME_SOUNDS);
-    const models = loadGameAssets((progress) => {
+    // The match and its renderer are files of their own, so the menu opens without them.
+    const models = import('../../game/assets/loadGameAssets').then(({ loadGameAssets }) => loadGameAssets((progress) => {
       if (active) loadState = { status: 'loading', progress };
-    });
+    }));
     // clayReady never rejects: a skin that fails falls back to its flat colour.
-    Promise.all([models, clayReady()])
-      .then(() => {
-        if (active) loadState = { status: 'ready', match };
+    Promise.all([import('./Battle.svelte'), models, clayReady()])
+      .then(([{ default: Battle }]) => {
+        if (active) loadState = { status: 'ready', match, Battle };
       })
       .catch((error: unknown) => {
         console.warn('Asset loading failed', error);
@@ -49,7 +48,7 @@
 </script>
 
 {#if loadState.status === 'ready' && loadState.match === appState.matchNonce}
-  <Battle />
+  <loadState.Battle />
 {:else}
   <!-- The same sea as in the menu goes on behind the board. -->
   <MenuBackdrop />

@@ -11,7 +11,6 @@
   import LanguageSwitcher from '../../ui/LanguageSwitcher.svelte';
   import ControlsGuide from './ControlsGuide.svelte';
   import LeaderboardPanel, { type LeaderboardTab } from '../leaderboard/LeaderboardPanel.svelte';
-  import NetworkLab from '../network-lab/NetworkLab.svelte';
   import { outbox, outboxStore } from '../records/outbox';
   import { focusHeading } from '../../ui/focusHeading';
   import { formatDuration } from '../../ui/format';
@@ -122,6 +121,9 @@
     <LeaderboardPanel {tab} onTabChange={(next) => (tab = next)} onClose={closeLog} />
   {/if}
   {#if labOpen}
-    <NetworkLab onClose={() => (labOpen = false)} />
+    <!-- It brings the whole mock backend along: the menu opens without it. -->
+    {#await import('../network-lab/NetworkLab.svelte') then { default: NetworkLab }}
+      <NetworkLab onClose={() => (labOpen = false)} />
+    {/await}
   {/if}
 </div>

@@ -1,12 +1,18 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { offline } from './vite-offline';
+import { splashFirst } from './vite-splash';
 
 export default defineConfig({
   base: './',
   // MSW is the backend and only one worker can own the page, so sw.js loads MSW's inside it.
   plugins: [
     svelte(),
+    splashFirst([
+      { file: /kiln-[^/]+\.wasm$/, as: 'fetch' },
+      { file: /fredoka-latin-700-normal-[^/]+\.woff2$/, as: 'font' },
+      { file: /fredoka-latin-500-normal-[^/]+\.woff2$/, as: 'font' },
+    ]),
     offline({
       name: 'batalha-naval',
       bypass: /\/api\//,

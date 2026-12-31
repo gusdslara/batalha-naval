@@ -57,7 +57,7 @@ function watchPace(app: ClayApp) {
  * Puts a scene on the table inside `host`. Safe when torn down while the studio is still opening:
  * then setup never runs. The canvas joins the page only with its first picture on it.
  */
-export function mountClay(host: HTMLElement, setup: ClaySetup, onError?: (error: unknown) => void): () => void {
+export function mountClay(host: HTMLElement, setup: ClaySetup, onError?: (error: unknown) => void, onShown?: () => void): () => void {
   let disposed = false;
   let scene: ReturnType<ClaySetup>;
   let ticker: Ticker | null = null;
@@ -102,6 +102,7 @@ export function mountClay(host: HTMLElement, setup: ClaySetup, onError?: (error:
       app.render();
       canvas = studio.canvas;
       host.appendChild(canvas);
+      onShown?.();
       observer = new ResizeObserver(fit);
       observer.observe(host);
       if (!TEST_MODE) app.ticker.add(watchPace(app));

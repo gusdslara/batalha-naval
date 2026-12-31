@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "e2e", "scripts", "vite.config.ts", "vite-offline.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "scripts", "vite.config.ts", "vite-offline.ts", "vite-splash.ts", "playwright.config.ts"]
 }

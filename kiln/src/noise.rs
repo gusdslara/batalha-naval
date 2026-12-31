@@ -49,6 +49,47 @@ pub fn tiled2(x: f32, y: f32, px: i32, py: i32, seed: u32) -> f32 {
     lerp(lerp(at(0, 0), at(1, 0), u), lerp(at(0, 1), at(1, 1), u), v)
 }
 
+/// `tiled2` for a whole picture: every corner of the lattice is hashed once instead of once per pixel.
+pub struct Lattice {
+    corners: Vec<f32>,
+    px: usize,
+    py: usize,
+}
+impl Lattice {
+    pub fn new(px: usize, py: usize, seed: u32) -> Self {
+        let corners = (0..px * py)
+            .map(|i| hash((i % px) as i32, (i / px) as i32, 7, seed))
+            .collect();
+        Self { corners, px, py }
+    }
+
+    /// Cell, the one after it and the way between them, for a place along one side.
+    fn step(at: f32, cells: usize) -> (usize, usize, f32) {
+        let floor = at.floor();
+        let i = (floor as i32).rem_euclid(cells as i32) as usize;
+        (i, if i + 1 == cells { 0 } else { i + 1 }, fade(at - floor))
+    }
+    pub fn column(&self, x: f32) -> (usize, usize, f32) {
+        Self::step(x, self.px)
+    }
+    pub fn row(&self, y: f32) -> (usize, usize, f32) {
+        Self::step(y, self.py)
+    }
+
+    pub fn at(
+        &self,
+        (i, right, u): (usize, usize, f32),
+        (j, below, v): (usize, usize, f32),
+    ) -> f32 {
+        let c = |a: usize, b: usize| self.corners[b * self.px + a];
+        lerp(
+            lerp(c(i, j), c(right, j), u),
+            lerp(c(i, below), c(right, below), u),
+            v,
+        )
+    }
+}
+
 /// Small deterministic random source.
 pub struct Rng(pub u32);
 impl Rng {
@@ -58,5 +99,20 @@ impl Rng {
         t = (t ^ (t >> 15)).wrapping_mul(t | 1);
         t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
         ((t ^ (t >> 14)) >> 8) as f32 / 16_777_216.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lattice_is_the_same_noise() {
+        let lattice = Lattice::new(5, 3, 29);
+        for i in 0..400 {
+            let (x, y) = (i as f32 * 0.037, i as f32 * 0.021);
+            let whole = lattice.at(lattice.column(x), lattice.row(y));
+            assert_eq!(whole, tiled2(x, y, 5, 3, 29));
+        }
     }
 }

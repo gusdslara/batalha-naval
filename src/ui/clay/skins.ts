@@ -125,7 +125,7 @@ export const clayReady = () => ready ?? Promise.resolve();
  * Bakes the skins into CSS variables. Resolves as soon as the menu ones are ready; the rest follows
  * in the background, one piece per task, while the player reads the menu.
  */
-export async function installClaySkins() {
+export async function installClaySkins(progress: (ratio: number) => void = () => {}) {
   const unit = density();
   const root = document.documentElement.style;
   root.setProperty('--dpr', String(unit));
@@ -152,7 +152,7 @@ export async function installClaySkins() {
     () => layPointer(kiln, unit),
     ...MENU_ICONS.map((name) => () => cutIcon(kiln, name, unit)),
   ];
-  const first = bakeAll(shown);
+  const first = bakeAll(shown, progress);
   ready = first.catch(() => {}).then(() => bakeAll([
     ...ICON_NAMES.filter((name) => !MENU_ICONS.includes(name)).map((name) => () => cutIcon(kiln, name, unit)),
     ...Object.keys(DISCS).filter((name) => name !== 'brass').map((name) => () => disc(name)),
@@ -170,11 +170,12 @@ async function layPointer(kiln: Kiln, unit: number) {
 }
 
 /** Bakes one piece per task, so the page keeps painting; encoding runs on the side. */
-async function bakeAll(pieces: ReadonlyArray<() => Promise<void>>) {
+async function bakeAll(pieces: ReadonlyArray<() => Promise<void>>, progress: (ratio: number) => void = () => {}) {
   const encoding: Promise<void>[] = [];
+  let done = 0;
   for (const bake of pieces) {
     await breathe();
-    encoding.push(bake());
+    encoding.push(bake().then(() => progress(++done / pieces.length)));
   }
   await Promise.all(encoding);
 }

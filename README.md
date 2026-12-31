@@ -188,6 +188,7 @@ bun run test:e2e
   - `15-clay.spec.ts` plays with WebGPU and with the WebGL 2 fallback and reads the picture: the ship is drawn where the simulation says it is.
   - `16-progress.spec.ts` dashes, levels up, takes cards, pauses over them and finds the match in the captain’s log.
   - `17-islands.spec.ts` shoots at islands: over the beach, against the rock, through a palm and a wreck, and compares the picture before and after.
+  - `24-opening.spec.ts` covers the opening screen: painted before any script, progress, slow and failed downloads, a backend that never starts, four languages, every screen shape.
   - `18-crew.spec.ts` plays the adventure with keys and with fingers: leave and take the wheel, walk, run, jump, fall overboard and climb back, aim and fire a deck gun, switch pirate, end the voyage.
   - `20-smooth.spec.ts` measures the deck camera frame by frame, at sixty frames a second and with uneven frames (16, 33, 50 ms): sailing, turning, a hit, leaving the wheel, walking, running and switching pirate; and in a second strip the newer things: a hull hauled in by grapnels, a dodge, a shove, the swing, the line, the plank, the canoe and a ship that runs aground under the lens. Neither the lens nor the deck and the pirate as the lens sees them may jump. On a phone it also steers the ship from the deck with the stick.
   - `21-shore.spec.ts` anchors off a beach, walks the plank, digs a chest out, carries it back and stows it; then lowers the canoe, paddles to the sand and back.
@@ -216,7 +217,7 @@ The output is a static site (`dist/`) including `mockServiceWorker.js`, so the m
 
 ```text
 src/
-  main.ts         Starts MSW, models the clay skins of the menu, mounts the app
+  main.ts         Models the clay skins of the menu behind the opening screen (index.html), mounts the app, starts MSW beside it
   api/            Contracts, Axios instance, endpoints, TanStack Query options and client
   app/            App shell, screen state (runes), player profile
   assets/         Typed manifest of the sounds (Vite-fingerprinted URLs)

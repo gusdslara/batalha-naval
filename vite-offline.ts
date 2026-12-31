@@ -2,10 +2,10 @@ import type { Plugin } from 'vite';
 
 /**
  * Gera /sw.js no build, com a lista de arquivos daquela versão: o app abre sem internet e pode ser instalado.
- * Página: rede primeiro, com a cópia guardada como reserva. Arquivos do build: cópia primeiro.
+ * Página: rede primeiro, com a cópia guardada como reserva quando ela falha ou demora. Arquivos do build: cópia primeiro.
  * Nunca passa pelo cache: API, WebSocket, downloads parciais e a checagem de versão (_glv).
  */
-export function offline(options: { name: string; bypass: RegExp; precache?: RegExp; extra?: string[]; importScript?: string; /** Baixa os arquivos depois de ativar, para não segurar quem espera o worker. */ background?: boolean }): Plugin {
+export function offline(options: { name: string; bypass: RegExp; precache?: RegExp; extra?: string[]; importScript?: string; /** Baixa os arquivos só quando a página manda { type: 'FILL' }: antes disso, a rede é de quem está abrindo o app. */ background?: boolean }): Plugin {
   const precache = options.precache ?? /\.(js|css|woff2|wasm|svg|png|webp)$/;
   return {
     name: 'offline-sw',
@@ -52,7 +52,6 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
-    if (BACKGROUND) void fill();
   })());
 });
 
@@ -63,7 +62,11 @@ async function fill() {
 }
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') self.skipWaiting();
+  // Recarga forçada: a página abre fora do controle do worker e pede para voltar a ele
+  if (type === 'CLAIM') event.waitUntil(self.clients.claim());
+  if (type === 'FILL' && BACKGROUND) event.waitUntil(fill());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -73,7 +76,6 @@ self.addEventListener('fetch', (event) => {
   if (request.headers.has('range') || url.searchParams.has('_glv')) return;
   if (request.mode === 'navigate') {
     event.respondWith(navigate(request));
-    if (BACKGROUND) event.waitUntil(fill());
   }
   else if (known.has(url.origin + url.pathname)) event.respondWith(stored(request, url));
   else if (request.destination === 'image' || request.destination === 'font') event.respondWith(recent(request));
@@ -81,13 +83,17 @@ self.addEventListener('fetch', (event) => {
   event.stopImmediatePropagation();
 });
 
+/** Espera pela rede antes de abrir com a cópia guardada: sem isso, rede ruim é tela em branco. */
+const PATIENCE = 3000;
+
 async function navigate(request) {
-  try {
-    return await fetch(request);
-  } catch {
-    const cache = await caches.open(CACHE);
-    return (await cache.match(request)) ?? (await cache.match(SHELL)) ?? Response.error();
-  }
+  const cache = await caches.open(CACHE);
+  const stored = (await cache.match(request)) ?? (await cache.match(SHELL));
+  const live = fetch(request);
+  if (!stored) return live;
+  const late = new Promise((resolve) => setTimeout(resolve, PATIENCE));
+  const page = await Promise.race([live.catch(() => undefined), late]);
+  return page ?? stored;
 }
 
 /** Imagens fora do build: rede primeiro, e a última cópia vista quando não há internet. */

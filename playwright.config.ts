@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = Number(process.env.E2E_PORT ?? 4183);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 /** The tests never touch dist/: that folder may be on air (see .claude/launch.json). */
-const OUT_DIR = 'dist-e2e';
+const OUT_DIR = process.env.E2E_OUT ?? 'dist-e2e'; // shards that run side by side need one each
 
 /** WebGPU without a graphics card: the same renderer players get, drawn by SwiftShader. */
 const SOFTWARE_WEBGPU = [

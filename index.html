@@ -9,8 +9,51 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <style>
-      /* Sea from the first frame, before the stylesheet arrives. */
+      /* The opening screen. Everything it needs is in this file: it is painted before the stylesheet and the scripts
+         arrive (vite-splash.ts), and only transforms move, so it goes on while the clay is being pressed. */
       html { background: #2f8db4; }
+      body { margin: 0; }
+      #splash {
+        --u: min(1vw, .62vh, 5.6px);
+        position: fixed; inset: 0; z-index: 100;
+        display: flex; flex-direction: column;
+        overflow: hidden;
+        background: radial-gradient(120% 75% at 30% 0, #c9ecec, #7cc6da 75%);
+        color: #faf0d8;
+        font: 500 max(15px, calc(3.6 * var(--u)))/1.4 Fredoka, ui-rounded, system-ui, sans-serif;
+        text-align: center; text-shadow: none;
+        user-select: none; -webkit-user-select: none;
+        transition: opacity .4s ease-in, transform .4s ease-in;
+      }
+      #splash[data-left] { opacity: 0; transform: scale(1.05); pointer-events: none; }
+      #splash svg { display: block; width: 100%; height: auto; overflow: visible; }
+      #splash .sky { flex: 1.25 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-top: calc(env(safe-area-inset-top, 0px) + 4 * var(--u)); }
+      #splash .sign { width: calc(62 * var(--u)); }
+      #splash .ship { width: calc(46 * var(--u)); margin: calc(3 * var(--u)) 0 calc(2 * var(--u)); transform-origin: 50% 85%; animation: splash-rock 3s steps(18) infinite alternate; }
+      #splash .cloud { position: absolute; width: calc(30 * var(--u)); animation: splash-drift 14s steps(90) infinite alternate; }
+      #splash .wave { position: absolute; left: 0; bottom: 100%; width: calc(100% + 48 * var(--u)); height: calc(11 * var(--u)); margin-bottom: calc(-2 * var(--u)); background: 0 0 / calc(48 * var(--u)) 100% repeat-x; animation: splash-swell 4s steps(48) infinite; }
+      #splash .far { z-index: -1; bottom: calc(100% + 3.4 * var(--u)); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14V42H-60Z' fill='%2355abc8'/%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14' transform='translate(0 5)' fill='none' stroke='%230a3c5c' stroke-opacity='.16' stroke-width='4'/%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14' fill='none' stroke='%23b5e2e6' stroke-width='5'/%3E%3C/svg%3E"); animation-duration: 7s; animation-direction: reverse; }
+      #splash .near { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 44' preserveAspectRatio='none'%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14V42H-60Z' fill='%232f8db4'/%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14' transform='translate(0 5)' fill='none' stroke='%230a3c5c' stroke-opacity='.16' stroke-width='4'/%3E%3Cpath d='M-60 14Q-30 34 0 14T60 14T120 14T180 14' fill='none' stroke='%239fdce6' stroke-width='5'/%3E%3C/svg%3E"); }
+      #splash .sea { flex: 1 0 auto; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(2 * var(--u)) 20px calc(env(safe-area-inset-bottom, 0px) + 3 * var(--u)); background: linear-gradient(#2f8db4, #1f6d96); }
+      #splash .shots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; width: min(100%, max(240px, calc(66 * var(--u)))); padding: 9px 12px; box-sizing: border-box; border-radius: 99px; background: #2b4a86; box-shadow: inset 2px 2px 3px #5674b2, inset -2px -3px 4px #1a2f5c, 3px 5px 8px rgb(6 26 62 / .4); }
+      #splash .shots i { position: relative; aspect-ratio: 1; border-radius: 50%; background: #1a2440; box-shadow: inset 2px 2px 3px rgb(0 0 0 / .5); }
+      #splash .shots i::after { content: ''; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffe3a0, #e9a930 45%, #a86d12); transform: scale(0); }
+      #splash .shots i[data-on]::after { transform: none; animation: splash-drop .25s step-end; }
+      #splash .shots i[data-next]::after { animation: splash-wait 1.2s steps(8) infinite alternate; }
+      #splash p { margin: 0; max-width: 34em; min-height: 1.4em; }
+      #splash button { min-height: 48px; padding: 0 28px; border: 0; border-radius: 21px; background: #e9a930; box-shadow: inset 2px 3px 4px #ffd77c, inset -3px -4px 6px #b57a14, 3px 5px 8px rgb(6 26 62 / .4); color: #2a1c14; font: inherit; font-weight: 700; cursor: pointer; }
+      #splash button:active { transform: scale(.97); }
+      #splash button:focus-visible { outline: 3px solid #faf0d8; outline-offset: 4px; }
+      #splash [hidden] { display: none; }
+      @keyframes splash-rock { from { transform: rotate(-4deg) translateY(2%); } to { transform: rotate(4deg) translateY(-2%); } }
+      @keyframes splash-swell { to { transform: translateX(calc(-48 * var(--u))); } }
+      @keyframes splash-drift { to { transform: translateX(calc(14 * var(--u))); } }
+      @keyframes splash-drop { 0% { transform: translateY(-70%) scale(1.1); } 40% { transform: translateY(6%) scale(1.12, .88); } 70% { transform: scale(.96, 1.04); } }
+      @keyframes splash-wait { from { transform: scale(.15); } to { transform: scale(.55); } }
+      @media (prefers-reduced-motion: reduce) {
+        #splash, #splash * { transition: none; animation: none !important; }
+        #splash .shots i[data-next]::after { transform: scale(.4); }
+      }
     </style>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -19,6 +62,171 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="splash">
+      <div class="cloud" style="left: 7%; top: 11%" aria-hidden="true"><svg viewBox="0 0 120 60"><path filter="url(#splash-clay)" fill="#f7f6ea" d="M22 52a15 15 0 0 1 2-30a22 22 0 0 1 40-8a19 19 0 0 1 32 12a13 13 0 0 1 2 26z" /></svg></div>
+      <div class="cloud" style="right: 6%; top: 24%; scale: .7; animation-direction: alternate-reverse" aria-hidden="true"><svg viewBox="0 0 120 60"><path filter="url(#splash-clay)" fill="#f7f6ea" d="M22 52a15 15 0 0 1 2-30a22 22 0 0 1 40-8a19 19 0 0 1 32 12a13 13 0 0 1 2 26z" /></svg></div>
+      <div class="sky">
+        <div class="sign">
+          <svg viewBox="0 0 384 150" role="img" aria-label="Arrr!">
+            <defs>
+              <!-- Clay: a rounded edge and a few dents, lit from the top left like everything on the table. -->
+              <filter id="splash-clay" x="-8%" y="-12%" width="124%" height="150%" color-interpolation-filters="sRGB">
+                <feGaussianBlur in="SourceAlpha" stdDeviation="4.5" result="edge" />
+                <feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="4" result="dents" />
+                <feComposite in="edge" in2="dents" operator="arithmetic" k2="1" k3=".5" result="relief" />
+                <feDiffuseLighting in="relief" surfaceScale="6" diffuseConstant=".95" lighting-color="#fffaf0" result="light"><feDistantLight azimuth="235" elevation="52" /></feDiffuseLighting>
+                <feComposite in="SourceGraphic" in2="light" operator="arithmetic" k1=".85" k2=".38" result="lit" />
+                <feComposite in="lit" in2="SourceAlpha" operator="in" result="piece" />
+                <feDropShadow in="SourceAlpha" dx="3" dy="5" stdDeviation="3" flood-color="#061a3e" flood-opacity=".42" result="shadow" />
+                <feMerge><feMergeNode in="shadow" /><feMergeNode in="piece" /></feMerge>
+              </filter>
+              <path id="splash-r" d="M12.6 0.8Q8.1 0.8 6.2-0.5Q4.3-1.9 3.9-4Q3.5-6.2 3.5-8.4L3.5-60Q3.5-62.2 3.9-64.3Q4.3-66.4 6.2-67.7Q8.1-69.1 12.7-69.1L32.8-69.1Q36.6-69.1 41-67.5Q45.4-66 49.3-62.8Q53.2-59.6 55.7-54.8Q58.2-50 58.2-43.4Q58.2-38.8 56.9-34.8Q55.5-30.8 52.9-27.6Q51.3-25.7 49.4-24.1L56.6-14.4Q58.6-11.5 59.2-9.5Q59.7-7.5 58.6-5.7Q57.5-3.9 54.5-1.6Q50 1.8 47.4 1.2Q44.8 0.5 41.8-3.5L31.1-18L21.8-18L21.8-8.3Q21.8-6.1 21.4-4Q21-1.9 19.1-0.5Q17.2 0.8 12.6 0.8ZM21.8-50.8L21.8-36.2L32.8-36.2Q33.7-36.2 35-36.6Q36.2-36.9 37.3-37.7Q38.4-38.6 39.2-40Q39.9-41.4 39.9-43.5Q39.9-45.6 38.9-47.2Q37.9-48.9 36.3-49.9Q34.6-50.8 32.6-50.8Z" />
+            </defs>
+            <g filter="url(#splash-clay)"><path d="M6 38h40v104H6l12-52zM378 38h-40v104h40l-12-52z" fill="#8f2c26" /></g>
+            <g filter="url(#splash-clay)"><rect x="22" y="12" width="340" height="118" rx="24" fill="#c53f33" /></g>
+            <g filter="url(#splash-clay)" fill="#f8e9c8" stroke="#f8e9c8" stroke-width="6" stroke-linejoin="round">
+              <path transform="translate(42 106) rotate(-2)" d="M43.9-63.7L69-11.8Q70.5-8.8 70.6-6.7Q70.7-4.6 69.3-3Q67.9-1.4 64.8 0.2Q60 2.5 57.4 1.7Q54.8 0.8 52.5-4.1L47.9-13.6L23.3-13.6L18.7-4Q16.3 0.7 13.7 1.6Q11.1 2.4 6.4 0.1Q3.3-1.4 1.9-3Q0.4-4.6 0.5-6.7Q0.6-8.8 2.1-11.8L27.2-63.8Q28.4-66.2 30.8-67.7Q33.1-69.1 35.6-69.1Q37.4-69.1 39-68.5Q40.5-67.8 41.8-66.6Q43.1-65.4 43.9-63.7ZM30.8-29.2L40.2-29.2L35.5-38.9Z" />
+              <use href="#splash-r" transform="translate(120 104)" />
+              <use href="#splash-r" transform="translate(186 107) rotate(2)" />
+              <use href="#splash-r" transform="translate(251 105) rotate(-1)" />
+              <path transform="translate(319 105) rotate(3)" fill="#f0b23c" stroke="none" d="M12.4-23.6Q7.9-23.6 6-24.8Q4.1-26 3.7-27.9Q3.3-29.7 3.3-31.7L3.3-61.2Q3.3-63.2 3.7-65.1Q4.1-67 6-68.2Q7.9-69.5 12.5-69.5Q17.1-69.5 18.9-68.2Q20.8-67 21.2-65Q21.6-63.1 21.6-61.1L21.6-31.6Q21.6-29.6 21.2-27.7Q20.8-25.9 18.9-24.7Q17-23.6 12.4-23.6ZM12.4 1Q6.6 1 4.7-1.2Q2.8-3.5 2.8-8.7Q2.8-10.9 3.3-13.1Q3.7-15.3 5.7-16.7Q7.7-18.2 12.5-18.2Q18.4-18.2 20.2-16Q22-13.8 22-8.5Q22-6.3 21.6-4.1Q21.2-1.9 19.2-0.4Q17.2 1 12.4 1Z" />
+            </g>
+          </svg>
+        </div>
+        <div class="ship" aria-hidden="true">
+          <svg viewBox="0 0 200 190">
+            <g filter="url(#splash-clay)"><rect x="95" y="6" width="10" height="138" rx="5" fill="#84512f" /></g>
+            <g filter="url(#splash-clay)" stroke-linejoin="round" stroke-width="10">
+              <path d="M104 14q18-7 32 2q-10 7 0 16q-16-7-32 0z" fill="#2b4a86" stroke="#2b4a86" stroke-width="4" />
+              <path d="M114 46q48 26 58 72h-58z" fill="#faf0d8" stroke="#faf0d8" />
+              <path d="M86 42q-10 40-2 76H34q8-46 52-76z" fill="#c53f33" stroke="#c53f33" />
+            </g>
+            <g filter="url(#splash-clay)">
+              <path d="M12 130q88 18 176-4q-6 48-36 58H50q-32-12-38-54z" fill="#e9a930" stroke="#e9a930" stroke-width="8" stroke-linejoin="round" />
+              <path d="M18 146q82 16 164-4" stroke="#84512f" stroke-width="8" stroke-linecap="round" fill="none" />
+            </g>
+            <g filter="url(#splash-clay)" fill="#34363f"><circle cx="66" cy="166" r="8" /><circle cx="100" cy="168" r="8" /><circle cx="134" cy="165" r="8" /></g>
+          </svg>
+        </div>
+      </div>
+      <div class="sea">
+        <div class="wave far" aria-hidden="true"></div>
+        <div class="wave near" aria-hidden="true"></div>
+        <div class="shots" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p role="status"></p>
+        <button type="button" hidden></button>
+      </div>
+    </div>
+    <script>
+      /* The remote control of the opening screen (src/app/splash.ts). Plain script: it has to work when nothing else does. */
+      (function () {
+        var TEXT = {
+          pt: ['Preparando o navio…', 'Modelando a massinha…', 'Içando as velas…', 'A conexão está lenta. Continuamos carregando…', 'Não foi possível abrir o jogo. Confira a conexão e tente de novo.', 'Tentar de novo'],
+          en: ['Preparing the ship…', 'Shaping the clay…', 'Hoisting the sails…', 'The connection is slow. Still loading…', 'The game could not be opened. Check your connection and try again.', 'Try again'],
+          fr: ['Préparation du navire…', 'Modelage de la pâte…', 'Hissons les voiles…', 'La connexion est lente. Le chargement continue…', 'Impossible d’ouvrir le jeu. Vérifiez la connexion et réessayez.', 'Réessayer'],
+          es: ['Preparando el barco…', 'Modelando la plastilina…', 'Izando las velas…', 'La conexión es lenta. Seguimos cargando…', 'No se pudo abrir el juego. Revisa la conexión e inténtalo de nuevo.', 'Intentar de nuevo'],
+        };
+        var STAGES = { load: 0, clay: 1, sail: 2 };
+        var SLOW = 3, FAILED = 4, RETRY = 5;
+        /** Without a step forward for this long, the player is told and may try again. */
+        var SLOW_MS = 12000;
+        /** The files of the page fill this share of the bar (FILES in src/main.ts). */
+        var FILES = 0.5;
+
+        // The same choice as src/i18n: address, saved, browser, Portuguese.
+        var wishes = [];
+        try { wishes.push(new URLSearchParams(location.search).get('lang')); } catch (e) { /* old browser */ }
+        try { wishes.push(localStorage.getItem('batalha-naval:locale:v1')); } catch (e) { /* storage is off */ }
+        wishes = wishes.concat(navigator.languages || navigator.language || [], 'pt').map(function (w) { return String(w || '').toLowerCase().slice(0, 2); });
+        var lang = wishes.filter(function (w) { return Object.prototype.hasOwnProperty.call(TEXT, w); })[0];
+        var text = TEXT[lang];
+        document.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang;
+
+        var box = document.getElementById('splash');
+        var root = document.getElementById('root');
+        var bar = box.querySelector('.shots');
+        var shots = bar.children;
+        var status = box.querySelector('p');
+        var button = box.querySelector('button');
+        var done = 0, stage = 'load', state = 'busy', timer;
+
+        function say(index) { if (status.textContent !== text[index]) status.textContent = text[index]; }
+        function draw() {
+          for (var i = 0; i < shots.length; i++) {
+            var on = done * shots.length >= i + 0.999;
+            shots[i].toggleAttribute('data-on', on);
+            shots[i].toggleAttribute('data-next', !on && (i === 0 || shots[i - 1].hasAttribute('data-on')));
+          }
+          bar.setAttribute('aria-valuenow', Math.round(done * 100));
+        }
+        function watch() {
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            state = 'slow';
+            say(SLOW);
+            button.hidden = false;
+          }, SLOW_MS);
+        }
+        function to(ratio, next) {
+          if (state === 'failed' || state === 'left') return;
+          if (ratio <= done && (!next || next === stage)) return;
+          done = Math.max(done, Math.min(1, ratio));
+          stage = next || stage;
+          state = 'busy';
+          button.hidden = true;
+          say(STAGES[stage]);
+          draw();
+          watch();
+        }
+        function fail() {
+          if (state === 'left') return;
+          state = 'failed';
+          clearTimeout(timer);
+          bar.hidden = true;
+          status.setAttribute('role', 'alert');
+          say(FAILED);
+          button.hidden = false;
+          button.focus();
+        }
+        function leave() {
+          if (state === 'left') return;
+          state = 'left';
+          clearTimeout(timer);
+          root.inert = false;
+          box.setAttribute('data-left', '');
+          // One picture of the menu first, then the curtain goes. Nobody is made to wait for the farewell.
+          var calm = matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]testMode/.test(location.search);
+          setTimeout(function () { box.remove(); }, calm ? 0 : 450);
+        }
+
+        bar.setAttribute('aria-label', 'Arrr!');
+        button.textContent = text[RETRY];
+        button.onclick = function () { location.reload(); };
+        root.inert = true;
+        say(0);
+        draw();
+        watch();
+        window.__splash = { to: to, fail: fail, leave: leave };
+
+        // A file of the game that does not arrive, or a browser too old to read it: nobody else is left to say so.
+        window.addEventListener('error', function (event) {
+          var from = event.target;
+          if (from && from.tagName === 'SCRIPT') return fail();
+          if (from && from.tagName === 'LINK' && from.hasAttribute('data-app-css')) return fail();
+          if (stage === 'load' && event.filename && event.filename.indexOf(location.origin + '/assets/') === 0) fail();
+        }, true);
+
+        // Real progress from the first file on: how many of those the page asked for have arrived.
+        try {
+          var wanted = [].map.call(document.querySelectorAll('script[type=module][src], link[rel=modulepreload], link[rel=preload], link[data-app-css]'), function (el) { return el.src || el.href; });
+          var here = {};
+          new PerformanceObserver(function (list) {
+            list.getEntries().forEach(function (entry) { if (wanted.indexOf(entry.name) >= 0) here[entry.name] = true; });
+            if (stage === 'load' && wanted.length) to(FILES * Object.keys(here).length / wanted.length);
+          }).observe({ type: 'resource', buffered: true });
+        } catch (e) { /* the bar starts with the scripts instead */ }
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

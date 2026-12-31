@@ -183,6 +183,19 @@ Every island of the 60 seas that were checked has at least one landing. An answe
 - **Game feel (`renderer/juice.ts`)**: presentation-only and driven by simulation events, so rules never change. A `Camera` adds a recoil kick opposite each player shot, damped *directional* shake (towards the impact), and a 70–90 ms hit-stop with a soft flash on kills and rams: ship poses and particles hold while the fixed-step simulation and the match clock keep running. Broadsides are simulated as one volley but rendered as a 50 ms ripple of muzzle flashes with lingering smoke; hulls recoil on firing. `FloatingText` lays out clay digits for damage numbers and the points that fly to the score counter (the HUD counter pops when it lands). Chasers show a "!" once they commit to a ram; Shooters draw a reticle on the player that tightens as their shot readies. Wrecks bubble and shed planks while sinking. Everything respects `prefers-reduced-motion` (no kick, shake, hit-stop or flash).
 - **Manual clock and presentation time**: under the test clock, `advance(ms)` ages particles and labels by the simulated time but settles the camera and holds the 12 fps beat, so screenshots stay deterministic. Presentation timers (the 2.4 s end banner before the result screen) also run on the session clock (`GameSession.after`), not on `setTimeout`, so tests are free of real-time races.
 
+## 6b. Opening the page
+
+The player sees something from the first response on, and is always told what is going on.
+
+1. **Opening screen** (`index.html`): markup, styles, pictures and script are all inside the page, so it needs no other file. Only transforms move, which browsers animate off the main thread: the ship goes on rocking while the clay is pressed. The first half of the bar counts the files that have arrived, the second half the pieces of clay. Its words follow the same language rules as `src/i18n`.
+2. **Nothing holds it back** (`vite-splash.ts`): the build turns the stylesheet into a preload that takes effect on arrival, and announces the kiln and the fonts early. `app/splash.ts` makes the menu wait for the stylesheet.
+3. **The menu is a small download**: Three.js with the renderer (`features/menu/menuScene.ts`), the match (`Battle.svelte`) and MSW are files of their own. They travel while the clay of the menu is pressed.
+4. **One reveal**: the menu is mounted under the opening screen, which leaves with the first picture of the sea, or 1.5 s later without it.
+5. **When it goes wrong**: a script or stylesheet that does not arrive, or a start that fails, shows a message and *Try again*. Twelve seconds without a step forward say that the connection is slow.
+6. **Coming back** (`vite-offline.ts`): the worker asks the network for the page and opens its stored copy after three seconds without an answer. Sounds and the rest are stored only after the menu is open (`FILL`).
+
+`e2e/24-opening.spec.ts` covers each of these.
+
 ## 7. Input
 
 `InputController` merges keyboard, mouse, gamepad and touch into one `InputState` per step. Two kinds of steering reach the simulation:
@@ -273,7 +286,7 @@ stateDiagram-v2
 
 ## 10. MSW
 
-- One handler set (`src/mocks/handlers.ts`) serves dev, Playwright and the published build; the worker starts before the app is mounted (`main.ts`). If the service worker cannot start, the game still runs and the tabs show their error state.
+- One handler set (`src/mocks/handlers.ts`) serves dev, Playwright and the published build; the worker starts beside the app (`main.ts`), and only requests wait for it (`api/backend.ts`, ten seconds at most). If it cannot start, or its install hangs, the game still runs and the tabs show their error state; a finished match stays in the outbox. After a forced refresh the page asks the worker to take over (`CLAIM`), so MSW does not load the page a second time.
 - The mock DB persists confirmed records and is seeded with deterministic fixtures (Mulberry32). Scenarios (`src/mocks/scenarios.ts`) are read on every request from localStorage, so a refresh keeps the selected failure. `?scenario=` sets it once and then leaves the address. *Reset mock server* restores fixtures and the `success` scenario.
 
 ## 11. Testing strategy
