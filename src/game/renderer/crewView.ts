@@ -363,7 +363,22 @@ const CAM = { back: 42, pitch: 0.27, minPitch: -0.12, maxPitch: 0.95, head: 2.2,
 /** Where the fleet draws a ship: her place on the sea chart and her heading. */
 type Lie = (id: number) => { x: number; y: number; heading: number } | null;
 
+/** What a photographer asks of the pirate under the player's hands (`direct` of the test API). Changes no rule. */
+export interface Direction {
+  /** Where the lens stands, from the head of the pirate: ahead of it, to its right, up (units). */
+  lens: V3;
+  /** What the lens looks at, measured the same way. */
+  aim: V3;
+  act: Partial<Pose>;
+  /** How far the wheel is turned (radians). */
+  wheel: number;
+  /** The right hand leaves the wheel. */
+  letGo: boolean;
+}
+
 export class CrewView {
+  /** Pictures only: while it is set, the scene is played for the lens. */
+  directed: Direction | null = null;
   private readonly acts = new Map<number, Act>();
   /** Where the camera looks on the sea chart (radians, as headings are), and how steeply down. */
   yaw = -Math.PI / 2;
@@ -912,6 +927,13 @@ zoom = 1;
     this.fix = moving ? this.fix + (this.fixWant - this.fix) * (1 - Math.exp(-dt * 8)) : fix;
     this.eye = [open[0], Math.max(level + this.fix, 3), open[2]];
     this.target = [head[0] + cy * 6, head[1] - sp * 4, head[2] + sy * 6];
+    if (this.directed) {
+      // Bolted to the deck: the pirate stays where it is in the picture, and the sea sways.
+      const from: Mount = { ...frame, p: place(frame, [at[0], at[1] + b.hip + b.torso + CAM.head, at[2]]), q: mul(frame.q, yaw(CrewView.spot(a, alpha).face)) };
+      this.eye = place(from, this.directed.lens);
+      this.target = place(from, this.directed.aim);
+      this.low = 1;
+    }
   }
 
   /** The way a pirate looks, on the sea chart. */
@@ -938,7 +960,7 @@ zoom = 1;
       plan.posts.forEach((post, index) => {
         const floor = floorAt(plan, post.standX, post.standZ);
         if (post.kind === 'wheel') {
-          const turned = clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 1.6, -1.6, 1.6);
+          const turned = (ship === world.player ? this.directed?.wheel : null) ?? clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 1.6, -1.6, 1.6);
           kit.figure('wheel')?.put({ ...xyz(place(at, [post.x, floor + HUB, post.z])), q: mul(at.q, mul(yaw(post.face), roll(turned))), size: at.s, hand: ship.id, boil: 0.2 });
         } else if (post.kind === 'gun') {
           const gun = deck ? gunAt(deck, index) : null;
@@ -1078,7 +1100,8 @@ zoom = 1;
       const deck = crew.decks.find((d) => d.shipId === a.ship) ?? null;
       const b = BUILDS[a.kind];
       let { at, face } = CrewView.spot(a, alpha);
-      let pose = act.shown;
+      const directed = a.id === crew.seat ? this.directed : null;
+      let pose = directed ? { ...act.shown, ...directed.act } : act.shown;
       const extras: Extras = { far, coarse: !nearest.includes(a.id), face: faces.includes(a.id), foe: a.team !== 0, fists: act.clip === 'rope' || act.clip === 'swing' || act.clip === 'climb', hat: act.hat * hand, swing: act.swing, hand: a.id * 3.1, tint: a.soaked > 0 ? 0xc9dde6 : undefined };
       const arm = (b.upper + b.fore) * 0.86;
       if (a.mode === 'swim') at = [at[0], SWIM_LEVEL + (still ? 0 : Math.sin(act.beats * 0.7) * 0.25), at[2]];
@@ -1093,7 +1116,7 @@ zoom = 1;
       if (post && plan && post.kind === 'wheel') {
         // As near the wheel as its arms need, hands on two spokes that turn with it.
         const hub: V3 = [post.x, floorAt(plan, post.standX, post.standZ) + HUB, post.z];
-        const turned = ship ? clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 1.6, -1.6, 1.6) : 0;
+        const turned = directed ? directed.wheel : ship ? clamp(wrapAngle(ship.heading - ship.prevHeading) * 60 * 1.6, -1.6, 1.6) : 0;
         const near = Math.max(1.6, Math.min(Math.hypot(post.standX - post.x, post.standZ - post.z), arm * 0.8));
         at = [post.x - Math.cos(post.face) * near, at[1], post.z - Math.sin(post.face) * near];
         face = post.face;
@@ -1101,7 +1124,7 @@ zoom = 1;
         const spoke = (angle: number): V3 => add(hub, rotate(yaw(post.face), [-0.5, Math.cos(angle) * WHEEL_RADIUS, Math.sin(angle) * WHEEL_RADIUS]));
         const hold = clamp(turned * 0.6, -0.7, 0.7);
         extras.gripL = toPuppet(spoke(-1.05 + hold));
-        extras.gripR = toPuppet(spoke(1.05 + hold));
+        if (!directed?.letGo) extras.gripR = toPuppet(spoke(1.05 + hold));
         // A handle of the wheel points away from its hub.
         const handle = (angle: number): V3 => [0, Math.cos(angle), Math.sin(angle)];
         extras.holdL = handle(-1.05 + hold);

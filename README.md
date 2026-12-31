@@ -168,7 +168,7 @@ Select a scenario in **Main menu → Network Lab** (persisted across refreshes),
 
 ## The kiln (Rust)
 
-`src/clay/kiln.wasm` is committed, so Rust is only needed to change it: install the `wasm32-unknown-unknown` target and run `kiln/build.sh`, which tests, builds and copies it. `bun scripts/icons.ts` models the app icons again.
+`src/clay/kiln.wasm` is committed, so Rust is only needed to change it: install the `wasm32-unknown-unknown` target and run `kiln/build.sh`, which tests, builds and copies it. `bun scripts/icons.ts` models the app icons again, and `bun scripts/opening.ts` films the opening screen again (needs ffmpeg with an AV1 encoder).
 
 Two address parameters help to compare: `?quality=high|medium|low` and `?renderer=webgl`.
 
@@ -242,7 +242,7 @@ src/
     clay/         Panels, buttons, icons and title as lit clay
 kiln/             Rust crate: shapes → meshes, fingerprints, reliefs for the interface
 e2e/              Playwright flows, support helpers (bot, touch, screen), visual baselines
-scripts/          profile.ts (performance + memory evidence), icons.ts (app icons)
+scripts/          profile.ts (performance + memory evidence), icons.ts (app icons), opening.ts (opening screen)
 docs/             CHALLENGE.md, PERFORMANCE.md (+ raw JSON), screenshots
 design/           felt-prototype: an early art-direction study (not part of the build)
 ```

@@ -110,19 +110,49 @@ test.describe('24 · The opening screen', () => {
     }
   });
 
+  test('shows the captain of the game: a still first, then the film', async ({ browser, baseURL }) => {
+    for (const [width, height, cut] of [[390, 844, 'tall'], [1280, 720, 'wide']] as const) {
+      const context = await browser.newContext({ baseURL, viewport: { width, height } });
+      const page = await context.newPage();
+      await page.route(/\/assets\/.*\.js$/, () => {});
+      await page.goto('/', { waitUntil: 'commit' });
+      const pictures = splash(page).locator('.film img');
+      await expect(pictures).toHaveCount(2);
+      const shown = () => pictures.evaluateAll((all) => all.map((img) => { const i = img as HTMLImageElement; return i.naturalWidth > 0 && getComputedStyle(i).visibility === 'visible' ? i.currentSrc.split('/').pop()!.replace(/-.*\./, '.') : ''; }));
+      await expect.poll(shown).toEqual([`${cut}.webp`, `${cut}.avif`]);
+      await context.close();
+    }
+  });
+
+  test('stands still for who asked for less motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const films: string[] = [];
+    page.on('request', (request) => { if (/\.avif$/.test(request.url())) films.push(request.url()); });
+    await page.route(/\/assets\/.*\.js$/, () => {});
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect.poll(() => splash(page).locator('.film img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0))).toEqual([true]);
+    await page.waitForTimeout(300);
+    expect(films).toEqual([]);
+  });
+
   test('fits every screen', async ({ page }) => {
     await page.route(/\/assets\/.*\.js$/, () => {});
     await page.goto('/', { waitUntil: 'commit' });
     await page.evaluate(() => (window as unknown as { __splash: { fail: () => void } }).__splash.fail());
     for (const [width, height] of [[280, 653], [320, 480], [390, 844], [480, 320], [844, 390], [820, 1180], [1920, 1080], [2100, 900]] as const) {
       await page.setViewportSize({ width, height });
-      for (const part of ['.sign', '.ship', 'p', 'button']) {
+      for (const part of ['.sign', '.plate', 'p', 'button']) {
         const box = (await splash(page).locator(part).boundingBox())!;
         expect(box.x, `${part} at ${width}x${height}`).toBeGreaterThanOrEqual(0);
         expect(box.y, `${part} at ${width}x${height}`).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, `${part} at ${width}x${height}`).toBeLessThanOrEqual(width);
         expect(box.y + box.height, `${part} at ${width}x${height}`).toBeLessThanOrEqual(height);
       }
+      // The words stay on their board, and the sign does not cover the captain: his hat begins a third of the way down.
+      const words = await splash(page).locator('p').evaluate((p) => p.scrollHeight - p.clientHeight);
+      expect(words, `words at ${width}x${height}`).toBeLessThanOrEqual(0);
+      const sign = (await splash(page).locator('.sign').boundingBox())!;
+      if (width < height) expect(sign.y + sign.height, `sign at ${width}x${height}`).toBeLessThan(height * 0.36);
     }
   });
 });

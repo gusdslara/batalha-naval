@@ -16,7 +16,7 @@ export default defineConfig({
     offline({
       name: 'batalha-naval',
       bypass: /\/api\//,
-      precache: /\.(js|css|woff2|wasm|svg|png|webp|wav|mp3|ogg)$/,
+      precache: /\.(js|css|woff2|wasm|svg|png|webp|avif|wav|mp3|ogg)$/,
       importScript: './mockServiceWorker.js',
       background: true,
     }),

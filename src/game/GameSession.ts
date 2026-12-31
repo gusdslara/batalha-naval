@@ -12,6 +12,7 @@ import type { Control, CrewButton } from './input/bindings';
 import { BattleRenderer } from './renderer/BattleRenderer';
 import type { ClayApp } from './renderer/clayHost';
 import type { Ticker } from './renderer/Ticker';
+import type { Direction } from './renderer/crewView';
 import { FixedStepLoop } from './simulation/FixedStepLoop';
 import { comboWindow } from './simulation/scoring';
 import { summarize, type MatchFacts } from './simulation/summary';
@@ -783,6 +784,23 @@ export class GameSession {
   frameCrew(dYaw: number, dPitch: number, zoom: number) {
     this.renderer.crew.look(dYaw, dPitch);
     this.renderer.crew.zoom = zoom;
+  }
+
+  /** Pictures only: a ship lies still this far ahead of the player and to starboard, turned by `turn`. */
+  pose(kind: 'shooter' | 'galleon', ahead: number, aside: number, turn: number) {
+    const w = this.world;
+    const { x, y, heading } = w.player;
+    const [c, s] = [Math.cos(heading), Math.sin(heading)];
+    const ship = makeEnemy(w, kind, x + c * ahead - s * aside, y + s * ahead + c * aside, heading + turn, false);
+    ship.held = true;
+    w.nextSpawnTick = w.director.bossTick = Infinity;
+    w.enemies = [ship];
+  }
+
+  /** Pictures only: plays a scene for the lens, or gives the pirate back to the rules. */
+  direct(direction: Direction | null) {
+    this.renderer.crew.directed = direction;
+    this.renderer.crew.deckAtHelm = direction !== null;
   }
 
   /** Where the camera on deck looks (radians on the sea chart) and how steeply: tests check that it answers. */

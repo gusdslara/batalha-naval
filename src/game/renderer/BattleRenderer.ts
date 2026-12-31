@@ -260,6 +260,7 @@ export class BattleRenderer implements Table {
     this.scenery.draw(world, this, this.options.showLimit !== false);
     this.wildlife.draw(this);
     if (world) {
+      fx.fleet.bars = !this.crew.directed;
       fx.fleet.draw(world, this);
       this.crew.draw(world, this, this.alpha, (id) => {
         const berth = fx.fleet.berth(id);

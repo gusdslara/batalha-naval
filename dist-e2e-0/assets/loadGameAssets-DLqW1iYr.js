@@ -1,0 +1,2 @@
+import{r as e,t}from"./nextSea-jwZzM7MG.js";var n=class extends Error{constructor(e){super(`Could not model the pieces of the match`,{cause:e}),this.name=`AssetLoadError`}};async function r(r=()=>{}){let i=!1;try{await Promise.all([e().finish(e=>i||r(e)),t()])}catch(e){throw i=!0,new n(e)}}export{r as loadGameAssets};
+//# sourceMappingURL=loadGameAssets-DLqW1iYr.js.map

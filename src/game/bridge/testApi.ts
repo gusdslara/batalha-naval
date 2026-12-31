@@ -1,4 +1,5 @@
 import type { GameSession } from '../GameSession';
+import type { Direction } from '../renderer/crewView';
 import { cleared, plankOf, placeOf, ropeEnds, swingAt } from '../simulation/crew';
 import { toSea } from '../simulation/crew/deck';
 import { elapsedMs, remainingMs } from '../simulation/world';
@@ -31,6 +32,10 @@ export interface TestApi {
   events: () => unknown[];
   /** Pictures only: turns the deck camera (radians) and sets its distance (1 is the usual). Moves nobody. */
   frameCrew: (dYaw: number, dPitch: number, zoom: number) => void;
+  /** Pictures only: stands the lens anywhere around the player's pirate and has it act (`scripts/opening.ts`). */
+  direct: (direction: Direction | null) => void;
+  /** Pictures only: a ship for the background, lying still. */
+  pose: (kind: 'shooter' | 'galleon', ahead: number, aside: number, turn: number) => void;
   /** A hit on the player's hull that no enemy fired: the tests of leaks need one at a known moment. */
   strike: (amount: number) => void;
   /** Stops new enemies and lays the ship off the beach of the first buried chest: the tests of going ashore start there. */
@@ -158,6 +163,8 @@ export function bindTestApi(session: GameSession | null) {
     },
     events: () => [...(session?.recentEvents() ?? [])],
     frameCrew: (dYaw, dPitch, zoom) => session?.frameCrew(dYaw, dPitch, zoom),
+    direct: (direction) => session?.direct(direction),
+    pose: (kind, ahead, aside, turn) => session?.pose(kind, ahead, aside, turn),
     strike: (amount) => session?.strike(amount),
     layOff: (off, guards) => session?.layOff(off, guards),
     meet: (kind, boards) => session?.meet(kind, boards) ?? 0,

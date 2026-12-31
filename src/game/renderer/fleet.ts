@@ -63,6 +63,8 @@ const sizeOf = (ship: Ship) => (ship.elite ? 1.18 : 1);
 
 /** Ships: how they lie in the water, what they carry, what they leave behind and what they are up to. */
 export class Fleet {
+  /** Pictures only: a filmed scene shows no health bars. */
+  bars = true;
   private readonly views = new Map<number, ShipView>();
   /** How every ship on the table lies in this picture. */
   private readonly berths = new Map<number, Berth>();
@@ -249,7 +251,7 @@ export class Fleet {
       this.drawPowers(view, world, table);
     }
     // On deck the hull plate of the screen says how the ship is; a bar over one's own masts would only be in the way.
-    if (isPlayer && table.low) return;
+    if (!this.bars || (isPlayer && table.low)) return;
     const lift = this.barLift(ship, view.heading);
     const big = ship.kind === 'galleon';
     const ratio = ship.hp / ship.maxHp;
