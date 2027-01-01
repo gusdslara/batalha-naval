@@ -3,7 +3,7 @@
 A top-down naval shooter built with **Svelte 5, TypeScript (strict), Three.js (WebGPU), Rust/WebAssembly, TanStack Query 6, Axios, MSW and Playwright**.
 Ships, islands, sea, HUD and buttons are modelling clay, modelled in the browser when the game loads and filmed like a stop-motion set: poses change 12 times a second, fingerprints move between takes, while the simulation runs at a fixed 60 Hz. The sea fills the whole screen in any aspect ratio, portrait or landscape.
 
-> **Live demo:** _URL added after deployment_ · **Challenge brief:** [docs/CHALLENGE.md](docs/CHALLENGE.md) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Performance:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+> **Live demo:** https://arrr.unrender.pro · **Challenge brief:** [docs/CHALLENGE.md](docs/CHALLENGE.md) · **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Performance:** [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
 
 | Menu | Battle | Phone, portrait |
 | --- | --- | --- |
